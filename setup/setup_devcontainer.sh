@@ -243,6 +243,14 @@ for dir in nvim zsh; do
     fi
 done
 
+# Copy bin scripts to ~/.local/bin
+if [ -d "$REPO_DIR/bin" ]; then
+    mkdir -p "$HOME/.local/bin"
+    cp -R "$REPO_DIR/bin"/* "$HOME/.local/bin/" 2>/dev/null || true
+    chmod +x "$HOME/.local/bin"/* 2>/dev/null || true
+    echo "   Copied bin scripts: ~/.local/bin <- $REPO_DIR/bin"
+fi
+
 # Copy files from repo/home to ~
 if [ -d "$REPO_DIR/home" ]; then
     for file in "$REPO_DIR"/home/* "$REPO_DIR"/home/.*; do
@@ -261,6 +269,22 @@ fi
 if command -v nvim >/dev/null 2>&1; then
     echo "⚡ Bootstrapping Neovim plugins (vim.pack)..."
     nvim --headless "+PackRevert" +qa || true
+fi
+
+# 9. Bootstrap Codex CLI if /codex-home is mounted
+if [ -d "/codex-home" ]; then
+    export CODEX_HOME=/codex-home
+    export CODEX_INSTALL_DIR="/codex-home/bin-$(uname -m)"
+    export PATH="$CODEX_INSTALL_DIR:$PATH"
+
+    if ! command -v codex >/dev/null 2>&1; then
+        echo "🤖 Bootstrapping Codex CLI in /codex-home..."
+        if command -v curl >/dev/null 2>&1; then
+            curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh || echo "⚠️ Codex bootstrap failed."
+        fi
+    else
+        echo "✅ Codex CLI is already installed in /codex-home."
+    fi
 fi
 
 echo "🎉 DevContainer Dotfiles Setup Complete!"

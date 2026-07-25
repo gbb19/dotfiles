@@ -214,10 +214,16 @@ dev-exec() {
     docker exec -it "${exec_args[@]}" "$container_id" sh -c "export PATH=\"\$HOME/.local/bin:\$PATH\"; exec \"\$@\"" -- "$@"
   fi
 }
-alias dev-up='devcontainer up \
-  --workspace-folder . \
-  --dotfiles-repository https://github.com/gbb19/dotfiles.git \
-  --dotfiles-install-command setup/setup_devcontainer.sh'
+dev-up() {
+  local codex_state="$HOME/.local/share/devcontainer-codex"
+  mkdir -p "$codex_state"
+  devcontainer up \
+    --workspace-folder . \
+    --mount "type=bind,source=$codex_state,target=/codex-home" \
+    --no-lockfile \
+    --dotfiles-repository https://github.com/gbb19/dotfiles.git \
+    --dotfiles-install-command setup/setup_devcontainer.sh "$@"
+}
 
 _get_dev_project_name() {
   local ws_dir=$(pwd)
