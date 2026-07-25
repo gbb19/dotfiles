@@ -216,13 +216,29 @@ dev-exec() {
 }
 dev-up() {
   local codex_state="$HOME/.local/share/devcontainer-codex"
+  local dotfiles="${DOTFILES_DIR:-$HOME/Repos/github.com/gbb19/dotfiles}"
+
+  if [[ ! -d "$dotfiles/.git" && -d "$HOME/.local/share/dotfiles/.git" ]]; then
+    dotfiles="$HOME/.local/share/dotfiles"
+  fi
+
   mkdir -p "$codex_state"
+
+  if [[ -d "$dotfiles/.git" ]]; then
+    git -C "$dotfiles" pull --ff-only 2>/dev/null || true
+  fi
+
   devcontainer up \
     --workspace-folder . \
     --mount "type=bind,source=$codex_state,target=/codex-home" \
-    --no-lockfile \
-    --dotfiles-repository https://github.com/gbb19/dotfiles.git \
-    --dotfiles-install-command setup/setup_devcontainer.sh "$@"
+    --mount "type=bind,source=$dotfiles,target=/opt/personal-dotfiles" \
+    --no-lockfile "$@"
+
+  if [[ -d "$dotfiles" ]]; then
+    devcontainer exec \
+      --workspace-folder . \
+      sh -lc '/opt/personal-dotfiles/setup/setup_devcontainer.sh'
+  fi
 }
 
 _get_dev_project_name() {
