@@ -12,6 +12,7 @@ local modules = {
   "plugins.kulala.loader",
   "plugins.kulala.buffers",
   "plugins.kulala.progress",
+  "plugins.kulala.results",
   "plugins.kulala.schema",
   "plugins.kulala.statusline",
   "plugins.diffview.actions",

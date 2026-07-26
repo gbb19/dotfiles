@@ -32,7 +32,13 @@ function M.setup(ensure_unfixed_window)
         local current, alternate = vim.api.nvim_get_current_buf(), vim.fn.bufnr("#")
         local items = {}
         for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-          if vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].buflisted and vim.bo[bufnr].filetype ~= "dbout" then
+          local filetype = vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].filetype or ""
+          if
+            vim.api.nvim_buf_is_valid(bufnr)
+            and vim.bo[bufnr].buflisted
+            and filetype ~= "dbout"
+            and filetype ~= "kulala_result"
+          then
             local name = vim.api.nvim_buf_get_name(bufnr)
             if name == "" then name = "[Scratch]" end
             local info = vim.fn.getbufinfo(bufnr)[1] or {}

@@ -86,8 +86,16 @@ Authorization: Bearer {{API_TOKEN}}
 เมื่ออยู่ใน `.http`/`.rest` lualine จะแสดง `ENV <name>` ของ environment ที่
 active อยู่; ชื่อที่มีคำว่า `prod` จะแสดงด้วยสี error เพื่อเตือนก่อนส่ง request
 
-Response UI เปิด body แบบขยายทั้งหมด แม้ Kulala จะใช้ indent folds ภายใน
-window นั้น หากต้องการเปิด/ปิด folding ชั่วคราวให้กด `zi` ใน response window
+เมื่อ request สำเร็จ config จะย้าย response จาก transient upstream UI ไปเป็น
+unlisted `kulala_result` buffer ที่มีชื่อจาก source file, ลำดับ history และชื่อ
+request เช่น `kulala-result://orders-12/003-Create-Order` แต่ละ `.http` buffer
+มี history ของตัวเองและใช้ result window ร่วมกันแบบเดียวกับ Dadbod โดยไม่เขียน
+response ลง disk หรือ session Result เหล่านี้ไม่แสดงปนใน bufferline หรือ
+`<leader>fb`; เปิดและสลับผ่าน result workflow ด้านล่างเท่านั้น
+
+เมื่อสลับระหว่าง `.http`/`.rest` buffers result window จะตาม source ปัจจุบัน:
+แต่ละ source จำ result ที่เลือกไว้ล่าสุดของตัวเอง และ source ที่ยังไม่มี history
+จะไม่แสดง result ของ buffer ก่อนหน้าค้างอยู่
 
 เมื่อเริ่มส่ง request Fidget จะแสดง spinner พร้อม method, environment และชื่อ
 request (ถ้ามี) เมื่อเสร็จแล้วจะแสดง HTTP status กับเวลาที่ใช้
@@ -106,20 +114,31 @@ request (ถ้ามี) เมื่อเสร็จแล้วจะแส
 | `<leader>ke` | HTTP buffer | เลือก environment |
 | `<leader>kg` | HTTP buffer | ดาวน์โหลด GraphQL schema |
 | `<leader>ks` | HTTP buffer | ค้น Query/Mutation พร้อม preview type, arguments, child fields และ docs |
+| `<leader>kh` | HTTP/result buffer | เลือก response จาก history ของ source ปัจจุบัน |
 | `<leader>ki` | HTTP buffer | ดู request หลัง resolve variables แล้ว |
-| `<leader>ko` | HTTP buffer | เปิด response UI |
+| `<leader>ko` | HTTP buffer | เปิด result ล่าสุดของ source ปัจจุบัน |
 | `<leader>kc` | HTTP buffer | copy request เป็น cURL |
 | `<leader>kn` | HTTP buffer | ไป request ถัดไป |
 | `<leader>kp` | HTTP buffer | ไป request ก่อนหน้า |
 
-ภายใน response UI ใช้:
+ภายใน `kulala_result` buffer ใช้:
 
-- `H`, `B`, `A`, `V`, `O`, `S`, `R` เพื่อเปลี่ยน pane
-- `[` และ `]` เพื่อดู response ก่อนหน้า/ถัดไป
+- `[b` และ `]b` เพื่อวน response ก่อนหน้า/ถัดไปเฉพาะ source เดียวกัน พร้อม
+  popup มุมขวาล่างที่ชี้ result ปัจจุบันและปิดเอง
+- `<leader>kh` เพื่อเลือก response history
+- `<leader>bd` หรือ `:bd` เพื่อลบ result buffer ปัจจุบัน
+- `<leader>br` เพื่อตั้งชื่อ result; ชื่อ buffer จะเปลี่ยนตาม
+- `B`, `H`, `A`, `O`, `S` เพื่อดู body, headers, ทั้งคู่, script output และ stats
 - `<CR>` เพื่อกลับไป request
-- `<C-c>` เพื่อหยุด request
-- `q` เพื่อปิด
-- `?` เพื่อเปิด help ของ UI
+- `q` เพื่อปิด result window โดยเก็บ buffer/history ไว้
+
+managed result ไม่ทำ shortcut `V` สำหรับ resolved-request verbose โดยตั้งใจ
+เพราะ view นั้นอาจมี authentication headers; หากต้องตรวจจริงให้กลับ source
+buffer แล้วใช้ `<leader>ki` อย่างชัดเจน
+
+History นี้แยกตาม source buffer และอยู่ตลอดอายุ Neovim process เท่านั้น
+upstream global response store ยังเก็บไว้ภายในเพื่อไม่ให้ response variables,
+request chaining และ replay พัง แต่จะไม่ถูกใช้เป็นลำดับ history ของ result UI
 
 ## REST requests
 
@@ -553,11 +572,11 @@ GraphQL ให้ตรวจว่าใช้ method `GRAPHQL` และดา
 ปิดแล้วเปิด Environment Manager ใหม่ หากยังไม่เปลี่ยนให้ reopen buffer หรือ
 restart Neovim และตรวจว่าแก้ไฟล์ใน hierarchy ของ request ปัจจุบันจริง
 
-### Response UI ไม่ควรอยู่ใน session
+### Result buffers ไม่ควรอยู่ใน session
 
 config ปิด Kulala session restoration และให้ auto-session ปิด
-`kulala_ui`/`kulala_ws_input` ก่อน save session ส่วน runtime globals ของ
-`kulala-core` persist แยกจาก editor session
+`kulala_ui`/`kulala_result`/`kulala_ws_input` ก่อน save session ส่วน runtime
+globals ของ `kulala-core` persist แยกจาก editor session
 
 ## Upstream help
 

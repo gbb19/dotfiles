@@ -23,9 +23,10 @@ The suite currently covers:
   and cross-buffer completion-cache isolation.
 - Kulala options, HTTP-buffer keymaps, public/private environment inheritance,
   nearest-subdirectory overrides, real `.http` file detection,
-  `kulala-core-lsp` attachment, schema explorer, Fidget request progress, and
+  `kulala-core-lsp` attachment, per-source result history, active-pane
+  synchronization and cycle popup, schema explorer, Fidget request progress, and
   active-environment lualine rendering.
-- Twenty-one plugin entrypoints and the full Lua module graph.
+- Twenty-two plugin entrypoints and the full Lua module graph.
 
 The tests use the plugins installed in Neovim's data directory. They are useful
 integration and characterization tests, but are not hermetic: they do not prove

@@ -32,3 +32,8 @@ Repository policy:
 - Kulala tracks the version 6 range. Read `:help kulala.NEWS` and validate
   environment, GraphQL schema, and scripting syntax against the locked
   revision before changing workflows.
+- The per-source result adapter subscribes through public `kulala.api`
+  `after_request`, but uses `kulala.ui.markdown` for response formatting and
+  `kulala.ui.close_kulala_buffer` to replace the transient upstream UI without
+  deleting the HTTP source buffer. Treat those internal UI modules as
+  revision-sensitive contracts covered by `tests/kulala_results.lua`.

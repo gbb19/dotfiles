@@ -33,7 +33,16 @@ function M.setup_buffer(bufnr)
     desc = "Kulala: Search GraphQL Schema",
   }))
   map("n", "<leader>ki", "inspect", "Inspect Resolved Request")
-  map("n", "<leader>ko", "open", "Open Response UI")
+  vim.keymap.set("n", "<leader>ko", function()
+    require("plugins.kulala.results").open_latest()
+  end, vim.tbl_extend("force", opts, {
+    desc = "Kulala: Open Latest Result",
+  }))
+  vim.keymap.set("n", "<leader>kh", function()
+    require("plugins.kulala.results").select_history()
+  end, vim.tbl_extend("force", opts, {
+    desc = "Kulala: Result History",
+  }))
   map("n", "<leader>kc", "copy", "Copy Request as cURL")
   map("n", "<leader>kn", "jump_next", "Next Request")
   map("n", "<leader>kp", "jump_prev", "Previous Request")

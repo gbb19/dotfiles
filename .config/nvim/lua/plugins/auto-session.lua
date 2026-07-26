@@ -32,13 +32,15 @@ if ok then
       "overseer_list",
       "dbout",
       "kulala_ui",
+      "kulala_result",
       "kulala_ws_input",
     },
     pre_save_cmds = {
       function()
-        -- Wipe out all dbout buffers before saving to prevent saving temp files
+        -- Wipe out generated result buffers before saving a file-oriented session.
         for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-          if vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].filetype == "dbout" then
+          local filetype = vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].filetype or ""
+          if filetype == "dbout" or filetype == "kulala_result" then
             pcall(vim.api.nvim_buf_delete, bufnr, { force = true })
           end
         end

@@ -51,6 +51,7 @@ kulala.setup({
 })
 
 progress.setup()
+require("plugins.kulala.results").setup()
 require("plugins.kulala.buffers").setup()
 
 return {

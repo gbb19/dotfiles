@@ -150,6 +150,11 @@ Language module contract:
 - GraphQL และ Tailwind เป็น opt-in ผ่าน `vim.g.project_lsp_servers`
 - GraphQL ใน `.graphql` ใช้ project GraphQL LSP; GraphQL ที่ฝังใน `.http`
   ใช้ Kulala built-in LSP อย่า attach ทั้งสอง client ทับ HTTP buffer
+- `plugins.kulala.results` แปลง response สำเร็จเป็น unlisted `kulala_result`
+  buffers แยก UI history/active result ตาม source `.http` และ sync result pane
+  เมื่อเข้า HTTP buffer; อย่า partition หรือล้าง `kulala.db.global_data.responses`
+  เพราะ response variables, chaining และ replay ของ upstream ยังพึ่ง global
+  store นั้น
 - PostgreSQL LSP ถูกติดตั้งผ่าน Mason แต่เริ่มแบบ dynamic หลัง Dadbod เชื่อมต่อ
 
 ## 7. Treesitter และ external dependencies
@@ -210,8 +215,8 @@ terminal buffers รองรับผ่าน `sessionoptions` ของ auto-
 
 Kulala UI session restoration ถูกปิดไว้เพื่อหลีกเลี่ยง ordering ระหว่าง
 filetype lazy loading กับ auto-session และ `kulala_ui`/`kulala_ws_input`
-ถูกปิดก่อน save session ส่วน runtime globals ของ `kulala-core` persist แยกจาก
-editor session
+รวมถึง generated `kulala_result` buffers ถูกปิดก่อน save session ส่วน runtime
+globals ของ `kulala-core` persist แยกจาก editor session
 
 ## 11. Definition of Done
 

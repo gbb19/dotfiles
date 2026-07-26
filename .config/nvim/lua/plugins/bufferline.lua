@@ -70,8 +70,9 @@ if ok then
         if not buf_number or not vim.api.nvim_buf_is_valid(buf_number) then
           return false
         end
-        -- Filter out dbout result buffers from bufferline entirely
-        return vim.bo[buf_number].filetype ~= "dbout"
+        -- Result panes own their navigation/history and should not mix with file buffers.
+        local filetype = vim.bo[buf_number].filetype
+        return filetype ~= "dbout" and filetype ~= "kulala_result"
       end,
 
     },

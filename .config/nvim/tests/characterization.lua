@@ -159,6 +159,10 @@ if session_ok then
     "Kulala response buffers should close before session save"
   )
   check(
+    vim.tbl_contains(session_config.close_filetypes_on_save, "kulala_result"),
+    "Kulala result history buffers should close before session save"
+  )
+  check(
     vim.tbl_contains(session_config.close_filetypes_on_save, "kulala_ws_input"),
     "Kulala websocket input buffers should close before session save"
   )
