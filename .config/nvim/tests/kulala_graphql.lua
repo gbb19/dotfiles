@@ -126,7 +126,7 @@ vim.api.nvim_buf_set_lines(user_scenario, 0, -1, false, {
   "",
   "GRAPHQL {{URL}} HTTP/1.1",
   "",
-  "query DailyMachineRefillSummary($filter: DailyDrinkFailureFilter) {",
+  "query DailyMachineRefillSummary($filter: DailyMachineRefillFilter) {",
   "  dailyMachineRefillSummary(filter: $filter) {",
   "    machineCriteriaToday",
   "    machineCriteria30Days {",
@@ -203,12 +203,39 @@ graphql.request(user_scenario, 28, 14, function(err, res)
   key_res_items = res and res.items
 end)
 check(
-  key_res_items and key_res_items[1] and key_res_items[1].label == '"errorType"' and key_res_items[1].insertText == '"errorType": ',
+  key_res_items and key_res_items[1] and key_res_items[1].label == '"refillType"' and key_res_items[1].insertText == '"refillType": ',
   "JSON object key completion should suggest quoted field name with colon suffix"
 )
 
 vim.lsp.get_clients = orig_get_clients
 vim.lsp.buf_attach_client = orig_attach
+
+local hover_preview_lines
+local orig_floating_preview = vim.lsp.util.open_floating_preview
+vim.lsp.util.open_floating_preview = function(lines, _, _)
+  hover_preview_lines = lines
+  return 0, 0
+end
+
+vim.api.nvim_set_current_buf(user_scenario)
+vim.api.nvim_win_set_buf(0, user_scenario)
+vim.api.nvim_win_set_cursor(0, { 29, 4 }) -- cursor on "filter"
+graphql.hover()
+local hover_filter = table.concat(hover_preview_lines or {}, "\n")
+check(
+  hover_filter:find("Variable", 1, true) ~= nil and hover_filter:find("DailyMachineRefillFilter", 1, true) ~= nil,
+  "K on variable name should display variable type hover documentation"
+)
+
+vim.api.nvim_win_set_cursor(0, { 29, 16 }) -- cursor on "refillType"
+graphql.hover()
+local hover_refill = table.concat(hover_preview_lines or {}, "\n")
+check(
+  hover_refill:find("Field `refillType`", 1, true) ~= nil and hover_refill:find("RefillType", 1, true) ~= nil,
+  "K on input field name should display field type and enum hover documentation"
+)
+
+vim.lsp.util.open_floating_preview = orig_floating_preview
 vim.api.nvim_buf_delete(user_scenario, { force = true })
 
 local original_get_clients = vim.lsp.get_clients
@@ -304,6 +331,7 @@ vim.lsp.util.open_floating_preview = function(lines, _, options)
   preview_options = options
   return 0, 0
 end
+vim.api.nvim_set_current_buf(source)
 vim.api.nvim_win_set_cursor(0, { 6, 6 })
 graphql.hover()
 local preview = table.concat(preview_lines or {}, "\n")

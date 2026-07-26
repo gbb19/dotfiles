@@ -517,21 +517,142 @@ local function documentation(item)
   return nil
 end
 
+local function schema_type_info(type_name)
+  if vim.fn.executable("sqlite3") ~= 1 then return nil end
+  local bridge = require("kulala.cmd.kulala_core_bridge")
+  local db = vim.fs.joinpath(bridge.effective_data_dir(), "kulala.db")
+  if vim.uv.fs_stat(db) == nil then return nil end
+  local raw = vim.fn.system({ "sqlite3", db, "select schema_json from graphql_schemas" })
+  if vim.v.shell_error ~= 0 then return nil end
+  for schema_json in raw:gmatch("[^\n]+") do
+    local ok, schema = pcall(vim.json.decode, schema_json)
+    if ok and schema and schema.data and schema.data.__schema and schema.data.__schema.types then
+      for _, item in ipairs(schema.data.__schema.types) do
+        if item.name == type_name then
+          return item
+        end
+      end
+    end
+  end
+end
+
+local function format_type_hover(info)
+  if not info then return nil end
+  local lines_out = {
+    ("## `%s`"):format(info.name),
+    "",
+    ("Kind: `%s`"):format(info.kind or "Unknown"),
+  }
+  if type(info.description) == "string" and info.description ~= "" then
+    lines_out[#lines_out + 1] = ""
+    lines_out[#lines_out + 1] = info.description
+  end
+  if type(info.inputFields) == "table" and #info.inputFields > 0 then
+    lines_out[#lines_out + 1] = ""
+    lines_out[#lines_out + 1] = "### Input Fields:"
+    for _, f in ipairs(info.inputFields) do
+      local t_name = f.type and (f.type.name or (f.type.ofType and f.type.ofType.name) or f.type.kind) or "Unknown"
+      lines_out[#lines_out + 1] = ("- `%s`: `%s`"):format(f.name, t_name)
+    end
+  end
+  if type(info.enumValues) == "table" and #info.enumValues > 0 then
+    lines_out[#lines_out + 1] = ""
+    lines_out[#lines_out + 1] = "### Enum Values:"
+    for _, v in ipairs(info.enumValues) do
+      lines_out[#lines_out + 1] = ("- `%s`"):format(v.name)
+    end
+  end
+  return lines_out
+end
+
+local function schema_hover_lines(bufnr, row, col)
+  local cword = vim.fn.expand("<cword>")
+  if not cword or cword == "" then return nil end
+  local word = cword:gsub('^"*(.-)"*$', "%1"):gsub("^%$(.*)$", "%1")
+  local buf_lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  local text = table.concat(buf_lines, "\n")
+  local var, typ = text:match("%$(%w+)%s*:%s*([%w_%[%]!]+)")
+
+  -- 1. Direct type match
+  local direct = schema_type_info(word)
+  if direct then return format_type_hover(direct) end
+
+  -- 2. Variable name match
+  if var and (word == var or word == "$" .. var) then
+    local var_type_info = schema_type_info(typ)
+    local h = format_type_hover(var_type_info) or {}
+    table.insert(h, 1, ("## Variable `$%s`"):format(var))
+    table.insert(h, 2, "")
+    return h
+  end
+
+  -- 3. Input field match on variable type
+  if typ then
+    local var_type_info = schema_type_info(typ)
+    if var_type_info and type(var_type_info.inputFields) == "table" then
+      for _, f in ipairs(var_type_info.inputFields) do
+        if f.name == word then
+          local field_type_name = f.type and (f.type.name or (f.type.ofType and f.type.ofType.name))
+          local field_type_info = field_type_name and schema_type_info(field_type_name)
+          local out = {
+            ("## Field `%s`"):format(f.name),
+            "",
+            ("Type: `%s` (on `%s`)"):format(field_type_name or "Unknown", typ),
+          }
+          if field_type_info then
+            local formatted = format_type_hover(field_type_info)
+            if formatted then
+              out[#out + 1] = ""
+              vim.list_extend(out, formatted)
+            end
+          end
+          return out
+        end
+      end
+    end
+  end
+
+  -- 4. Enum value match
+  if typ then
+    local var_type_info = schema_type_info(typ)
+    if var_type_info and type(var_type_info.inputFields) == "table" then
+      for _, f in ipairs(var_type_info.inputFields) do
+        local field_type_name = f.type and (f.type.name or (f.type.ofType and f.type.ofType.name))
+        local field_type_info = field_type_name and schema_type_info(field_type_name)
+        if field_type_info and type(field_type_info.enumValues) == "table" then
+          for _, val in ipairs(field_type_info.enumValues) do
+            if val.name == word then
+              return {
+                ("## Enum Value `%s`"):format(val.name),
+                "",
+                ("Enum Type: `%s`"):format(field_type_info.name),
+              }
+            end
+          end
+        end
+      end
+    end
+  end
+end
+
 function M.hover()
   local bufnr = vim.api.nvim_get_current_buf()
   local cursor = vim.api.nvim_win_get_cursor(0)
   local row, col = cursor[1] - 1, cursor[2]
+
+  local hover_lines = schema_hover_lines(bufnr, row, col)
+  if hover_lines and #hover_lines > 0 then
+    vim.lsp.util.open_floating_preview(hover_lines, "markdown", {
+      border = "rounded",
+      close_events = { "CursorMoved", "CursorMovedI", "BufHidden", "InsertCharPre" },
+      focusable = false,
+    })
+    return
+  end
+
   local name = field_name(bufnr, row, col)
   if not name then
-    -- Outside a GraphQL selection (for example JSON variables), delegate to
-    -- kulala-core-lsp so input fields and environment variables can use its
-    -- native hover provider.
-    local client = graphql_client(bufnr)
-    if client and client:supports_method("textDocument/hover", bufnr) then
-      vim.lsp.buf.hover({ border = "rounded" })
-    else
-      require("core.notify").notify("kulala_hover_not_field")
-    end
+    require("core.notify").notify("kulala_hover_not_field")
     return
   end
 
