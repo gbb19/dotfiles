@@ -8,13 +8,25 @@ local languages = require("languages")
 local ok, conform = pcall(require, "conform")
 if ok then
   conform.setup({
-    formatters_by_ft = languages.formatters,
+    formatters_by_ft = vim.tbl_extend("force", languages.formatters, {
+      http = { "http_formatter" },
+    }),
     -- Automatically format when writing the buffer (saving the file)
     format_on_save = {
       timeout_ms = 2000,
       lsp_format = "fallback",
     },
     formatters = {
+      http_formatter = {
+        format = function(self, ctx, lines, callback)
+          local ok, formatted = pcall(require("plugins.kulala.formatter").format_lines, lines)
+          if ok and formatted then
+            callback(nil, formatted)
+          else
+            callback(nil, lines)
+          end
+        end,
+      },
       sql_formatter = {
         args = function(self, ctx)
           local db_url = vim.b[ctx.buf].db or vim.g.db

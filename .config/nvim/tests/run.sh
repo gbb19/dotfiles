@@ -30,6 +30,7 @@ for script in \
   tests/kulala_schema.lua \
   tests/kulala_statusline.lua \
   tests/kulala_lsp.lua \
+  tests/kulala_formatter.lua \
   tests/plugin_entrypoints.lua \
   tests/module_cycles.lua
 do
