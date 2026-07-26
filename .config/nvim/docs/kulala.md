@@ -89,6 +89,8 @@ schema จะ activate environment ของ source buffer ก่อนเรี
 ระหว่างรอ catalog ผู้ใช้จะสลับไปอีก buffer แล้วก็ตาม
 เมื่ออยู่ใน `.http`/`.rest` lualine จะแสดง `ENV <name>` ของ environment ที่
 active อยู่; ชื่อที่มีคำว่า `prod` จะแสดงด้วยสี error เพื่อเตือนก่อนส่ง request
+Kulala ใช้ log level `2` เพื่อแสดง warning/error แต่ซ่อน routine info อย่าง
+`Loading environments…` ซึ่งมิฉะนั้นจะค้างเป็นข้อความล่าสุดใต้ statusline
 ค่าที่ persist ไว้จะถูกตรวจเทียบกับ environment catalog ของ project ทุกครั้งที่
 เข้า HTTP buffer หากชื่อเดิมถูกลบ จะเลือก default เมื่อยังมีจริง มิฉะนั้นเลือก
 non-production environment แรกตามชื่อ และเลือก production อัตโนมัติเฉพาะเมื่อ

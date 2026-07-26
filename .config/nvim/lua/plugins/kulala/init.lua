@@ -12,6 +12,9 @@ local progress = require("plugins.kulala.progress")
 
 kulala.setup({
   before_request = progress.before_request,
+  -- Keep warnings and errors, but suppress routine info messages such as
+  -- "Loading environments…" that otherwise remain in the command line.
+  debug = 2,
   default_env = "local",
   -- Upstream selection is applied in the source buffer; the project-level
   -- coordinator in plugins.kulala.environment owns the durable choice.

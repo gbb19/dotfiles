@@ -180,6 +180,8 @@ Language module contract:
   เลือก non-production ก่อน และทุก environment-sensitive command ต้องใช้
   `with_active()` เพื่อ activate source buffer ก่อนเรียก upstream ห้ามให้
   lualine แสดงชื่อ stale
+- Kulala `debug` ต้องอยู่ที่ numeric level `2` เพื่อคง warning/error และไม่ให้
+  routine info เช่น `Loading environments…` ค้างใน command line ใต้ statusline
 - internal Kulala modules (`kulala.ui.env_manager`, Markdown formatter,
   transient response UI) ต้องถูกเรียกผ่าน `plugins.kulala.upstream` เท่านั้น
   เพื่อให้ upgrade compatibility มี boundary เดียว; feature modules ใช้ public

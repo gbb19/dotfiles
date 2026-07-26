@@ -20,6 +20,7 @@ check(loaded, "Kulala configuration failed to load: " .. tostring(load_error))
 if loaded then
   local config = require("kulala.config").get()
   check(type(config.before_request) == "function", "Kulala requests should start Fidget progress")
+  check(config.debug == 2, "Kulala routine info logs should not remain in the command line")
   check(config.default_env == "local", "Kulala default environment should be local")
   check(config.environment_scope == "b", "Kulala environment selection should be buffer-local")
   check(
