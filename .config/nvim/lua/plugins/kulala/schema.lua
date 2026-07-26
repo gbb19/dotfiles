@@ -105,11 +105,157 @@ local function completion_items(operation, response)
   return items
 end
 
-local function show_picker(items, source)
+local function detail_probe(original, prefix, item)
+  local lines = vim.deepcopy(original)
+  if #lines > 0 and lines[#lines] ~= "" then lines[#lines + 1] = "" end
+
+  vim.list_extend(lines, vim.deepcopy(prefix))
+  lines[#lines + 1] = ("%s __KulalaSchemaExplorerArguments {"):format(item.operation)
+  lines[#lines + 1] = ("  %s("):format(item.label)
+  lines[#lines + 1] = "    "
+  local arguments_position = { line = #lines - 1, character = 4 }
+  lines[#lines + 1] = "  ) {"
+  lines[#lines + 1] = "    __typename"
+  lines[#lines + 1] = "  }"
+  lines[#lines + 1] = "}"
+
+  vim.list_extend(lines, vim.deepcopy(prefix))
+  lines[#lines + 1] = ("%s __KulalaSchemaExplorerFields {"):format(item.operation)
+  lines[#lines + 1] = ("  %s {"):format(item.label)
+  lines[#lines + 1] = "    "
+  local fields_position = { line = #lines - 1, character = 4 }
+  lines[#lines + 1] = "  }"
+  lines[#lines + 1] = "}"
+  return lines, arguments_position, fields_position
+end
+
+local function render_preview(bufnr, item, details)
+  if not vim.api.nvim_buf_is_valid(bufnr) then return end
+  local lines = {
+    ("# %s.%s"):format(item.operation == "query" and "Query" or "Mutation", item.label),
+    "",
+  }
+
+  if details.loading then
+    lines[#lines + 1] = "_Loading arguments and fields..._"
+  else
+    lines[#lines + 1] = ("Type: `%s`"):format(item.detail ~= "" and item.detail or "Unknown")
+    if item.documentation ~= "" then
+      lines[#lines + 1] = ""
+      vim.list_extend(lines, vim.split(item.documentation, "\n", { plain = true }))
+    end
+
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = ("## Arguments (%d)"):format(#details.arguments)
+    lines[#lines + 1] = ""
+    if #details.arguments == 0 then
+      lines[#lines + 1] = "_No arguments._"
+    else
+      table.sort(details.arguments, function(a, b) return a.label < b.label end)
+      for _, argument in ipairs(details.arguments) do
+        local type_name = argument.detail ~= "" and (" → `%s`"):format(argument.detail) or ""
+        lines[#lines + 1] = ("- `%s`%s"):format(argument.label, type_name)
+        if argument.documentation ~= "" then
+          for _, doc_line in ipairs(vim.split(argument.documentation, "\n", { plain = true })) do
+            lines[#lines + 1] = "  " .. doc_line
+          end
+        end
+      end
+    end
+
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = ("## Fields (%d)"):format(#details.fields)
+    lines[#lines + 1] = ""
+    if #details.fields == 0 then
+      lines[#lines + 1] = "_No child fields (scalar/enum, or no field data available)._"
+    else
+      table.sort(details.fields, function(a, b) return a.label < b.label end)
+      for _, field in ipairs(details.fields) do
+        local type_name = field.detail ~= "" and (" → `%s`"):format(field.detail) or ""
+        lines[#lines + 1] = ("- `%s`%s"):format(field.label, type_name)
+        if field.documentation ~= "" then
+          for _, doc_line in ipairs(vim.split(field.documentation, "\n", { plain = true })) do
+            lines[#lines + 1] = "  " .. doc_line
+          end
+        end
+      end
+    end
+  end
+
+  vim.bo[bufnr].modifiable = true
+  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
+  vim.bo[bufnr].filetype = "markdown"
+  vim.bo[bufnr].modifiable = false
+end
+
+local function show_picker(items, source, explorer)
   table.sort(items, function(a, b)
     if a.operation ~= b.operation then return a.operation == "query" end
     return a.label < b.label
   end)
+
+  local preview_cache = {}
+  local function load_preview(item, callback)
+    if explorer.closed or not vim.api.nvim_buf_is_valid(explorer.scratch) then return end
+    local key = item.operation .. ":" .. item.label
+    local cached = preview_cache[key]
+    if cached then
+      if cached.ready then
+        callback(cached)
+      else
+        cached.callbacks[#cached.callbacks + 1] = callback
+      end
+      return
+    end
+
+    cached = {
+      callbacks = { callback },
+      arguments = {},
+      fields = {},
+      pending = 2,
+      ready = false,
+    }
+    preview_cache[key] = cached
+
+    local lines, arguments_position, fields_position = detail_probe(explorer.original, explorer.prefix, item)
+    vim.api.nvim_buf_set_lines(explorer.scratch, 0, -1, false, lines)
+
+    local function finish_part()
+      cached.pending = cached.pending - 1
+      if cached.pending > 0 then return end
+      cached.ready = true
+      for _, pending_callback in ipairs(cached.callbacks) do pending_callback(cached) end
+      cached.callbacks = {}
+    end
+
+    explorer.client:request("textDocument/completion", {
+      textDocument = { uri = vim.uri_from_bufnr(explorer.scratch) },
+      position = arguments_position,
+      context = { triggerKind = vim.lsp.protocol.CompletionTriggerKind.Invoked },
+    }, function(_, response)
+      if explorer.closed then return end
+      cached.arguments = completion_items("argument", response)
+      finish_part()
+    end, source.buf)
+
+    explorer.client:request("textDocument/completion", {
+      textDocument = { uri = vim.uri_from_bufnr(explorer.scratch) },
+      position = fields_position,
+      context = { triggerKind = vim.lsp.protocol.CompletionTriggerKind.Invoked },
+    }, function(_, response)
+      if explorer.closed then return end
+      cached.fields = completion_items("field", response)
+      finish_part()
+    end, source.buf)
+
+    vim.defer_fn(function()
+      if explorer.closed or cached.ready then return end
+      cached.pending = 0
+      cached.ready = true
+      for _, pending_callback in ipairs(cached.callbacks) do pending_callback(cached) end
+      cached.callbacks = {}
+    end, 5000)
+  end
 
   local environment = require("kulala").get_selected_env()
   require("snacks").picker({
@@ -128,23 +274,16 @@ local function show_picker(items, source)
     preview = function(ctx)
       if not vim.api.nvim_buf_is_valid(ctx.buf) then return end
       local item = ctx.item
-      local lines = {
-        ("# %s.%s"):format(item.operation == "query" and "Query" or "Mutation", item.label),
-        "",
-      }
-      if item.detail ~= "" then
-        vim.list_extend(lines, { "```graphql", item.detail, "```", "" })
-      end
-      if item.documentation ~= "" then
-        vim.list_extend(lines, vim.split(item.documentation, "\n", { plain = true }))
-      else
-        lines[#lines + 1] = "_No schema documentation provided._"
-      end
-
-      vim.bo[ctx.buf].modifiable = true
-      vim.api.nvim_buf_set_lines(ctx.buf, 0, -1, false, lines)
-      vim.bo[ctx.buf].filetype = "markdown"
-      vim.bo[ctx.buf].modifiable = false
+      local target = item.operation .. ":" .. item.label
+      vim.b[ctx.buf].kulala_schema_preview_target = target
+      render_preview(ctx.buf, item, { loading = true, arguments = {}, fields = {} })
+      load_preview(item, function(details)
+        if vim.api.nvim_buf_is_valid(ctx.buf)
+          and vim.b[ctx.buf].kulala_schema_preview_target == target
+        then
+          render_preview(ctx.buf, item, details)
+        end
+      end)
     end,
     confirm = function(picker, item)
       picker:close()
@@ -160,6 +299,10 @@ local function show_picker(items, source)
         if not pcall(vim.api.nvim_win_set_cursor, target_win, source.cursor) then return end
         vim.api.nvim_put({ item.label }, "c", true, true)
       end)
+    end,
+    on_close = function()
+      explorer.closed = true
+      explorer.cleanup()
     end,
   })
 end
@@ -220,12 +363,19 @@ function M.open()
       if pending > 0 then return end
 
       completed = true
-      cleanup()
       if #results == 0 then
+        cleanup()
         notify(#errors > 0 and "kulala_schema_failed" or "kulala_schema_empty", table.concat(errors, "\n"))
         return
       end
-      show_picker(results, source)
+      show_picker(results, source, {
+        client = client,
+        scratch = scratch,
+        original = original,
+        prefix = prefix,
+        cleanup = cleanup,
+        closed = false,
+      })
     end
   end
 

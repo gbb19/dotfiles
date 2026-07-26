@@ -105,7 +105,7 @@ request (ถ้ามี) เมื่อเสร็จแล้วจะแส
 | `<leader>kf` | HTTP buffer | ค้นหา named request |
 | `<leader>ke` | HTTP buffer | เลือก environment |
 | `<leader>kg` | HTTP buffer | ดาวน์โหลด GraphQL schema |
-| `<leader>ks` | HTTP buffer | ค้น Query/Mutation พร้อม preview docs และแทรก field |
+| `<leader>ks` | HTTP buffer | ค้น Query/Mutation พร้อม preview type, arguments, child fields และ docs |
 | `<leader>ki` | HTTP buffer | ดู request หลัง resolve variables แล้ว |
 | `<leader>ko` | HTTP buffer | เปิด response UI |
 | `<leader>kc` | HTTP buffer | copy request เป็น cURL |
@@ -185,7 +185,9 @@ Kulala จะให้ HTTP และ embedded GraphQL completion ผ่าน b
 3. กด `<leader>kg`
 4. รอข้อความว่า schema ถูกดาวน์โหลดเข้า cache ของ `kulala-core`
 5. กด `<leader>ks` เพื่อค้น root fields ของทั้ง Query และ Mutation
-6. ดู arguments/type/description ใน preview และกด Enter เพื่อแทรกชื่อ field
+6. ดู named return type, arguments, description และ child fields ใน preview
+   (ข้อมูลของแต่ละรายการจะโหลดเมื่อเลือกและ cache ไว้ตลอดอายุ picker)
+   จากนั้นกด Enter เพื่อแทรกชื่อ root field
 7. หรือกลับเข้า insert mode แล้วเรียก completion ภายใน selection set
 
 Schema cache ของ revision นี้อยู่ใน persistent store ของ `kulala-core` และ
@@ -203,6 +205,11 @@ environment และ HTTP request delimiters:
 *.graphql / *.gql  -> project GraphQL LSP
 *.http / *.rest    -> Kulala LSP, รวม embedded GraphQL
 ```
+
+Schema Explorer ใช้เฉพาะ `textDocument/completion` และไม่ใช้ Kulala hover
+เพราะ hover ของ Kulala 0.29.1 อาจ fallback เป็น resolved-request inspection
+ซึ่งมี headers จาก private environment ได้ ข้อจำกัดของ completion revision นี้
+คือ type จะแสดงเป็น named type โดยไม่มี list/non-null wrapper (`[]`/`!`)
 
 ## Environment และ private secrets
 
