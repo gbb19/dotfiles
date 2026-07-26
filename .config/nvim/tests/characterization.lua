@@ -82,6 +82,19 @@ check(Snacks and Snacks.config.bigfile.enabled == true, "Snacks bigfile is not e
 check(Snacks and Snacks.config.picker.enabled == true, "Snacks picker is not enabled")
 check(Snacks and Snacks.config.input.enabled == true, "Snacks input is not enabled")
 
+local clear_pattern
+local clear_search
+Snacks.config.picker.actions.clear_search({
+  input = {
+    set = function(_, pattern, search)
+      clear_pattern = pattern
+      clear_search = search
+    end,
+  },
+})
+check(clear_pattern == "", "Snacks clear-search action did not clear the picker pattern")
+check(clear_search == "", "Snacks clear-search action did not clear the live search")
+
 local resume = require("plugins.snacks.resume")
 check(type(resume.capture) == "function", "configured Snacks resume capture is unavailable")
 check(type(resume.resume) == "function", "configured Snacks resume implementation is unavailable")
@@ -104,6 +117,40 @@ check(resume.state.files ~= nil, "file picker resume state is not recorded")
 check(resume.state.files.cursor == 2, "file picker resume cursor is not recorded")
 check(resume.state.files.items == cached_items, "file picker items are not cached for instant resume")
 resume.state.files = previous_files_state
+
+local previous_live_state = resume.state.live_grep
+resume.capture("live_grep", {
+  opts = { live = true },
+  init_opts = { source = "live_grep", live = true },
+  selected = function()
+    return {}
+  end,
+  list = { cursor = 1, top = 1, items = cached_items },
+  input = { filter = { pattern = "needle", search = "needle" } },
+  finder = { items = cached_items },
+})
+check(resume.state.live_grep ~= nil, "live picker resume state is not recorded")
+check(resume.state.live_grep.items == nil, "live picker results must not be cached")
+check(resume.state.live_grep.opts.live == true, "live picker option is not preserved")
+resume.state.live_grep = previous_live_state
+
+local session_ok, session_error = pcall(require, "plugins.auto-session")
+check(session_ok, "auto-session configuration failed to load: " .. tostring(session_error))
+if session_ok then
+  local session_config = require("auto-session.config")
+  check(
+    vim.tbl_contains(session_config.bypass_save_filetypes, "snacks_dashboard"),
+    "dashboard should bypass automatic session creation"
+  )
+  check(
+    not vim.tbl_contains(session_config.bypass_save_filetypes, "snacks_picker"),
+    "transient buffers must not use bypass_save_filetypes"
+  )
+  check(
+    vim.tbl_contains(session_config.close_filetypes_on_save, "snacks_picker"),
+    "transient picker buffers should close before session save"
+  )
+end
 
 local git_branches = require("core.git.branches")
 local local_branches = git_branches.parse_local({

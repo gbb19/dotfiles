@@ -1,5 +1,6 @@
 local M = {}
 local cached_context
+local last_bufnr
 local last_tick
 local last_cursor
 
@@ -65,10 +66,16 @@ function M.get_sql_context_cached()
 
   local cursor = vim.api.nvim_win_get_cursor(0)
   local tick = vim.b[bufnr].changedtick
-  if last_tick == tick and last_cursor and last_cursor[1] == cursor[1] and last_cursor[2] == cursor[2] then
+  if last_bufnr == bufnr
+    and last_tick == tick
+    and last_cursor
+    and last_cursor[1] == cursor[1]
+    and last_cursor[2] == cursor[2]
+  then
     return cached_context
   end
 
+  last_bufnr = bufnr
   last_tick = tick
   last_cursor = cursor
   cached_context = M.detect_sql_context(

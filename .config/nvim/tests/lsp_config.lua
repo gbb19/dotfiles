@@ -29,9 +29,49 @@ for lhs, description in pairs({
   check(map and map.desc == description, "LSP diagnostic keymap changed: " .. lhs)
 end
 
-for _, server in ipairs(require("languages").lsp_servers) do
+local languages = require("languages")
+for _, server in ipairs(languages.lsp_servers) do
   check(vim.lsp.config[server] ~= nil, "LSP server config missing: " .. server)
 end
+
+local mason_map = require("mason-lspconfig.mappings").get_mason_map()
+for _, server in ipairs(languages.mason_servers) do
+  check(
+    mason_map.lspconfig_to_package[server] ~= nil,
+    "Mason server must use an lspconfig name: " .. server
+  )
+end
+
+local completion = require("plugins.lsp.completion")
+local function sql_buffer(line)
+  local bufnr = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_set_current_buf(bufnr)
+  vim.bo[bufnr].filetype = "sql"
+  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { line })
+  vim.api.nvim_win_set_cursor(0, { 1, #line })
+  return bufnr
+end
+
+local select_buf = sql_buffer("SELECT foo")
+local select_tick = vim.b[select_buf].changedtick
+check(completion.get_sql_context_cached() == "column", "SELECT context should prioritize columns")
+
+local from_buf = sql_buffer("FROM users")
+check(
+  vim.b[from_buf].changedtick == select_tick,
+  "SQL cache regression fixture requires matching changedtick values"
+)
+check(
+  completion.get_sql_context_cached() == "table",
+  "SQL context cache leaked across buffers with matching cursor and changedtick"
+)
+check(
+  completion.detect_sql_context(from_buf, 1, #"users.", "users.") == "column",
+  "qualified SQL identifier should prioritize columns"
+)
+
+vim.api.nvim_buf_delete(select_buf, { force = true })
+vim.api.nvim_buf_delete(from_buf, { force = true })
 
 if #failures > 0 then
   io.stderr:write(("LSP characterization failed (%d/%d):\n- %s\n"):format(

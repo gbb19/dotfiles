@@ -5,6 +5,23 @@ local query = require("plugins.dadbod.query")
 local failures = {}
 local assertions = 0
 
+-- Keep clipboard assertions deterministic in headless environments.
+local clipboard_lines = {}
+local function copy(lines)
+  clipboard_lines = lines
+end
+vim.g.clipboard = {
+  name = "test",
+  copy = {
+    ["+"] = copy,
+    ["*"] = copy,
+  },
+  paste = {
+    ["+"] = function() return clipboard_lines end,
+    ["*"] = function() return clipboard_lines end,
+  },
+}
+
 local function check(condition, message)
   assertions = assertions + 1
   if not condition then

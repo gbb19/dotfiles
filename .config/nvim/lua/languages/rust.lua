@@ -6,7 +6,7 @@
 return {
   lsp = {
     servers = { "rust_analyzer" },
-    mason   = { "rust-analyzer" }, -- Mason package name uses hyphen
+    mason   = { "rust_analyzer" }, -- mason-lspconfig expects the LSP config name
   },
   formatters = {
     -- rustfmt ships with the Rust toolchain (rustup); run via system PATH, not Mason

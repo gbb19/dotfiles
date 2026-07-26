@@ -1,0 +1,224 @@
+# AGENTS.md: Neovim Configuration Guidance
+
+## 1. ขอบเขต
+
+ไฟล์นี้เป็นแนวทางสำหรับดูแล Neovim config ชุดนี้ ซึ่งรองรับ Neovim 0.12
+ขึ้นไปและใช้ Lua, `vim.pack`, native LSP APIs และโครงสร้างแบบ modular
+
+ลำดับแหล่งข้อมูลเมื่อข้อมูลขัดกัน:
+
+1. เอกสารทางการของ Neovim หรือ plugin รุ่นที่ติดตั้งอยู่
+2. โค้ดและ tests ใน repository
+3. เอกสารใน `docs/`
+4. ไฟล์นี้
+
+ห้ามอ้างว่าอ่านเอกสารหรือรัน test แล้วหากยังไม่ได้ทำจริง เมื่อพฤติกรรมของ
+plugin ไม่แน่นอน ให้ตรวจ help/README/source ของ revision ใน
+`nvim-pack-lock.json`
+
+## 2. หลักการทำงาน
+
+- รักษาโครงสร้าง modular ใน `lua/core/`, `lua/languages/` และ `lua/plugins/`
+- ใช้ `vim.pack` เป็น package manager หลัก เว้นแต่ผู้ใช้สั่งให้เปลี่ยน
+- ใช้ native feature ก่อนเพิ่ม dependency หรือเขียน compatibility layer
+- อย่าเพิ่ม plugin โดยไม่ได้รับความเห็นชอบจากผู้ใช้
+- ตรวจว่า repository ของ plugin ยัง active และอ่าน migration notes ก่อนเพิ่ม
+  หรืออัปเดต
+- ใช้ LuaCATS สำหรับ public contracts และโครงสร้างข้อมูลที่ไม่ชัดเจน
+- ใช้ `pcall` ที่ optional/external boundary ซึ่งมี fallback ที่มีความหมาย
+  อย่าครอบทุก API call เพราะจะซ่อน programming errors
+- อย่า commit หรือ stage การเปลี่ยนแปลงโดยอัตโนมัติ เว้นแต่ผู้ใช้ร้องขอ
+  เมื่อ commit ให้ทำเป็น atomic commit และรวม lockfile เมื่อ plugin เปลี่ยน
+- รักษาการเปลี่ยนแปลงเดิมของผู้ใช้และอย่าแก้ไฟล์นอก scope
+
+## 3. โครงสร้างปัจจุบัน
+
+```text
+.
+├── .agents/Agents.md
+├── docs/
+│   ├── dependencies.md
+│   ├── git-performance.md
+│   ├── upstream.md
+│   └── verification.md
+├── ftplugin/
+├── init.lua
+├── nvim-pack-lock.json
+├── tests/
+│   ├── run.sh
+│   └── *.lua
+└── lua/
+    ├── core/
+    │   ├── autocmds.lua
+    │   ├── commands/
+    │   ├── git/
+    │   ├── keymaps/
+    │   ├── notify.lua
+    │   ├── options.lua
+    │   └── ...
+    ├── languages/
+    │   ├── init.lua
+    │   └── {language}.lua
+    └── plugins/
+        ├── snacks/
+        ├── lsp/
+        │   └── servers/
+        ├── dadbod/
+        ├── diffview/
+        └── ...
+```
+
+ใช้ `rg --files` เป็น source of truth สำหรับรายการไฟล์ อย่าคัดลอกรายชื่อทุก
+module มาไว้ในเอกสารเพราะจะ stale ง่าย
+
+Owner ของ notification คือ `lua/core/notify.lua`; `lua/core/utils.lua`
+เป็น compatibility façade เท่านั้น โค้ดใหม่ควร require owner โดยตรงเมื่อไม่มี
+เหตุผลด้าน compatibility
+
+## 4. Package management
+
+- ประกาศ plugin ด้วย `vim.pack.add()`
+- เก็บ `nvim-pack-lock.json` ใน Git และห้ามแก้ lockfile ด้วยมือ
+- หลังเปลี่ยน source/version ให้ใช้ `:PackUpdate` หรือ native `:packupdate`
+  ตรวจ diff และ restart Neovim
+- `PackChanged` hook ของ nvim-treesitter ต้องอัปเดต parsers ให้ตรง revision
+- ค่า `version = vim.version.range("1")` ของ blink.cmp ตั้งใจใช้ release
+  binaries บน platform ที่รองรับ
+- `PackClean` เป็น destructive command ต้องตรวจรายการและขอ confirmation
+  ก่อนลบ
+
+อ้างอิง: `docs/upstream.md`
+
+## 5. Loading model
+
+| ระยะ | Trigger | Modules |
+|---|---|---|
+| Startup | ระหว่างอ่าน `init.lua` | theme, Snacks, lualine, nvim-treesitter, core layout |
+| First file | `BufReadPre`/`BufNewFile`, once | fidget, conform, gitsigns, bufferline, LSP, treesitter-context, surround |
+| Insert | `InsertEnter`, once | autopairs |
+| Filetype | frontend/SQL/Markdown | colorizer, Dadbod, render-markdown |
+| Deferred | `VimEnter` | which-key, auto-session |
+| On demand | command/keymap wrapper | Diffview, Oil, Overseer, DAP |
+
+nvim-treesitter `main` ไม่รองรับ lazy loading จึงต้องโหลดใน startup
+อย่าย้ายกลับเข้า `LazyFileTooling` โดยไม่ตรวจ upstream migration notes
+
+Lazy-loading เป็น optimization ไม่ใช่เป้าหมายในตัวเอง ให้ benchmark ด้วย
+`nvim --startuptime` บนเครื่องเดียวกันและเทียบ regression กับ baseline ใน
+`docs/verification.md`
+
+## 6. LSP, Mason และ language registry
+
+ใช้:
+
+```lua
+vim.lsp.config(server_name, opts)
+vim.lsp.enable(server_name)
+```
+
+ห้ามใช้ legacy framework:
+
+```lua
+require("lspconfig")[server_name].setup(opts)
+```
+
+`vim.lsp.config()` และ `vim.lsp.enable()` เป็น native APIs ตั้งแต่ Neovim
+0.11; config นี้กำหนด minimum เป็น 0.12 เพราะ plugin อื่น โดยเฉพาะ
+nvim-treesitter main ต้องการ 0.12
+
+Language module contract:
+
+```lua
+---@class LanguageConfig
+---@field opt_in? boolean
+---@field lsp? { servers: string[], mason?: string[] }
+---@field dap? { mason?: string[] }
+---@field formatters? table<string, any>
+---@field treesitter? string[]
+```
+
+- เพิ่มภาษาใหม่ผ่าน `lua/languages/{language}.lua`
+- server-specific overrides อยู่ใน `lua/plugins/lsp/servers/{server}.lua`
+- `lsp.servers` ใช้ชื่อ native/lspconfig เช่น `rust_analyzer`
+- `lsp.mason` ก็ใช้ชื่อ lspconfig เช่น `rust_analyzer` ไม่ใช่ชื่อ package
+  `rust-analyzer`; mason-lspconfig ทำหน้าที่แปลงชื่อ
+- formatter ใช้ project-local executable หรือ system `PATH` เพื่อให้ version
+  ตรงกับ project; นี่เป็น repository policy ไม่ใช่ข้อจำกัดของ Mason
+- GraphQL และ Tailwind เป็น opt-in ผ่าน `vim.g.project_lsp_servers`
+- PostgreSQL LSP ถูกติดตั้งผ่าน Mason แต่เริ่มแบบ dynamic หลัง Dadbod เชื่อมต่อ
+
+## 7. Treesitter และ external dependencies
+
+nvim-treesitter main ต้องใช้:
+
+- Neovim 0.12+
+- `tree-sitter` CLI 0.26.1+
+- C compiler
+- `curl` และ `tar`
+
+ดังนั้น config นี้ไม่ใช่ compiler-free แม้ blink.cmp จะใช้ prebuilt binary ได้
+ดู dependency อื่นทั้งหมดใน `docs/dependencies.md`
+
+## 8. Providers และ project-local config
+
+- ปิด Node, Perl, Python และ Ruby providers ได้เมื่อ workflow นี้ไม่ใช้
+  remote plugins ของ provider เหล่านั้น
+- การปิด provider เป็น feature tradeoff ไม่ใช่ universal best practice
+  หากเพิ่ม plugin ที่ต้องใช้ provider ให้เปิดเฉพาะ provider นั้นและตั้ง host
+  executable ตามเอกสาร Neovim
+- `vim.opt.exrc = true` ใช้ project-local `.nvim.lua`; Neovim 0.12 จะ execute
+  เฉพาะไฟล์ที่อยู่ใน trust list จัดการด้วย `:trust`
+
+อย่าตั้งเป้าให้ `:checkhealth` ไม่มี warning 100% เพราะ optional UI/image/tmux
+checks และ lazy-loaded pluginsขึ้นกับ environment ให้แยก core failure ออกจาก
+optional-feature warning
+
+## 9. UI, keymaps และ notifications
+
+- Hex colors และ highlight definitions อยู่ใน `lua/plugins/theme.lua`
+- keymap ที่เป็น config ส่วนตัวใช้ `vim.keymap.set()` พร้อม `desc`
+- ตรวจ duplicate/conflict ใน mode และ scope ที่เกี่ยวข้อง; ไม่จำเป็นต้องใช้
+  `<Plug>` สำหรับทุก personal-config mapping
+- หลีกเลี่ยงการ override global API ด้วย logic ของ plugin เฉพาะ domain
+- ข้อความผู้ใช้ที่ใช้ซ้ำลงทะเบียนใน `core.notify.messages`
+- raw error detail จาก external process ส่งเป็น argument ให้ notification
+  owner ได้ ไม่ต้องลงทะเบียนข้อความ dynamic ทุกค่า
+
+Custom Snacks resume เป็นข้อยกเว้นจาก native-first rule เพราะต้องเก็บ static
+finder items เพื่อ resume ทันที ขณะที่ live picker ต้องรัน finder ใหม่
+implementation นี้พึ่งพา Snacks internals จึงต้องมี regression tests สำหรับ
+static caching, live non-caching, cursor restoration และ clear-search behavior
+
+## 10. Session management
+
+ใช้ความหมาย option ของ auto-session ให้ถูก:
+
+- `bypass_save_filetypes`: หยุด autosave เมื่อทุก window ที่เปิดอยู่เป็น
+  filetype ที่กำหนด เหมาะกับ dashboard
+- `close_filetypes_on_save`: ปิด transient plugin buffers ก่อนเขียน session
+- `close_unsupported_windows`: ปิด window ที่ไม่ได้อ้างถึงไฟล์ปกติตาม behavior
+  ของ plugin
+
+อย่าใช้ชื่อ compatibility เก่า `bypass_session_save_file_types` ในโค้ดใหม่
+terminal buffers รองรับผ่าน `sessionoptions` ของ auto-session; อย่าห้ามแบบ
+เหมารวมโดยไม่มี bug reproduction
+
+## 11. Definition of Done
+
+ก่อนส่งมอบการเปลี่ยนแปลง:
+
+1. รัน `./tests/run.sh`
+2. รัน `git diff --check`
+3. รัน headless startup smoke test
+4. เพิ่ม regression test เมื่อแก้ bug หรือ behavior ที่เคยพัง
+5. ตรวจ `nvim-pack-lock.json` เมื่อ plugin source/version เปลี่ยน
+6. รัน `:checkhealth` แบบ interactive เมื่อเปลี่ยน package, LSP, Treesitter,
+   provider หรือ external dependency
+7. benchmark startup เมื่อเปลี่ยน loading path; เทียบกับ baseline บน
+   environment เดียวกัน
+8. อัปเดต `docs/` และไฟล์นี้เมื่อ architecture/contract เปลี่ยน
+
+Tests ปัจจุบันเป็น integration/characterization tests บน plugin revisions ที่
+ติดตั้งอยู่ ไม่ได้พิสูจน์ fresh install, network installation, real-project LSP
+attach, formatter, DAP หรือทุก interactive workflow โดยอัตโนมัติ ห้ามสรุปว่า
+config “สมบูรณ์และไม่ต้องปรับอีก” จาก checklist เพียงอย่างเดียว

@@ -1,42 +1,25 @@
 #!/usr/bin/env sh
 set -eu
 
-nvim --headless -n -i NONE \
-  "+luafile tests/characterization.lua" \
-  +qa
+run_test() {
+  script=$1
+  nvim --headless -n -i NONE \
+    "+lua local ok, err = pcall(dofile, '$script'); if not ok then io.stderr:write(tostring(err) .. '\\n'); vim.cmd('cquit 1') end" \
+    +qa
+  printf '\n'
+}
 
-nvim --headless -n -i NONE \
-  "+luafile tests/snacks_resume.lua" \
-  +qa
-
-nvim --headless -n -i NONE \
-  "+luafile tests/dadbod_state.lua" \
-  +qa
-
-nvim --headless -n -i NONE \
-  "+luafile tests/dadbod_dependencies.lua" \
-  +qa
-
-nvim --headless -n -i NONE \
-  "+luafile tests/dadbod_sql.lua" \
-  +qa
-
-nvim --headless -n -i NONE \
-  "+luafile tests/dadbod_runtime.lua" \
-  +qa
-
-nvim --headless -n -i NONE \
-  "+luafile tests/dadbod_immediate_load.lua" \
-  +qa
-
-nvim --headless -n -i NONE \
-  "+luafile tests/lsp_config.lua" \
-  +qa
-
-nvim --headless -n -i NONE \
-  "+luafile tests/plugin_entrypoints.lua" \
-  +qa
-
-nvim --headless -n -i NONE \
-  "+luafile tests/module_cycles.lua" \
-  +qa
+for script in \
+  tests/characterization.lua \
+  tests/snacks_resume.lua \
+  tests/dadbod_state.lua \
+  tests/dadbod_dependencies.lua \
+  tests/dadbod_sql.lua \
+  tests/dadbod_runtime.lua \
+  tests/dadbod_immediate_load.lua \
+  tests/lsp_config.lua \
+  tests/plugin_entrypoints.lua \
+  tests/module_cycles.lua
+do
+  run_test "$script"
+done

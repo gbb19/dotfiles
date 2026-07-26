@@ -1,15 +1,55 @@
 # External dependencies
 
-These tools are optional for opening and editing files, but are required by the
-features that invoke them:
+Neovim itself can open and edit files without every tool below. Each feature
+should degrade independently when an optional executable is unavailable.
 
-- Git: repository status, history, Diffview, and merge workflows.
-- ripgrep (`rg`): Snacks grep/search.
-- fd: fast file discovery in Snacks pickers.
-- Database CLIs: Dadbod connections and query execution (for example `psql`,
-  `mysql`, or `sqlite3`, depending on the configured connection).
+## Core plugin management
+
+- Git: required by `vim.pack`, repository workflows, Diffview, and Gitsigns.
+- `curl` and `tar`: required by the current nvim-treesitter installer and
+  commonly used by Mason packages.
+
+## Treesitter
+
+The `main` rewrite of nvim-treesitter requires these tools when installing or
+updating parsers:
+
+- Neovim 0.12 or newer.
+- `tree-sitter` CLI 0.26.1 or newer, installed by the system package manager.
+- A C compiler.
+- `curl` and `tar`.
+
+Parser installation is not compiler-free. The portability check must verify
+these tools instead of assuming that all plugins use prebuilt binaries.
+
+## Search and UI
+
+- ripgrep (`rg`): Snacks grep and live-grep.
+- fd: Snacks file discovery.
+- A Nerd Font: configured icons.
 - tmux: optional terminal/window integration.
-- OSC 52 terminal support: clipboard integration when Neovim runs remotely.
+- OSC 52 support in the terminal: remote clipboard copy and, where supported,
+  clipboard paste.
+- Optional Snacks image tools: ImageMagick, Ghostscript, a LaTeX engine, and
+  Mermaid CLI. Their absence must not fail core editing tests.
 
-Missing optional tools should only disable the related workflow; core editing
-and navigation remain available.
+## Language tooling
+
+- LSP servers and DAP adapters listed in `lua/languages/*.lua` are installed by
+  Mason through `:PackLspInstall`.
+- Formatters are intentionally resolved from the project or system `PATH`;
+  examples include `prettier`/`prettierd`, `stylua`, `gofumpt`, `rustfmt`,
+  `ruff`, `black`, `oxfmt`, and `sql-formatter`.
+- Mason itself may require `git`, `curl` or `wget`, `unzip`, `tar`, and `gzip`;
+  individual packages may invoke ecosystems such as npm, cargo, or Python.
+
+## Database workflows
+
+- One database CLI matching the connection: `psql`, `mysql`, or `sqlite3`.
+- `jq`: optional JSON formatting and export support.
+- `postgres-language-server`: optional PostgreSQL LSP, installed as
+  `postgres_lsp` through Mason.
+
+Run `:checkhealth` in an interactive Neovim session after provisioning a new
+machine. Headless health output can report expected UI, clipboard, tmux, or
+optional image-tool warnings.

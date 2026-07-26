@@ -4,7 +4,9 @@
 -- No other files need to be modified.
 
 ---@class LanguageConfig
+---@field opt_in? boolean
 ---@field lsp? { servers: string[], mason?: string[] }
+---@field dap? { mason?: string[] }
 ---@field formatters? table<string, any>
 ---@field treesitter? string[]
 

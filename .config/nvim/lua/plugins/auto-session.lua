@@ -13,8 +13,13 @@ if ok then
     auto_create = vim.fn.argc() == 0, -- Don't create/overwrite session when opening specific files
     -- Disable git branch specific sessions (keep it simple per-directory)
     git_use_branch_name = false,
-    -- Do not save sessions for Git commits, diffs, file explorers, or special buffers
+    -- Avoid creating a session when the dashboard is the only open UI.
     bypass_save_filetypes = {
+      "snacks_dashboard",
+    },
+    -- Remove transient plugin buffers before writing an otherwise valid session.
+    close_filetypes_on_save = {
+      "checkhealth",
       "gitcommit",
       "gitrebase",
       "diffview",
@@ -63,5 +68,4 @@ if ok then
   vim.keymap.set("n", "<leader>sr", "<cmd>AutoSession restore<cr>", { desc = "Restore Session (Current Directory)" })
   vim.keymap.set("n", "<leader>ss", "<cmd>AutoSession search<cr>", { desc = "Search / Load Session" })
 end
-
 
