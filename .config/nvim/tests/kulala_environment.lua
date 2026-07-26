@@ -77,6 +77,7 @@ local key_a = environment._test.project_key(source_a)
 local key_a_nested = environment._test.project_key(source_a_nested)
 local key_b = environment._test.project_key(source_b)
 check(key_a == normalized(project_a), "project A should be rooted at its nearest environment file")
+check(environment.project_root(source_a) == key_a, "public project root should match environment ownership")
 check(key_a_nested == key_a, "nested request files should share the same project environment root")
 check(key_b == normalized(project_b), "project B should have an independent environment root")
 

@@ -430,6 +430,9 @@ local function setup_result_buffer(entry)
     vim.tbl_extend("force", opts, { desc = "Kulala: Next Result History" }))
   vim.keymap.set("n", "<leader>kh", M.select_history,
     vim.tbl_extend("force", opts, { desc = "Kulala: Result History" }))
+  vim.keymap.set("n", "<leader>kv", function()
+    require("plugins.kulala.examples").browse(bufnr)
+  end, vim.tbl_extend("force", opts, { desc = "Kulala: View Examples" }))
   vim.keymap.set("n", "<leader>bd", M.delete_current,
     vim.tbl_extend("force", opts, { desc = "Delete Buffer" }))
   vim.keymap.set("n", "<leader>br", M.rename_current,

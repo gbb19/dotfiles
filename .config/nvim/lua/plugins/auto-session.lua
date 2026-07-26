@@ -33,6 +33,7 @@ if ok then
       "dbout",
       "kulala_ui",
       "kulala_result",
+      "kulala_example",
       "kulala_ws_input",
     },
     pre_save_cmds = {
@@ -40,7 +41,7 @@ if ok then
         -- Wipe out generated result buffers before saving a file-oriented session.
         for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
           local filetype = vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].filetype or ""
-          if filetype == "dbout" or filetype == "kulala_result" then
+          if filetype == "dbout" or filetype == "kulala_result" or filetype == "kulala_example" then
             pcall(vim.api.nvim_buf_delete, bufnr, { force = true })
           end
         end

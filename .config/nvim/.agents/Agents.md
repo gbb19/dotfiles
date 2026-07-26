@@ -186,6 +186,14 @@ Language module contract:
   เลือก non-production ก่อน และทุก environment-sensitive command ต้องใช้
   `with_active()` เพื่อ activate source buffer ก่อนเรียก upstream ห้ามให้
   lualine แสดงชื่อ stale
+- `plugins.kulala.examples` เป็น owner ของ private named response examples ใต้
+  `stdpath("data")/kulala/examples`; `<leader>kx` ต้อง arm ชื่อก่อน run แล้ว bind
+  กับ context ID ที่สร้างใน `plugins.kulala.progress` เพื่อรองรับ concurrent/
+  out-of-order responses ห้ามหา response จาก current buffer หรือ latest result
+  Metadata ห้ามเก็บ resolved URL, request body, request/response headers หรือ
+  secrets; body แยกเป็น JSON/text, เขียนแบบ atomic และ full viewer ต้องเป็น
+  read-only unlisted `kulala_example` ที่ไม่แทน result pane ส่วน `<leader>kv`
+  ต้องค้นเฉพาะ project/environment root ปัจจุบัน
 - Kulala `debug` ต้องอยู่ที่ numeric level `2` เพื่อคง warning/error และไม่ให้
   routine info เช่น `Loading environments…` ค้างใน command line ใต้ statusline
 - internal Kulala modules (`kulala.ui.env_manager`, Markdown formatter,

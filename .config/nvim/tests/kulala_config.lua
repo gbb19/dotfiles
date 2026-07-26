@@ -49,6 +49,8 @@ if loaded then
     [" ki"] = "Kulala: Inspect Resolved Request",
     [" ko"] = "Kulala: Open Latest Result",
     [" kh"] = "Kulala: Result History",
+    [" kx"] = "Kulala: Run and Save Example",
+    [" kv"] = "Kulala: View Examples",
     [" kc"] = "Kulala: Copy Request as cURL",
     [" kn"] = "Kulala: Next Request",
     [" kp"] = "Kulala: Previous Request",

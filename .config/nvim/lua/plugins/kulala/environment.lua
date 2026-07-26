@@ -210,6 +210,11 @@ function M.get(bufnr)
   return nil
 end
 
+function M.project_root(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  return project_key(bufnr)
+end
+
 function M.activate(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
   if not vim.api.nvim_buf_is_valid(bufnr) then

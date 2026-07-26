@@ -47,6 +47,7 @@ function M.start(request)
     nil,
     math.max((timeout or 0) + 300000, 600000)
   )
+  require("plugins.kulala.examples").bind(context, request)
   local record = {
     done = false,
     context = context,

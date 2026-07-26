@@ -149,6 +149,8 @@ re-assert เฉพาะ managed result ของ B จึงไม่เข้
 | `<leader>kg` | HTTP buffer | ดาวน์โหลด GraphQL schema |
 | `<leader>ks` | HTTP buffer | ค้น Query/Mutation พร้อม preview type, arguments, child fields และ docs |
 | `<leader>kh` | HTTP/result buffer | เลือก response จาก history ของ source ปัจจุบัน |
+| `<leader>kx` | HTTP buffer | ส่ง request ปัจจุบันและบันทึก response เป็น named example |
+| `<leader>kv` | HTTP/result buffer | ค้นหาและเปิด saved examples ของ project |
 | `<leader>ki` | HTTP buffer | ดู request หลัง resolve variables แบบ preview |
 | `K` | GraphQL field ใน HTTP buffer | ดู type และ schema documentation โดยไม่แสดง resolved headers |
 | `<leader>ko` | HTTP buffer | เปิด result ล่าสุดของ source ปัจจุบัน |
@@ -179,6 +181,63 @@ headers และ secret ค้างบนหน้าจอ
 History นี้แยกตาม source buffer และอยู่ตลอดอายุ Neovim process เท่านั้น
 upstream global response store ยังเก็บไว้ภายในเพื่อไม่ให้ response variables,
 request chaining และ replay พัง แต่จะไม่ถูกใช้เป็นลำดับ history ของ result UI
+
+## Named response examples
+
+ตั้งชื่อ request block ด้วย `###` ก่อน:
+
+```http
+### DailyActiveMachines
+GRAPHQL {{URL}}
+
+query DailyActiveMachines {
+  dailyActiveMachines {
+    machineCount
+  }
+}
+```
+
+วาง cursor ใน block แล้วกด `<leader>kx`, ใส่ชื่อ example เช่น
+`normal-dev` หรือ `empty-series` จากนั้น config จะส่ง request ผ่าน environment
+และ Fidget workflow เดิม เมื่อ response กลับมาจะบันทึกเฉพาะ response ที่มี
+request context ID ตรงกับการสั่งครั้งนั้น จึงไม่สลับ example เมื่อยิงหลาย
+buffer พร้อมกันหรือ response กลับไม่ตามลำดับ
+
+HTTP status ที่มี response จริง เช่น `200`, `400` หรือ `404` บันทึกเป็น
+example ได้ทั้งหมด; transport failure ที่ไม่มี response จะไม่สร้างไฟล์
+หากชื่อเดิมมีอยู่แล้วต้องเลือก `Overwrite` ก่อนจึงจะส่ง replacement request
+request block ที่ไม่มีชื่อจะถูกปฏิเสธก่อนส่ง
+
+Examples เป็น local/private data และไม่ทำให้ project worktree สกปรก:
+
+```text
+stdpath("data")/kulala/examples/
+└── <project-name-and-hash>/
+    └── <source-and-hash>/
+        └── <request-and-hash>/
+            └── <example-and-hash>/
+                ├── metadata.json
+                └── response.json  # หรือ response.txt
+```
+
+directory segment ใช้ readable slug ร่วมกับ hash จึงรองรับชื่อภาษาไทย,
+ชื่อซ้ำ และป้องกัน path traversal ไฟล์เขียนแบบ atomic และตั้ง permission
+เป็น `0600` เท่าที่ filesystem รองรับ Metadata เก็บชื่อ project/source/request,
+environment, method, status, content type และเวลา แต่ไม่เก็บ resolved URL,
+request body, request headers หรือ response headers
+
+response body อาจมี token, PII หรือข้อมูลจริงได้แม้ headers จะไม่ถูกบันทึก
+จึงยังต้องตรวจข้อมูลก่อนนำไฟล์ออกจาก private storage
+
+กด `<leader>kv` จาก HTTP หรือ result buffer เพื่อเปิด Snacks picker:
+
+- รายการของ request block ใต้ cursor จะถูกเรียงก่อนรายการอื่นใน project
+- preview แสดง metadata ที่ปลอดภัยและ response body
+- `<CR>` เปิด body เต็มใน read-only, unlisted `kulala_example` buffer
+- `q` หรือ `<CR>` ใน full viewer จะกลับไป request block ต้นทาง
+
+viewer ไม่แสดงใน bufferline, ไม่บันทึกลง session และไม่แทนที่ result pane
+Examples คงอยู่หลัง restart ต่างจาก in-memory response history
 
 ## REST requests
 
@@ -586,6 +645,8 @@ GET {{API_URL}}/health HTTP/1.1
   production
 - อย่า commit `http-client.private.env.json`
 - อย่าใส่ secret ลง public env, `.http`, response examples หรือ assertions
+- named examples ไม่เก็บ headers แต่ response body ยังอาจมี secret/PII และถูก
+  เก็บเป็น plaintext ใน private Neovim data directory
 - ระวัง `client.global` เพราะ persist และมี scope กว้างกว่า buffer
 - ตั้งชื่อ request ให้ชัด เช่น `CreateUser` หรือ `DeleteInvoice`
 - อย่าใช้ `<leader>ka` กับ collection ที่มี mutation โดยไม่ได้อ่านทุก block
@@ -634,8 +695,16 @@ hierarchy ของ request ปัจจุบันจริง
 ### Result buffers ไม่ควรอยู่ใน session
 
 config ปิด Kulala session restoration และให้ auto-session ปิด
-`kulala_ui`/`kulala_result`/`kulala_ws_input` ก่อน save session ส่วน runtime
-globals ของ `kulala-core` persist แยกจาก editor session
+`kulala_ui`/`kulala_result`/`kulala_example`/`kulala_ws_input` ก่อน save session
+ส่วน runtime globals ของ `kulala-core` persist แยกจาก editor session
+
+### `<leader>kv` ไม่พบ example
+
+- example จะแยกตาม nearest project/environment root เดียวกับ environment
+  workflow; ตรวจว่าเปิด request ใต้ root เดิม
+- block ต้องมีชื่อ `### Name` และต้องได้รับ HTTP response จริง
+- storage อยู่ใต้ `:lua print(vim.fn.stdpath("data") .. "/kulala/examples")`
+- example history อยู่บน disk แต่ response history ปกติอยู่เฉพาะ process
 
 ## Compatibility boundary
 

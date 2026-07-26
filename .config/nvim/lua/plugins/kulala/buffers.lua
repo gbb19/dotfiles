@@ -66,6 +66,16 @@ function M.setup_buffer(bufnr)
   end, vim.tbl_extend("force", opts, {
     desc = "Kulala: Result History",
   }))
+  vim.keymap.set("n", "<leader>kx", function()
+    require("plugins.kulala.examples").run_and_save(bufnr)
+  end, vim.tbl_extend("force", opts, {
+    desc = "Kulala: Run and Save Example",
+  }))
+  vim.keymap.set("n", "<leader>kv", function()
+    require("plugins.kulala.examples").browse(bufnr)
+  end, vim.tbl_extend("force", opts, {
+    desc = "Kulala: View Examples",
+  }))
   map("n", "<leader>kc", "copy", "Copy Request as cURL", true)
   map("n", "<leader>kn", "jump_next", "Next Request")
   map("n", "<leader>kp", "jump_prev", "Previous Request")
