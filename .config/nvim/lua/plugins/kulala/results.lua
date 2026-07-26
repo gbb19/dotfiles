@@ -29,6 +29,10 @@ local registered = false
 local history_win
 local history_buf
 local history_timer
+---@type table<integer, integer>
+local pane_buffers = {}
+---@type table<integer, boolean>
+local released_panes = {}
 
 local function notify(key, detail)
   require("core.notify").notify(key, detail, { title = "Kulala Results" })
@@ -234,13 +238,63 @@ local function render(entry, view)
   pcall(vim.treesitter.start, bufnr, "markdown")
 end
 
+local function protect_result_window(bufnr)
+  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) or vim.bo[bufnr].filetype ~= "kulala_result" then
+    return
+  end
+  for _, win in ipairs(vim.fn.win_findbuf(bufnr)) do
+    if vim.api.nvim_win_is_valid(win) then
+      pane_buffers[win] = bufnr
+      vim.wo[win].winfixbuf = true
+    end
+  end
+end
+
 local function set_win_buf_safely(win, bufnr)
   if not vim.api.nvim_win_is_valid(win) then return false end
+  local previous = pane_buffers[win]
+  if vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].filetype == "kulala_result" then
+    pane_buffers[win] = bufnr
+  end
   local fixed = vim.wo[win].winfixbuf
   if fixed then vim.wo[win].winfixbuf = false end
   local ok = pcall(vim.api.nvim_win_set_buf, win, bufnr)
+  if not ok then pane_buffers[win] = previous end
   if vim.api.nvim_win_is_valid(win) then vim.wo[win].winfixbuf = true end
   return ok
+end
+
+local function restore_result_pane(bufnr)
+  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) or vim.bo[bufnr].filetype ~= "kulala_result" then
+    return
+  end
+  for _, win in ipairs(vim.fn.win_findbuf(bufnr)) do
+    if released_panes[win] then
+      released_panes[win] = nil
+      pane_buffers[win] = nil
+    else
+      local expected = pane_buffers[win] or bufnr
+      pane_buffers[win] = expected
+
+      vim.schedule(function()
+        if
+          not vim.api.nvim_win_is_valid(win)
+          or pane_buffers[win] ~= expected
+          or not vim.api.nvim_buf_is_valid(expected)
+          or not vim.api.nvim_buf_is_loaded(expected)
+        then
+          return
+        end
+        local current = vim.api.nvim_win_get_buf(win)
+        if vim.api.nvim_buf_is_valid(current) and vim.bo[current].filetype == "kulala_result" then return end
+
+        vim.wo[win].winfixbuf = false
+        local restored = pcall(vim.api.nvim_win_set_buf, win, expected)
+        if vim.api.nvim_win_is_valid(win) then vim.wo[win].winfixbuf = true end
+        if restored then render(entries_by_buf[expected]) end
+      end)
+    end
+  end
 end
 
 local function close_upstream_ui()
@@ -249,9 +303,22 @@ local function close_upstream_ui()
 end
 
 local function result_window()
+  for win, expected in pairs(pane_buffers) do
+    if
+      vim.api.nvim_win_is_valid(win)
+      and vim.api.nvim_buf_is_valid(expected)
+      and vim.api.nvim_buf_is_loaded(expected)
+    then
+      return win
+    end
+    pane_buffers[win] = nil
+  end
   for _, win in ipairs(vim.api.nvim_list_wins()) do
     local bufnr = vim.api.nvim_win_get_buf(win)
-    if vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].filetype == "kulala_result" then return win end
+    if vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].filetype == "kulala_result" then
+      pane_buffers[win] = bufnr
+      return win
+    end
   end
 end
 
@@ -277,6 +344,7 @@ local function show_entry(entry, focus)
   else
     local anchor = source_window(entry.owner) or original_win
     win = vim.api.nvim_open_win(entry.bufnr, false, { split = "right", win = anchor })
+    pane_buffers[win] = entry.bufnr
     vim.wo[win].winfixbuf = true
   end
   if vim.api.nvim_win_is_valid(win) then
@@ -546,6 +614,8 @@ function M.jump_to_source()
     vim.api.nvim_set_current_win(win)
   else
     local current_win = vim.api.nvim_get_current_win()
+    released_panes[current_win] = true
+    pane_buffers[current_win] = nil
     vim.wo[current_win].winfixbuf = false
     vim.api.nvim_win_set_buf(current_win, bufnr)
   end
@@ -585,6 +655,26 @@ function M.setup()
       end)
     end,
   })
+  vim.api.nvim_create_autocmd({ "BufWinEnter", "WinEnter" }, {
+    group = group,
+    callback = function(args)
+      protect_result_window(args.buf)
+    end,
+  })
+  vim.api.nvim_create_autocmd("BufWinLeave", {
+    group = group,
+    callback = function(args)
+      restore_result_pane(args.buf)
+    end,
+  })
+  vim.api.nvim_create_autocmd("WinClosed", {
+    group = group,
+    callback = function(args)
+      local win = tonumber(args.match)
+      pane_buffers[win] = nil
+      released_panes[win] = nil
+    end,
+  })
 end
 
 M._test = {
@@ -593,6 +683,8 @@ M._test = {
   render = render,
   show_entry = show_entry,
   close_history_popup = close_history_popup,
+  protect_result_window = protect_result_window,
+  pane_buffers = pane_buffers,
 }
 
 return M

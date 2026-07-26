@@ -96,12 +96,48 @@ check(a2_text:find('{"second":true}', 1, true) ~= nil, "result buffer should ren
 results._test.show_entry(a2, false)
 local result_win = vim.fn.win_findbuf(a2.bufnr)[1]
 check(result_win ~= nil, "opening a result should create a reusable result pane")
+vim.api.nvim_set_current_win(result_win)
+local changed_result = pcall(vim.cmd, "buffer " .. source_b)
+check(not changed_result, "winfixbuf should reject replacing a result pane with a normal buffer")
+check(vim.api.nvim_win_get_buf(result_win) == a2.bufnr, "a rejected buffer switch should preserve the current result")
+
+vim.wo[result_win].winfixbuf = false
+vim.api.nvim_exec_autocmds("BufWinEnter", { buffer = a2.bufnr })
+check(vim.wo[result_win].winfixbuf, "result lifecycle events should restore winfixbuf protection")
+vim.api.nvim_set_current_win(vim.fn.win_findbuf(source_a)[1])
+
+vim.wo[result_win].winfixbuf = false
+vim.api.nvim_win_set_buf(result_win, source_b)
+vim.wait(100, function() return vim.api.nvim_win_get_buf(result_win) == a2.bufnr end)
+check(
+  vim.api.nvim_win_get_buf(result_win) == a2.bufnr,
+  "the pane owner should restore a result replaced through the window API"
+)
+check(vim.wo[result_win].winfixbuf, "restoring an API-replaced result should re-enable winfixbuf")
+
+local normal_buffer = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_set_current_buf(normal_buffer)
+vim.api.nvim_set_current_win(result_win)
+results.jump_to_source()
+check(
+  vim.api.nvim_get_current_buf() == source_a,
+  "jumping to source should intentionally release a result pane when no source window exists"
+)
+check(not vim.wo.winfixbuf, "an intentionally released result pane should become a normal editor window")
+results._test.show_entry(a2, false)
+result_win = vim.fn.win_findbuf(a2.bufnr)[1]
 
 vim.api.nvim_set_current_buf(source_b)
 vim.wait(100, function() return result_win and vim.api.nvim_win_get_buf(result_win) == b1.bufnr end)
 check(
   result_win and vim.api.nvim_win_get_buf(result_win) == b1.bufnr,
-  "entering another HTTP buffer should show only that source's active result"
+  ("entering another HTTP buffer should show only that source's active result (got %s, expected %s)"):format(
+    tostring(result_win and vim.api.nvim_win_get_buf(result_win)),
+    ("%s, owner %s"):format(
+      tostring(b1.bufnr),
+      tostring(results._test.pane_buffers[result_win])
+    )
+  )
 )
 
 vim.api.nvim_set_current_buf(source_a)
@@ -115,7 +151,9 @@ vim.api.nvim_set_current_buf(source_c)
 vim.wait(100, function() return not vim.api.nvim_win_is_valid(result_win) end)
 check(
   not vim.api.nvim_win_is_valid(result_win),
-  "entering an HTTP buffer without history should not leave another source's result visible"
+  ("entering an HTTP buffer without history should not leave another source's result visible (buffer %s)"):format(
+    tostring(vim.api.nvim_win_is_valid(result_win) and vim.api.nvim_win_get_buf(result_win) or "closed")
+  )
 )
 
 vim.api.nvim_set_current_buf(source_a)
@@ -206,7 +244,7 @@ for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
     vim.api.nvim_buf_delete(bufnr, { force = true })
   end
 end
-for _, bufnr in ipairs({ source_a, source_b, source_c }) do
+for _, bufnr in ipairs({ source_a, source_b, source_c, normal_buffer }) do
   if vim.api.nvim_buf_is_valid(bufnr) then vim.api.nvim_buf_delete(bufnr, { force = true }) end
 end
 for _, name in ipairs(dependencies) do package.loaded[name] = originals[name] end
