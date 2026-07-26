@@ -324,7 +324,14 @@ cursor อยู่ใน embedded GraphQL เพื่อไม่ให้ผ�
 5. ดู named return type, arguments, description และ child fields ใน preview
    (ข้อมูลของแต่ละรายการจะโหลดเมื่อเลือกและ cache ไว้ตลอดอายุ picker)
    จากนั้นกด Enter เพื่อแทรกชื่อ root field
-7. หรือกลับเข้า insert mode แล้วเรียก completion ภายใน selection set
+6. หรือกลับเข้า insert mode แล้วเรียก completion ภายใน selection set
+
+ใน JSON variables block กด `C-space` ได้เช่นเดียวกัน ระบบจะสร้าง probe จาก
+ชนิดของตัวแปร เช่น `DailyMachineRefillFilter` แล้วเสนอ input fields จาก schema
+cache; เมื่อ cursor อยู่ที่ค่าของ field ที่เป็น enum จะเสนอค่าที่ถูกต้อง เช่น
+`FULL`, `PARTIAL` และ `SETUP` โดยตรง ส่วน `K` ใน selection set จะใช้ตัวแสดง
+field documentation ของ workflow นี้ และ `K` บน JSON variables จะยังขึ้นกับ
+ความสามารถของ `kulala-core-lsp` ในรุ่นที่ติดตั้ง
 
 Schema cache ของ revision นี้อยู่ใน persistent store ของ `kulala-core` และ
 ใช้ `host[:port]` เป็น key ไม่ได้สร้าง `*.graphql-schema.json` ข้าง `.http`

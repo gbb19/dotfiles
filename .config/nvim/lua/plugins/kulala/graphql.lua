@@ -3,6 +3,57 @@
 local M = {}
 local graphql_client
 
+local function cached_input_items(type_name)
+  if vim.fn.executable("sqlite3") ~= 1 then return nil end
+  local bridge = require("kulala.cmd.kulala_core_bridge")
+  local db = vim.fs.joinpath(bridge.effective_data_dir(), "kulala.db")
+  if vim.uv.fs_stat(db) == nil then return nil end
+  local raw = vim.fn.system({ "sqlite3", db, "select schema_json from graphql_schemas" })
+  if vim.v.shell_error ~= 0 then return nil end
+  for schema_json in raw:gmatch("[^\n]+") do
+    local schema = vim.json.decode(schema_json)
+    local types = schema and schema.data and schema.data.__schema and schema.data.__schema.types or {}
+    for _, item in ipairs(types) do
+      if item.name == type_name and item.inputFields then
+        local result = {}
+        for _, field in ipairs(item.inputFields) do
+          result[#result + 1] = {
+            label = field.name,
+            detail = field.type and (field.type.name or field.type.kind) or "",
+            documentation = field.description or "",
+          }
+        end
+        return result
+      end
+    end
+  end
+end
+
+local function cached_enum_items(type_name, field_name)
+  if vim.fn.executable("sqlite3") ~= 1 then return nil end
+  local bridge = require("kulala.cmd.kulala_core_bridge")
+  local db = vim.fs.joinpath(bridge.effective_data_dir(), "kulala.db")
+  if vim.uv.fs_stat(db) == nil then return nil end
+  local raw = vim.fn.system({ "sqlite3", db, "select schema_json from graphql_schemas" })
+  for schema_json in raw:gmatch("[^\n]+") do
+    local schema = vim.json.decode(schema_json)
+    local types = schema and schema.data and schema.data.__schema and schema.data.__schema.types or {}
+    local input
+    for _, item in ipairs(types) do if item.name == type_name then input = item break end end
+    local field = input and input.inputFields and vim.iter(input.inputFields):find(function(item) return item.name == field_name end)
+    local enum_type = field and field.type
+    while enum_type and not enum_type.name do enum_type = enum_type.ofType end
+    local enum_name = enum_type and enum_type.name
+    for _, item in ipairs(types) do
+      if item.name == enum_name and item.enumValues then
+        return vim.tbl_map(function(value)
+          return { label = value.name, detail = enum_name, documentation = value.description or "" }
+        end, item.enumValues)
+      end
+    end
+  end
+end
+
 function M.health(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
   local checks = {}
@@ -135,14 +186,46 @@ local function request_prefix(bufnr, row)
   return require("plugins.kulala.schema").request_prefix(lines, row + 1)
 end
 
+local function variable_context(bufnr, row, col)
+  local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  local text = table.concat(lines, "\n")
+  local var, typ = text:match("%$(%w+)%s*:%s*([%w_%[%]!]+)")
+  if not var then return nil end
+  local field, argument = text:match("([_%w]+)%s*%(%s*([_%w]+)%s*:%s*%$" .. var)
+  if not field then return nil end
+  -- `row` is zero-based (the same convention used by nvim_buf_get_lines).
+  local line = (vim.api.nvim_buf_get_lines(bufnr, row, row + 1, false) or {})[1] or ""
+  local input_field
+  -- JSON variables are commonly written on one compact line.  Scan the
+  -- whole line and use the innermost (last) key, so the cursor may be on the
+  -- value (`"FULL"`) rather than precisely after the key's colon.
+  for key in line:gmatch('"([_%w]+)"%s*:') do input_field = key end
+  return { variable = var, type_name = typ, field = field, argument = argument, input_field = input_field }
+end
+
+local function build_variable_probe(bufnr, row, col)
+  local context = variable_context(bufnr, row, col)
+  local prefix = request_prefix(bufnr, 0)
+  if not context or not prefix then return nil end
+  local lines = vim.deepcopy(prefix)
+  lines[#lines + 1] = string.format("query __KulalaVariableProbe($%s: %s = {", context.variable, context.type_name)
+  lines[#lines + 1] = "    "
+  local position = { line = #lines - 1, character = 4 }
+  lines[#lines + 1] = ("  }) { %s(%s: $%s) { __typename } }"):format(context.field, context.argument, context.variable)
+  lines[#lines + 1] = "}"
+  return lines, position, context
+end
+
 function M.build_probe(bufnr, row, col)
   if not vim.api.nvim_buf_is_valid(bufnr) then return nil end
   local filetype = vim.bo[bufnr].filetype
   if filetype ~= "http" and filetype ~= "rest" then return nil end
 
+  local variable = variable_context(bufnr, row, col)
+  if variable then return build_variable_probe(bufnr, row, col) end
   local context = operation_context(bufnr, row, col) or text_operation_context(bufnr, row)
   local prefix = context and request_prefix(bufnr, row)
-  if not context or not prefix then return nil end
+  if not context or not prefix then return build_variable_probe(bufnr, row, col) end
 
   local lines = vim.deepcopy(prefix)
   lines[#lines + 1] = context.operation .. " {"
@@ -171,7 +254,7 @@ end
 
 function M.request(bufnr, row, col, callback)
   local client = graphql_client(bufnr)
-  local lines, position = M.build_probe(bufnr, row, col)
+  local lines, position, context = M.build_probe(bufnr, row, col)
   if not client or not lines then
     callback("GraphQL completion context unavailable")
     return function() end
@@ -199,6 +282,11 @@ function M.request(bufnr, row, col, callback)
     if timer and not timer:is_closing() then
       timer:stop()
       timer:close()
+    end
+    if not error and response and context and context.type_name then
+      local input_items = context.input_field and cached_enum_items(context.type_name, context.input_field)
+        or cached_input_items(context.type_name)
+      if input_items and #input_items > 0 then response.items = input_items end
     end
     callback(error, response)
     cleanup(scratch)
@@ -266,7 +354,15 @@ function M.hover()
   local row, col = cursor[1] - 1, cursor[2]
   local name = field_name(bufnr, row, col)
   if not name then
-    require("core.notify").notify("kulala_hover_not_field")
+    -- Outside a GraphQL selection (for example JSON variables), delegate to
+    -- kulala-core-lsp so input fields and environment variables can use its
+    -- native hover provider.
+    local client = graphql_client(bufnr)
+    if client and client:supports_method("textDocument/hover", bufnr) then
+      vim.lsp.buf.hover({ border = "rounded" })
+    else
+      require("core.notify").notify("kulala_hover_not_field")
+    end
     return
   end
 

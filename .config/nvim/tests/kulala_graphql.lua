@@ -73,6 +73,27 @@ check(
   "nested probe should preserve every active GraphQL field ancestor"
 )
 
+local variables = vim.api.nvim_create_buf(false, true)
+vim.bo[variables].filetype = "http"
+vim.api.nvim_buf_set_lines(variables, 0, -1, false, {
+  "GRAPHQL {{URL}} HTTP/1.1",
+  "",
+  "query DailyMachineRefillSummary($filter: DailyMachineRefillFilter) {",
+  "  dailyMachineRefillSummary(filter: $filter) {",
+  "    machineCriteriaToday",
+  "  }",
+  "}",
+  "",
+  '{ "filter": { "refillType": "FULL" } }',
+})
+local variable_lines, _, variable_context = graphql.build_probe(variables, 8, 30)
+check(type(variable_lines) == "table", "JSON variables should produce a GraphQL variable probe")
+check(
+  variable_context and variable_context.input_field == "refillType",
+  "JSON variables should identify the innermost input field for enum completion"
+)
+vim.api.nvim_buf_delete(variables, { force = true })
+
 local original_get_clients = vim.lsp.get_clients
 local original_attach = vim.lsp.buf_attach_client
 local original_preview = vim.lsp.util.open_floating_preview
