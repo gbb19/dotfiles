@@ -8,7 +8,19 @@ end
 
 local original_buf = vim.api.nvim_get_current_buf()
 local original_selected_env = vim.g.kulala_selected_env
+local original_env_manager = package.loaded["kulala.ui.env_manager"]
 local statusline = require("plugins.kulala.statusline")
+
+package.loaded["kulala.ui.env_manager"] = {
+  refresh_async = function(_, callback)
+    callback({
+      ["Penstock-Dev"] = { URL = "https://dev.example.test" },
+      production = { URL = "https://prod.example.test" },
+    }, nil)
+  end,
+  invalidate_cache = function() end,
+}
+vim.g.kulala_selected_env = "local"
 
 local request_buf = vim.api.nvim_create_buf(false, true)
 vim.api.nvim_set_current_buf(request_buf)
@@ -18,6 +30,25 @@ local loaded, load_error = pcall(require, "plugins.kulala")
 check(loaded, "Kulala configuration failed to load: " .. tostring(load_error))
 
 if loaded then
+  check(
+    vim.wait(500, function() return statusline.environment() == "Penstock-Dev" end),
+    "a persisted environment missing from the project catalog should fall back to a real environment"
+  )
+  check(
+    require("kulala").get_selected_env() == "Penstock-Dev",
+    "environment validation should replace the stale persisted selection"
+  )
+  local choose = require("plugins.kulala.environment")._test.choose
+  check(
+    choose({ production = {}, dev = {} }, "local", "local") == "dev",
+    "automatic fallback should prefer a non-production environment"
+  )
+  check(
+    choose({ production = {} }, "local", "local") == "production",
+    "automatic fallback should still use production when it is the only real environment"
+  )
+  check(choose({}, "local", "local") == nil, "an empty catalog should not retain a stale environment")
+
   require("kulala").set_selected_env("Penstock-Dev")
   check(statusline.environment() == "Penstock-Dev", "statusline should read the selected Kulala environment")
   check(statusline.status() == "ENV Penstock-Dev", "statusline should label the active environment")
@@ -51,6 +82,7 @@ if loaded then
 end
 
 vim.g.kulala_selected_env = original_selected_env
+package.loaded["kulala.ui.env_manager"] = original_env_manager
 vim.api.nvim_set_current_buf(original_buf)
 vim.api.nvim_buf_delete(request_buf, { force = true })
 

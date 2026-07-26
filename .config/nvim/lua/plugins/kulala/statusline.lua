@@ -12,10 +12,9 @@ function M.environment()
 
   -- lualine starts before the optional Kulala package is activated. Requiring
   -- it only for HTTP buffers preserves that loading boundary.
-  local ok, kulala = pcall(require, "kulala")
-  if not ok or type(kulala.get_selected_env) ~= "function" then return nil end
-
-  local environment = kulala.get_selected_env()
+  local ok, environments = pcall(require, "plugins.kulala.environment")
+  if not ok then return nil end
+  local environment = environments.get(vim.api.nvim_get_current_buf())
   if type(environment) ~= "string" or environment == "" then return nil end
   return environment
 end

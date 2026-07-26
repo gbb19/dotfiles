@@ -85,6 +85,11 @@ Authorization: Bearer {{API_TOKEN}}
 ถูกเก็บแยกต่อ buffer เพื่อป้องกันการสลับ environment ของไฟล์อื่นโดยไม่ตั้งใจ
 เมื่ออยู่ใน `.http`/`.rest` lualine จะแสดง `ENV <name>` ของ environment ที่
 active อยู่; ชื่อที่มีคำว่า `prod` จะแสดงด้วยสี error เพื่อเตือนก่อนส่ง request
+ค่าที่ persist ไว้จะถูกตรวจเทียบกับ environment catalog ของ project ทุกครั้งที่
+เข้า HTTP buffer หากชื่อเดิมถูกลบ จะเลือก default เมื่อยังมีจริง มิฉะนั้นเลือก
+non-production environment แรกตามชื่อ และเลือก production อัตโนมัติเฉพาะเมื่อ
+ไม่มี environment อื่น หาก project ไม่มี environment จะซ่อน component แทนการ
+แสดงชื่อ stale
 
 เมื่อ request สำเร็จ config จะย้าย response จาก transient upstream UI ไปเป็น
 unlisted `kulala_result` buffer ที่มีชื่อจาก source file, ลำดับ history และชื่อ

@@ -32,7 +32,8 @@ The suite currently covers:
   fixed, restored-pane lock/ownership protection, cycle popup, schema explorer,
   concurrent Fidget handles, out-of-order completion matching, cross-buffer
   request-source ownership, inactive-source upstream UI suppression, and
-  active-environment lualine rendering.
+  active-environment lualine rendering with stale-selection validation and
+  non-production-first fallback.
 - Twenty-two plugin entrypoints and the full Lua module graph.
 
 The tests use the plugins installed in Neovim's data directory. They are useful

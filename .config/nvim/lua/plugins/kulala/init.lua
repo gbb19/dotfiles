@@ -53,6 +53,7 @@ kulala.setup({
 progress.setup()
 require("plugins.kulala.results").setup()
 require("plugins.kulala.buffers").setup()
+require("plugins.kulala.environment").setup()
 
 return {
   setup_buffer = require("plugins.kulala.buffers").setup_buffer,

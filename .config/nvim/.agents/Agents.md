@@ -170,6 +170,9 @@ Language module contract:
   `kulala.db.current_buffer`, เก็บ result ตาม source เดิม และ auto-open เฉพาะ
   เมื่อ source นั้น active; late response ของ A ต้องปิด transient upstream UI
   และ re-assert managed result ของ B เพื่อไม่ให้ A แสดงบน B แม้ชั่วคราว
+- `plugins.kulala.environment` ต้อง validate persisted/default environment กับ
+  catalog ของ HTTP buffer ปัจจุบันแบบ async; fallback ต้องเลือก default ที่มี
+  จริง แล้วเลือก non-production environment ก่อน ห้ามให้ lualine แสดงชื่อ stale
 - PostgreSQL LSP ถูกติดตั้งผ่าน Mason แต่เริ่มแบบ dynamic หลัง Dadbod เชื่อมต่อ
 
 ## 7. Treesitter และ external dependencies
