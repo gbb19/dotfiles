@@ -95,9 +95,9 @@ response ลง disk หรือ session Result เหล่านี้ไม�
 
 เมื่อสลับระหว่าง `.http`/`.rest` buffers result window จะตาม source ปัจจุบัน:
 แต่ละ source จำ result ที่เลือกไว้ล่าสุดของตัวเอง และ source ที่ยังไม่มี history
-จะแสดง unlisted placeholder ของตัวเองแทน result ของ buffer ก่อนหน้า โดยยังคง
-result window เดิมไว้ เมื่อกลับไป source ก่อนหน้า config จะสลับ active result
-กลับมาใน window เดิม จึงไม่ปิด/สร้าง split ใหม่ระหว่าง `A → B → A`
+จะไม่มี result pane แสดงอยู่ เมื่อกลับไป source ที่มี history config จะเปิด
+active result ของ source นั้นอีกครั้ง โดยรักษาให้มี result pane เพียงหนึ่ง
+หน้าต่างและไม่สะสม split ระหว่าง `A → B(no result) → A`
 
 result window เปิด `winfixbuf` และ re-assert lock เมื่อเข้า window แบบเดียวกับ
 Dadbod ดังนั้น `:buffer`, `:bnext` หรือคำสั่งเปิดไฟล์จะไม่แทนที่ result pane

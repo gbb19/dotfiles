@@ -26,9 +26,11 @@ The suite currently covers:
   nearest-subdirectory overrides, real `.http` file detection,
   `kulala-core-lsp` attachment, per-source result history, active-pane
   synchronization, proactive result-to-editor navigation routing, API fallback
-  protection, unlisted no-result placeholders, stable single-result-pane
-  ownership across `A → B(no result) → A`, cycle popup, schema explorer, Fidget
-  request progress, and
+  protection, no-result pane removal, single-result-pane restoration across
+  `A → B(no result) → A`, filetype-first navigation routing when `winfixbuf` is
+  transiently unset, exact source-editor reuse when that pane is accidentally
+  fixed, restored-pane lock/ownership protection, cycle popup, schema explorer,
+  Fidget request progress, and
   active-environment lualine rendering.
 - Twenty-two plugin entrypoints and the full Lua module graph.
 

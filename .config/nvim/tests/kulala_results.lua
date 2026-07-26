@@ -172,24 +172,47 @@ check(
 )
 
 vim.api.nvim_set_current_buf(source_c)
-vim.wait(100, function()
-  return vim.api.nvim_win_is_valid(result_win)
-    and vim.api.nvim_win_get_buf(result_win) ~= a2.bufnr
-end)
-local placeholder = vim.api.nvim_win_get_buf(result_win)
+vim.wait(100, function() return not vim.api.nvim_win_is_valid(result_win) end)
 check(
-  vim.api.nvim_win_is_valid(result_win)
-    and vim.bo[placeholder].filetype == "kulala_result"
-    and vim.b[placeholder].kulala_source_buf == source_c,
-  "an HTTP buffer without history should reuse the result pane with its own placeholder"
+  not vim.api.nvim_win_is_valid(result_win),
+  "an HTTP buffer without history should close the result pane"
 )
-check(not vim.bo[placeholder].buflisted, "an empty result placeholder should stay out of normal buffers")
 
 vim.api.nvim_set_current_buf(source_a)
-vim.wait(100, function() return vim.api.nvim_win_get_buf(result_win) == a2.bufnr end)
+vim.wait(100, function() return vim.fn.win_findbuf(a2.bufnr)[1] ~= nil end)
+result_win = vim.fn.win_findbuf(a2.bufnr)[1]
 check(
-  vim.api.nvim_win_get_buf(result_win) == a2.bufnr,
-  "returning to a source with history should reuse the same result window"
+  result_win ~= nil and vim.api.nvim_win_is_valid(result_win),
+  "returning to a source with history should restore its result pane"
+)
+result_window_count = 0
+for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+  local bufnr = vim.api.nvim_win_get_buf(win)
+  if vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].filetype == "kulala_result" then
+    result_window_count = result_window_count + 1
+  end
+end
+check(result_window_count == 1, "restoring a source result must create exactly one result pane")
+check(vim.wo[result_win].winfixbuf, "a restored result pane should immediately re-enable winfixbuf")
+check(
+  results._test.released_panes[result_win] == nil,
+  "a restored result pane must not inherit a stale intentional-release marker"
+)
+local replaced_restored = pcall(vim.api.nvim_win_set_buf, result_win, source_b)
+check(
+  not replaced_restored and vim.api.nvim_win_get_buf(result_win) == a2.bufnr,
+  "winfixbuf should prevent changing buffers inside a restored result pane"
+)
+vim.wo[result_win].winfixbuf = false
+vim.api.nvim_win_set_buf(result_win, source_b)
+vim.wait(100, function()
+  return vim.api.nvim_win_is_valid(result_win)
+    and vim.api.nvim_win_get_buf(result_win) == a2.bufnr
+    and vim.wo[result_win].winfixbuf
+end)
+check(
+  vim.api.nvim_win_get_buf(result_win) == a2.bufnr and vim.wo[result_win].winfixbuf,
+  "the ownership guard should restore a buffer changed through the window API"
 )
 
 vim.api.nvim_set_current_win(result_win)

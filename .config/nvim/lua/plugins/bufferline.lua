@@ -15,6 +15,7 @@ end
 
 -- Helper to safely switch buffers when current window is locked with winfixbuf
 local function safe_buffer_switch(bufnr)
+  if route_kulala_result(function() vim.cmd("buffer " .. bufnr) end) then return end
   if vim.wo.winfixbuf then
     for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
       if not vim.wo[win].winfixbuf and vim.api.nvim_win_get_config(win).relative == "" then
@@ -23,7 +24,6 @@ local function safe_buffer_switch(bufnr)
         return
       end
     end
-    if route_kulala_result(function() vim.cmd("buffer " .. bufnr) end) then return end
     local cur_win = vim.api.nvim_get_current_win()
     vim.wo[cur_win].winfixbuf = false
     pcall(vim.cmd, "buffer " .. bufnr)
@@ -36,6 +36,10 @@ local function safe_buffer_switch(bufnr)
 end
 
 local function safe_buffer_cycle(cmd)
+  if route_kulala_result(function()
+    -- A newly created editor already contains the source buffer intended by b#.
+    if cmd ~= "b#" then vim.cmd(cmd) end
+  end) then return end
   if vim.wo.winfixbuf then
     for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
       if not vim.wo[win].winfixbuf and vim.api.nvim_win_get_config(win).relative == "" then
@@ -44,10 +48,6 @@ local function safe_buffer_cycle(cmd)
         return
       end
     end
-    if route_kulala_result(function()
-      -- The newly restored source buffer is already the intended alternate.
-      if cmd ~= "b#" then vim.cmd(cmd) end
-    end) then return end
     local cur_win = vim.api.nvim_get_current_win()
     vim.wo[cur_win].winfixbuf = false
     pcall(vim.cmd, cmd)

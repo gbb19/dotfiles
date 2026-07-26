@@ -56,19 +56,67 @@ vim.cmd("tabnew")
 local locked_result = vim.api.nvim_get_current_buf()
 vim.bo[locked_result].filetype = "kulala_result"
 vim.b[locked_result].kulala_source_buf = source_for_result
-vim.wo.winfixbuf = true
+vim.wo.winfixbuf = false
 local locked_result_win = vim.api.nvim_get_current_win()
 local toggle_buffer = keymap("n", "  ")
 check(toggle_buffer and type(toggle_buffer.callback) == "function", "buffer toggle should use a guarded Lua callback")
 if toggle_buffer and type(toggle_buffer.callback) == "function" then toggle_buffer.callback() end
-check(vim.api.nvim_get_current_buf() == source_for_result, "buffer toggle should restore the normal source buffer")
+check(
+  vim.api.nvim_get_current_buf() == source_for_result,
+  "buffer toggle should route by result ownership even when winfixbuf was temporarily unset"
+)
 check(
   vim.api.nvim_win_get_buf(locked_result_win) == locked_result and vim.wo[locked_result_win].winfixbuf,
   "routing buffer navigation must preserve the locked result pane"
 )
+local editor_win = vim.api.nvim_get_current_win()
+local pane_count = #vim.api.nvim_tabpage_list_wins(0)
+vim.wo[editor_win].winfixbuf = true
+local left_mouse_command = require("bufferline.config").get().options.left_mouse_command
+check(type(left_mouse_command) == "function", "bufferline click should use the guarded buffer switch")
+vim.api.nvim_set_current_win(locked_result_win)
+if type(left_mouse_command) == "function" then left_mouse_command(source_for_result) end
+check(vim.api.nvim_get_current_win() == editor_win, "clicking the result source should reuse its existing editor pane")
+check(
+  #vim.api.nvim_tabpage_list_wins(0) == pane_count,
+  "clicking the result source must not create a third pane"
+)
+check(not vim.wo[editor_win].winfixbuf, "the reused source editor pane should be unlocked")
+check(
+  vim.api.nvim_win_get_buf(locked_result_win) == locked_result and vim.wo[locked_result_win].winfixbuf,
+  "clicking the result source must preserve the original result pane"
+)
+
+local click_target = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_set_current_win(locked_result_win)
+vim.wo[locked_result_win].winfixbuf = false
+if type(left_mouse_command) == "function" then left_mouse_command(click_target) end
+check(vim.api.nvim_get_current_buf() == click_target, "bufferline click should change the normal editor buffer")
+check(
+  vim.api.nvim_win_get_buf(locked_result_win) == locked_result and vim.wo[locked_result_win].winfixbuf,
+  "bufferline click must not replace the result pane when its lock was temporarily unset"
+)
+local delete_buffer = keymap("n", " bd")
+check(delete_buffer and type(delete_buffer.callback) == "function", "buffer deletion should use a Lua callback")
+local deleted_without_error, delete_error = pcall(function()
+  if delete_buffer and type(delete_buffer.callback) == "function" then delete_buffer.callback() end
+end)
+check(
+  deleted_without_error,
+  "deleting the routed editor buffer should not hit result-pane winfixbuf: " .. tostring(delete_error)
+)
+check(
+  not vim.api.nvim_buf_is_loaded(click_target) and not vim.bo[click_target].buflisted,
+  "buffer deletion should unload and unlist the routed editor target"
+)
+check(
+  vim.api.nvim_win_get_buf(locked_result_win) == locked_result and vim.wo[locked_result_win].winfixbuf,
+  "deleting the routed editor buffer must preserve the original result pane"
+)
 
 vim.api.nvim_win_close(vim.api.nvim_get_current_win(), false)
 vim.api.nvim_set_current_win(locked_result_win)
+vim.wo[locked_result_win].winfixbuf = false
 
 local find_buffers = keymap("n", " fb")
 check(find_buffers and type(find_buffers.callback) == "function", "buffer picker should use a guarded Lua callback")
@@ -85,6 +133,7 @@ check(
 )
 vim.wo[locked_result_win].winfixbuf = false
 vim.cmd("tabclose!")
+if vim.api.nvim_buf_is_valid(click_target) then vim.api.nvim_buf_delete(click_target, { force = true }) end
 vim.api.nvim_buf_delete(source_for_result, { force = true })
 
 local commands = vim.api.nvim_get_commands({})
