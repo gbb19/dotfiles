@@ -5,7 +5,11 @@ local M = {}
 
 local function format_json(text)
   local ok, decoded = pcall(vim.json.decode, text)
-  if not ok then return nil end
+  if not ok then
+    local fixed = text:gsub('(["%d%a%}%]])%s*\n(%s*")([%w_]+)"%s*:', '%1,\n%2%3":')
+    ok, decoded = pcall(vim.json.decode, fixed)
+    if not ok then return nil end
+  end
 
   local function dump(val, indent)
     local t = type(val)
