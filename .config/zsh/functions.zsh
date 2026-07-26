@@ -159,139 +159,6 @@ git-st() {
 # }
 #
 
-dev-exec() {
-  # Find workspace root (parent folder containing .devcontainer or .git)
-  local ws_dir=$(pwd)
-  while [[ "$ws_dir" != "/" && ! -d "$ws_dir/.devcontainer" && ! -d "$ws_dir/.git" ]]; do
-    ws_dir=$(dirname "$ws_dir")
-  done
-  if [[ "$ws_dir" == "/" ]]; then
-    ws_dir=$(pwd)
-  fi
-
-  local container_id
-  container_id=$(docker ps --filter "label=devcontainer.local_folder=$ws_dir" -q | head -n 1)
-
-  if [[ -z "$container_id" ]]; then
-    echo "Error: No running container found for workspace '$ws_dir'." >&2
-    return 1
-  fi
-
-  # 1. Dynamically extract the remoteUser from the devcontainer metadata label
-  local user_name
-  user_name=$(docker inspect "$container_id" --format='{{index .Config.Labels "devcontainer.metadata"}}' 2>/dev/null | python3 -c "import sys, json; print(next((x.get(\"remoteUser\") for x in json.loads(sys.stdin.read()) if \"remoteUser\" in x), \"\"))" 2>/dev/null | xargs)
-
-  local exec_args=()
-  if [[ -n "$user_name" ]]; then
-    exec_args+=("-u" "$user_name")
-  fi
-
-  # 2. Ask the container to find where Zsh is (resolving $HOME dynamically inside the container for the detected user)
-  local shell_cmd="bash"
-  local detected_shell
-  detected_shell=$(docker exec "${exec_args[@]}" "$container_id" sh -c '
-    if [ -f "$HOME/.local/bin/zsh" ]; then
-      echo "$HOME/.local/bin/zsh"
-    elif [ -f "/usr/bin/zsh" ]; then
-      echo "/usr/bin/zsh"
-    elif [ -f "/bin/zsh" ]; then
-      echo "/bin/zsh"
-    elif command -v zsh >/dev/null 2>&1; then
-      echo "zsh"
-    fi
-  ' 2>/dev/null)
-
-  if [[ -n "$detected_shell" ]]; then
-    shell_cmd=$(echo "$detected_shell" | tr -d '\r' | xargs)
-  fi
-
-  # 3. Run shell or command inside the container using native docker exec -it
-  if [ $# -eq 0 ]; then
-    # Run shell as a login shell (-l) with $HOME/.local/bin prepended to PATH
-    docker exec -it "${exec_args[@]}" "$container_id" sh -c "export PATH=\"\$HOME/.local/bin:\$PATH\"; exec \"$shell_cmd\" -l"
-  else
-    # Run command with $HOME/.local/bin prepended to PATH
-    docker exec -it "${exec_args[@]}" "$container_id" sh -c "export PATH=\"\$HOME/.local/bin:\$PATH\"; exec \"\$@\"" -- "$@"
-  fi
-}
-dev-up() {
-  local codex_state="$HOME/.local/share/devcontainer-codex"
-  local dotfiles="${DOTFILES_DIR:-$HOME/Repos/github.com/gbb19/dotfiles}"
-
-  if [[ ! -d "$dotfiles/.git" && -d "$HOME/.local/share/dotfiles/.git" ]]; then
-    dotfiles="$HOME/.local/share/dotfiles"
-  fi
-
-  mkdir -p "$codex_state"
-
-  if [[ -d "$dotfiles/.git" ]]; then
-    git -C "$dotfiles" pull --ff-only 2>/dev/null || true
-  fi
-
-  devcontainer up \
-    --workspace-folder . \
-    --mount "type=bind,source=$codex_state,target=/codex-home" \
-    --mount "type=bind,source=$dotfiles,target=/opt/personal-dotfiles" \
-    --no-lockfile "$@"
-
-  if [[ -d "$dotfiles" ]]; then
-    devcontainer exec \
-      --workspace-folder . \
-      sh -lc '/opt/personal-dotfiles/setup/setup_devcontainer.sh'
-  fi
-}
-
-_get_dev_project_name() {
-  local ws_dir=$(pwd)
-  while [[ "$ws_dir" != "/" && ! -d "$ws_dir/.devcontainer" && ! -d "$ws_dir/.git" ]]; do
-    ws_dir=$(dirname "$ws_dir")
-  done
-  if [[ "$ws_dir" == "/" ]]; then
-    ws_dir=$(pwd)
-  fi
-
-  local container_id
-  container_id=$(docker ps -a --filter "label=devcontainer.local_folder=$ws_dir" -q | head -n 1)
-
-  if [[ -z "$container_id" ]]; then
-    echo "⚠️ Error: No devcontainer found for workspace '$ws_dir'." >&2
-    return 1
-  fi
-
-  local project_name
-  project_name=$(docker inspect "$container_id" --format='{{index .Config.Labels "com.docker.compose.project"}}' 2>/dev/null)
-
-  if [[ -z "$project_name" ]]; then
-    project_name=$(basename "$ws_dir" | tr '[:upper:]' '[:lower:]' | tr -cd '[:alnum:]_-')
-  fi
-  echo "$project_name"
-}
-
-# Stop devcontainer services
-dev-stop() {
-  local project
-  project=$(_get_dev_project_name) || return 1
-  echo "⏸️ Stopping devcontainer project '$project'..."
-  docker compose -p "$project" stop "$@"
-}
-
-# Tear down devcontainer services (down or down -v)
-dev-down() {
-  local project
-  project=$(_get_dev_project_name) || return 1
-  echo "⬇️ Shutting down devcontainer project '$project'..."
-  docker compose -p "$project" down "$@"
-}
-
-# Start devcontainer services
-dev-start() {
-  local project
-  project=$(_get_dev_project_name) || return 1
-  echo "▶️ Starting devcontainer project '$project'..."
-  docker compose -p "$project" start "$@"
-}
-
-
 # Load .env variables to environment
 load-env() {
   local file="${1:-.env}"
@@ -304,3 +171,1165 @@ load-env() {
   fi
 }
 
+# -----------------------------------------------------------------------------
+# Internal helpers
+# -----------------------------------------------------------------------------
+
+_dev_require() {
+  command -v "$1" >/dev/null 2>&1 || {
+    echo "Error: Required command '$1' was not found." >&2
+    return 127
+  }
+}
+
+# Find the host workspace root.
+#
+# Supported markers:
+#   .devcontainer.json
+#   .devcontainer/
+#   .git
+_dev_workspace_root() {
+  local dir="${1:-$PWD}"
+
+  dir="$(cd "$dir" 2>/dev/null && pwd -P)" || {
+    echo "Error: Cannot resolve workspace path '$dir'." >&2
+    return 1
+  }
+
+  while :; do
+    if [[ -f "$dir/.devcontainer.json" ||
+          -d "$dir/.devcontainer" ||
+          -e "$dir/.git" ]]; then
+      printf '%s\n' "$dir"
+      return 0
+    fi
+
+    [[ "$dir" == "/" ]] && break
+    dir="$(dirname "$dir")"
+  done
+
+  echo "Error: No workspace root containing .devcontainer, .devcontainer.json, or .git was found." >&2
+  return 1
+}
+
+# Read a Docker container label.
+_dev_label() {
+  local container_id="$1"
+  local key="$2"
+  local value
+
+  value="$(
+    docker inspect "$container_id" \
+      --format "{{ index .Config.Labels \"$key\" }}" \
+      2>/dev/null
+  )" || return 1
+
+  case "$value" in
+    '<no value>'|'null')
+      value=""
+      ;;
+  esac
+
+  printf '%s\n' "$value"
+}
+
+# Read a property from devcontainer.metadata.
+#
+# devcontainer.metadata can be either:
+#   - a JSON object
+#   - a JSON array of objects
+#
+# The last matching value is used because later metadata entries normally
+# represent more specific configuration.
+_dev_metadata_value() {
+  local container_id="$1"
+  local key="$2"
+  local metadata
+
+  metadata="$(
+    _dev_label "$container_id" "devcontainer.metadata"
+  )" || return
+
+  [[ -n "$metadata" ]] || return 0
+
+  command -v python3 >/dev/null 2>&1 || return 0
+
+  printf '%s' "$metadata" |
+    python3 -c '
+import json
+import sys
+
+key = sys.argv[1]
+
+try:
+    metadata = json.load(sys.stdin)
+except Exception:
+    raise SystemExit(0)
+
+if isinstance(metadata, dict):
+    items = [metadata]
+elif isinstance(metadata, list):
+    items = metadata
+else:
+    items = []
+
+for item in reversed(items):
+    if not isinstance(item, dict):
+        continue
+
+    value = item.get(key)
+
+    if value is not None and value != "":
+        if isinstance(value, (dict, list)):
+            print(json.dumps(value))
+        else:
+            print(value)
+        break
+' "$key" 2>/dev/null
+}
+
+# Return all containers associated with the host workspace.
+_dev_workspace_container_ids() {
+  local ws_dir="$1"
+  local state="${2:-all}"
+
+  if [[ "$state" == "running" ]]; then
+    docker ps \
+      --filter "label=devcontainer.local_folder=$ws_dir" \
+      --format '{{.ID}}'
+  else
+    docker ps -a \
+      --filter "label=devcontainer.local_folder=$ws_dir" \
+      --format '{{.ID}}'
+  fi
+}
+
+# Return the primary devcontainer for the workspace.
+_dev_primary_container_id() {
+  local ws_dir="$1"
+  local state="${2:-all}"
+  local ids
+  local count
+
+  ids="$(
+    _dev_workspace_container_ids "$ws_dir" "$state"
+  )" || return
+
+  count="$(
+    printf '%s\n' "$ids" |
+      awk 'NF { count++ } END { print count + 0 }'
+  )"
+
+  case "$count" in
+    0)
+      if [[ "$state" == "running" ]]; then
+        echo "Error: No running devcontainer found for workspace '$ws_dir'." >&2
+      else
+        echo "Error: No devcontainer found for workspace '$ws_dir'." >&2
+      fi
+
+      return 1
+      ;;
+
+    1)
+      printf '%s\n' "$ids"
+      return 0
+      ;;
+  esac
+
+  # Multiple running primary containers are ambiguous.
+  if [[ "$state" == "running" ]]; then
+    echo "Error: Multiple running devcontainers found for workspace '$ws_dir':" >&2
+    printf '%s\n' "$ids" >&2
+    echo "Remove stale containers before continuing." >&2
+    return 1
+  fi
+
+  # Prefer the single running container when stopped containers from old
+  # rebuilds remain.
+  local running_ids
+  local running_count
+
+  running_ids="$(
+    _dev_workspace_container_ids "$ws_dir" running
+  )" || return
+
+  running_count="$(
+    printf '%s\n' "$running_ids" |
+      awk 'NF { count++ } END { print count + 0 }'
+  )"
+
+  if [[ "$running_count" == "1" ]]; then
+    printf '%s\n' "$running_ids"
+    return 0
+  fi
+
+  # docker ps -a returns newer containers first.
+  local newest_id
+
+  newest_id="$(
+    printf '%s\n' "$ids" |
+      awk 'NF { print; exit }'
+  )"
+
+  echo "Warning: Multiple devcontainers found; using newest container '$newest_id'." >&2
+  printf '%s\n' "$newest_id"
+}
+
+_dev_container_is_running() {
+  local container_id="$1"
+  local running
+
+  running="$(
+    docker inspect "$container_id" \
+      --format '{{.State.Running}}' \
+      2>/dev/null
+  )" || return 1
+
+  [[ "$running" == "true" ]]
+}
+
+# Return remoteUser from devcontainer metadata.
+#
+# Falls back to the Docker image/container user when remoteUser is absent.
+_dev_remote_user() {
+  local container_id="$1"
+  local user_name
+
+  user_name="$(
+    _dev_metadata_value "$container_id" "remoteUser"
+  )" || return
+
+  if [[ -z "$user_name" ]]; then
+    user_name="$(
+      docker inspect "$container_id" \
+        --format '{{.Config.User}}' \
+        2>/dev/null
+    )"
+  fi
+
+  case "$user_name" in
+    '<no value>'|'null')
+      user_name=""
+      ;;
+  esac
+
+  printf '%s\n' "$user_name"
+}
+
+# Check whether a workspace candidate is usable.
+#
+# When the container is running, verify that the directory exists.
+# When stopped, trust Docker metadata because docker exec is unavailable.
+_dev_workspace_candidate_is_valid() {
+  local container_id="$1"
+  local candidate="$2"
+
+  [[ -n "$candidate" ]] || return 1
+  [[ "$candidate" == /* ]] || return 1
+  [[ "$candidate" != "/" ]] || return 1
+
+  if _dev_container_is_running "$container_id"; then
+    docker exec "$container_id" \
+      test -d "$candidate" \
+      >/dev/null 2>&1
+  else
+    return 0
+  fi
+}
+
+# Detect the workspace root inside the container.
+#
+# Detection order:
+#   1. workspaceFolder from devcontainer.metadata
+#   2. remoteWorkspaceFolder from devcontainer.metadata
+#   3. Map the host workspace through Docker mount metadata
+#   4. Common Dev Container workspace locations
+#   5. Docker image/container WorkingDir, excluding "/"
+#
+# This does not assume that the workspace is under /workspace or /workspaces.
+_dev_container_workspace_dir() {
+  local container_id="$1"
+  local ws_dir="$2"
+
+  local workspace_dir
+  local project_name
+  local candidate
+
+  project_name="$(basename "$ws_dir")"
+
+  # ---------------------------------------------------------------------------
+  # 1. workspaceFolder from devcontainer metadata
+  # ---------------------------------------------------------------------------
+
+  workspace_dir="$(
+    _dev_metadata_value "$container_id" "workspaceFolder"
+  )" || return
+
+  if _dev_workspace_candidate_is_valid \
+    "$container_id" \
+    "$workspace_dir"; then
+
+    printf '%s\n' "$workspace_dir"
+    return 0
+  fi
+
+  # ---------------------------------------------------------------------------
+  # 2. remoteWorkspaceFolder from devcontainer metadata
+  # ---------------------------------------------------------------------------
+
+  workspace_dir="$(
+    _dev_metadata_value "$container_id" "remoteWorkspaceFolder"
+  )" || return
+
+  if _dev_workspace_candidate_is_valid \
+    "$container_id" \
+    "$workspace_dir"; then
+
+    printf '%s\n' "$workspace_dir"
+    return 0
+  fi
+
+  # ---------------------------------------------------------------------------
+  # 3. Match host workspace against Docker mounts
+  # ---------------------------------------------------------------------------
+
+  if command -v python3 >/dev/null 2>&1; then
+    workspace_dir="$(
+      docker inspect "$container_id" \
+        --format '{{json .Mounts}}' \
+        2>/dev/null |
+        python3 -c '
+import json
+import os
+import posixpath
+import re
+import sys
+
+host_workspace = os.path.realpath(sys.argv[1])
+project_name = os.path.basename(host_workspace.rstrip(os.sep))
+
+try:
+    mounts = json.load(sys.stdin)
+except Exception:
+    raise SystemExit(0)
+
+exact_matches = []
+fallbacks = []
+
+
+def source_variants(source):
+    source = os.path.normpath(source)
+    variants = {source, os.path.realpath(source)}
+
+    # Docker Desktop commonly reports macOS paths with /host_mnt.
+    if source.startswith("/host_mnt/"):
+        variants.add(source[len("/host_mnt"):])
+
+    # Another Docker Desktop mount prefix.
+    prefix = "/run/desktop/mnt/host"
+
+    if source.startswith(prefix + "/"):
+        stripped = source[len(prefix):]
+        variants.add(stripped)
+
+        # Some versions insert a drive/share component before /Users.
+        users_match = re.search(r"(/Users/.*)$", source)
+
+        if users_match:
+            variants.add(users_match.group(1))
+
+    return variants
+
+
+for mount in mounts:
+    source = mount.get("Source") or ""
+    destination = mount.get("Destination") or ""
+    mount_type = mount.get("Type") or ""
+
+    if not destination or not destination.startswith("/"):
+        continue
+
+    destination = posixpath.normpath(destination)
+    destination_base = posixpath.basename(destination.rstrip("/"))
+
+    # Strong fallback: destination itself uses the project name.
+    if destination_base == project_name:
+        fallbacks.append((100, destination))
+
+    # Common workspace roots, used only when no exact source mapping exists.
+    if destination in ("/workspace", "/workspaces"):
+        fallbacks.append((40, destination))
+
+    if destination in (
+        f"/workspace/{project_name}",
+        f"/workspaces/{project_name}",
+    ):
+        fallbacks.append((110, destination))
+
+    if not source:
+        continue
+
+    source_base = os.path.basename(source.rstrip("/"))
+
+    # Useful when Docker Desktop rewrites the host source path.
+    if source_base == project_name:
+        rank = 90 if mount_type == "bind" else 70
+        fallbacks.append((rank, destination))
+
+    for source_path in source_variants(source):
+        try:
+            relative = os.path.relpath(
+                host_workspace,
+                source_path,
+            )
+        except ValueError:
+            continue
+
+        if relative == os.pardir:
+            continue
+
+        if relative.startswith(os.pardir + os.sep):
+            continue
+
+        if relative == ".":
+            target = destination
+        else:
+            relative = relative.replace(os.sep, "/")
+            target = posixpath.normpath(
+                posixpath.join(destination, relative)
+            )
+
+        # Prefer the most specific matching source mount.
+        exact_matches.append(
+            (len(source_path), target)
+        )
+
+
+if exact_matches:
+    print(max(exact_matches, key=lambda item: item[0])[1])
+elif fallbacks:
+    print(max(fallbacks, key=lambda item: item[0])[1])
+' "$ws_dir"
+    )"
+  else
+    workspace_dir=""
+  fi
+
+  if _dev_workspace_candidate_is_valid \
+    "$container_id" \
+    "$workspace_dir"; then
+
+    printf '%s\n' "$workspace_dir"
+    return 0
+  fi
+
+  # ---------------------------------------------------------------------------
+  # 4. Try common Dev Container paths
+  # ---------------------------------------------------------------------------
+
+  for candidate in \
+    "/workspaces/$project_name" \
+    "/workspace/$project_name" \
+    "/workspace" \
+    "/src/$project_name" \
+    "/app/$project_name" \
+    "/app"
+  do
+    if _dev_workspace_candidate_is_valid \
+      "$container_id" \
+      "$candidate"; then
+
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+
+  # ---------------------------------------------------------------------------
+  # 5. Fall back to Docker WorkingDir, excluding "/"
+  # ---------------------------------------------------------------------------
+
+  workspace_dir="$(
+    docker inspect "$container_id" \
+      --format '{{.Config.WorkingDir}}' \
+      2>/dev/null
+  )"
+
+  case "$workspace_dir" in
+    ''|'/'|'<no value>'|'null')
+      workspace_dir=""
+      ;;
+  esac
+
+  if _dev_workspace_candidate_is_valid \
+    "$container_id" \
+    "$workspace_dir"; then
+
+    printf '%s\n' "$workspace_dir"
+    return 0
+  fi
+
+  echo "Warning: Could not detect container workspace directory." >&2
+  return 0
+}
+
+# Map the current host directory into the corresponding directory inside the
+# container.
+#
+# Example:
+#
+# Host:
+#   /Users/onez/Repos/project/apps/api
+#
+# Container workspace:
+#   /opt/source/project
+#
+# Result:
+#   /opt/source/project/apps/api
+#
+# If the mapped subdirectory does not exist, fall back to the container
+# workspace root.
+_dev_container_cwd() {
+  local container_id="$1"
+  local ws_dir="$2"
+  local host_dir="${3:-$PWD}"
+
+  local workspace_dir
+  local relative
+  local candidate
+
+  workspace_dir="$(
+    _dev_container_workspace_dir "$container_id" "$ws_dir"
+  )" || return
+
+  [[ -n "$workspace_dir" ]] || return 0
+
+  host_dir="$(
+    cd "$host_dir" 2>/dev/null &&
+      pwd -P
+  )" || host_dir="$ws_dir"
+
+  case "$host_dir" in
+    "$ws_dir")
+      candidate="$workspace_dir"
+      ;;
+
+    "$ws_dir"/*)
+      relative="${host_dir#"$ws_dir"/}"
+      candidate="${workspace_dir%/}/$relative"
+      ;;
+
+    *)
+      candidate="$workspace_dir"
+      ;;
+  esac
+
+  if _dev_workspace_candidate_is_valid \
+    "$container_id" \
+    "$candidate"; then
+
+    printf '%s\n' "$candidate"
+  else
+    printf '%s\n' "$workspace_dir"
+  fi
+}
+
+# Return the primary container for a single-container devcontainer,
+# or every container belonging to the same Compose project.
+_dev_scope_container_ids() {
+  local ws_dir="$1"
+  local primary_id="$2"
+  local state="${3:-all}"
+  local compose_project
+
+  compose_project="$(
+    _dev_label "$primary_id" "com.docker.compose.project"
+  )" || return
+
+  if [[ -n "$compose_project" ]]; then
+    if [[ "$state" == "running" ]]; then
+      docker ps \
+        --filter "label=com.docker.compose.project=$compose_project" \
+        --format '{{.ID}}'
+    else
+      docker ps -a \
+        --filter "label=com.docker.compose.project=$compose_project" \
+        --format '{{.ID}}'
+    fi
+  else
+    _dev_workspace_container_ids "$ws_dir" "$state"
+  fi
+}
+
+_dev_for_each_container() {
+  local docker_action="$1"
+  local ids="$2"
+  shift 2
+
+  local container_id
+  local rc=0
+
+  while IFS= read -r container_id; do
+    [[ -z "$container_id" ]] && continue
+    docker "$docker_action" "$@" "$container_id" || rc=$?
+  done <<EOF
+$ids
+EOF
+
+  return "$rc"
+}
+
+# -----------------------------------------------------------------------------
+# Execute inside devcontainer using native docker exec
+# -----------------------------------------------------------------------------
+
+dev-exec() {
+  _dev_require docker || return
+
+  local ws_dir
+  local container_id
+  local user_name
+  local workdir
+
+  local -a docker_args
+  local -a io_args
+
+  ws_dir="$(
+    _dev_workspace_root
+  )" || return
+
+  container_id="$(
+    _dev_primary_container_id "$ws_dir" running
+  )" || return
+
+  user_name="$(
+    _dev_remote_user "$container_id"
+  )" || return
+
+  # Preserve the current host subdirectory when it exists inside the
+  # container. Otherwise, enter the container workspace root.
+  workdir="$(
+    _dev_container_cwd "$container_id" "$ws_dir" "$PWD"
+  )" || return
+
+  # Optional explicit override:
+  #
+  #   DEV_EXEC_WORKDIR=/tmp dev-exec
+  #
+  if [[ -n "${DEV_EXEC_WORKDIR:-}" ]]; then
+    if docker exec "$container_id" \
+      test -d "$DEV_EXEC_WORKDIR" \
+      >/dev/null 2>&1; then
+
+      workdir="$DEV_EXEC_WORKDIR"
+    else
+      echo "Error: DEV_EXEC_WORKDIR '$DEV_EXEC_WORKDIR' does not exist in the container." >&2
+      return 1
+    fi
+  fi
+
+  docker_args=()
+
+  if [[ -n "$user_name" ]]; then
+    docker_args+=(
+      -u "$user_name"
+    )
+  fi
+
+  if [[ -n "$workdir" ]]; then
+    docker_args+=(
+      -w "$workdir"
+    )
+  fi
+
+  docker_args+=(
+    -e "TERM=${TERM:-xterm-256color}"
+    -e "COLORTERM=${COLORTERM:-truecolor}"
+  )
+
+  # Keep stdin connected in all cases.
+  # Add a TTY only when both stdin and stdout are terminals.
+  io_args=(-i)
+
+  if [[ -t 0 && -t 1 ]]; then
+    io_args+=(-t)
+  fi
+
+  if [[ $# -eq 0 ]]; then
+    docker exec \
+      "${io_args[@]}" \
+      "${docker_args[@]}" \
+      "$container_id" \
+      sh -c '
+        resolved_home=""
+
+        if command -v getent >/dev/null 2>&1; then
+          resolved_home="$(
+            getent passwd "$(id -u)" 2>/dev/null |
+              awk -F: "NR == 1 { print \$6 }"
+          )"
+        fi
+
+        if [ -z "$resolved_home" ] &&
+           [ -r /etc/passwd ]; then
+
+          resolved_home="$(
+            awk -F: \
+              -v uid="$(id -u)" \
+              "$3 == uid { print \$6; exit }" \
+              /etc/passwd
+          )"
+        fi
+
+        if [ -n "$resolved_home" ]; then
+          export HOME="$resolved_home"
+        fi
+
+        export PATH="$HOME/.local/bin:$PATH"
+
+        for candidate in \
+          "$HOME/.local/bin/zsh" \
+          /usr/local/bin/zsh \
+          /usr/bin/zsh \
+          /bin/zsh \
+          /usr/local/bin/bash \
+          /usr/bin/bash \
+          /bin/bash \
+          /bin/sh
+        do
+          if [ -x "$candidate" ]; then
+            exec "$candidate" -l
+          fi
+        done
+
+        exec sh -l
+      '
+  else
+    docker exec \
+      "${io_args[@]}" \
+      "${docker_args[@]}" \
+      "$container_id" \
+      sh -c '
+        resolved_home=""
+
+        if command -v getent >/dev/null 2>&1; then
+          resolved_home="$(
+            getent passwd "$(id -u)" 2>/dev/null |
+              awk -F: "NR == 1 { print \$6 }"
+          )"
+        fi
+
+        if [ -z "$resolved_home" ] &&
+           [ -r /etc/passwd ]; then
+
+          resolved_home="$(
+            awk -F: \
+              -v uid="$(id -u)" \
+              "$3 == uid { print \$6; exit }" \
+              /etc/passwd
+          )"
+        fi
+
+        if [ -n "$resolved_home" ]; then
+          export HOME="$resolved_home"
+        fi
+
+        export PATH="$HOME/.local/bin:$PATH"
+
+        exec "$@"
+      ' \
+      dev-exec \
+      "$@"
+  fi
+}
+
+# -----------------------------------------------------------------------------
+# Create or start devcontainer
+# -----------------------------------------------------------------------------
+
+dev-up() {
+  _dev_require docker || return
+  _dev_require devcontainer || return
+
+  local ws_dir
+  local codex_state
+  local dotfiles
+  local container_id
+  local user_name
+  local workdir
+
+  local -a mount_args
+  local -a docker_args
+
+  ws_dir="$(
+    _dev_workspace_root
+  )" || return
+
+  codex_state="$HOME/.local/share/devcontainer-codex"
+  dotfiles="${DOTFILES_DIR:-$HOME/Repos/github.com/gbb19/dotfiles}"
+
+  if [[ ! -d "$dotfiles/.git" &&
+        -d "$HOME/.local/share/dotfiles/.git" ]]; then
+    dotfiles="$HOME/.local/share/dotfiles"
+  fi
+
+  mkdir -p "$codex_state" || return
+
+  codex_state="$(
+    cd "$codex_state" &&
+      pwd -P
+  )" || return
+
+  mount_args=(
+    --mount "type=bind,source=$codex_state,target=/codex-home"
+  )
+
+  if [[ -d "$dotfiles" ]]; then
+    dotfiles="$(
+      cd "$dotfiles" &&
+        pwd -P
+    )" || return
+
+    mount_args+=(
+      --mount "type=bind,source=$dotfiles,target=/opt/personal-dotfiles"
+    )
+
+    if [[ -d "$dotfiles/.git" &&
+          "${DEV_UP_SKIP_DOTFILES_PULL:-0}" != "1" ]]; then
+
+      if command -v git >/dev/null 2>&1; then
+        if ! git -C "$dotfiles" pull --ff-only; then
+          echo "Warning: Could not update dotfiles; continuing with the local copy." >&2
+        fi
+      else
+        echo "Warning: git was not found; skipping dotfiles update." >&2
+      fi
+    fi
+  else
+    echo "Warning: Dotfiles directory '$dotfiles' does not exist; skipping its mount." >&2
+    dotfiles=""
+  fi
+
+  devcontainer up \
+    --workspace-folder "$ws_dir" \
+    "${mount_args[@]}" \
+    --no-lockfile \
+    "$@" || return
+
+  if [[ -z "$dotfiles" ||
+        "${DEV_UP_SKIP_SETUP:-0}" == "1" ]]; then
+    return 0
+  fi
+
+  if [[ ! -f "$dotfiles/setup/setup_devcontainer.sh" ]]; then
+    return 0
+  fi
+
+  if [[ ! -x "$dotfiles/setup/setup_devcontainer.sh" ]]; then
+    echo "Error: setup_devcontainer.sh exists but is not executable." >&2
+    return 1
+  fi
+
+  container_id="$(
+    _dev_primary_container_id "$ws_dir" running
+  )" || return
+
+  user_name="$(
+    _dev_remote_user "$container_id"
+  )" || return
+
+  workdir="$(
+    _dev_container_workspace_dir "$container_id" "$ws_dir"
+  )" || return
+
+  docker_args=()
+
+  if [[ -n "$user_name" ]]; then
+    docker_args+=(
+      -u "$user_name"
+    )
+  fi
+
+  if [[ -n "$workdir" ]]; then
+    docker_args+=(
+      -w "$workdir"
+    )
+  fi
+
+  # Run dotfiles setup through native docker exec as well.
+  docker exec \
+    "${docker_args[@]}" \
+    "$container_id" \
+    sh -c '
+      resolved_home=""
+
+      if command -v getent >/dev/null 2>&1; then
+        resolved_home="$(
+          getent passwd "$(id -u)" 2>/dev/null |
+            awk -F: "NR == 1 { print \$6 }"
+        )"
+      fi
+
+      if [ -z "$resolved_home" ] &&
+         [ -r /etc/passwd ]; then
+
+        resolved_home="$(
+          awk -F: \
+            -v uid="$(id -u)" \
+            "$3 == uid { print \$6; exit }" \
+            /etc/passwd
+        )"
+      fi
+
+      if [ -n "$resolved_home" ]; then
+        export HOME="$resolved_home"
+      fi
+
+      export PATH="$HOME/.local/bin:$PATH"
+
+      exec /opt/personal-dotfiles/setup/setup_devcontainer.sh
+    ' || return
+}
+
+# -----------------------------------------------------------------------------
+# Stop existing container(s)
+# -----------------------------------------------------------------------------
+
+dev-stop() {
+  _dev_require docker || return
+
+  local ws_dir
+  local primary_id
+  local ids
+
+  ws_dir="$(
+    _dev_workspace_root
+  )" || return
+
+  primary_id="$(
+    _dev_primary_container_id "$ws_dir" all
+  )" || return
+
+  ids="$(
+    _dev_scope_container_ids \
+      "$ws_dir" \
+      "$primary_id" \
+      running
+  )" || return
+
+  if [[ -z "$ids" ]]; then
+    echo "Devcontainer is already stopped."
+    return 0
+  fi
+
+  _dev_for_each_container stop "$ids" "$@"
+}
+
+# -----------------------------------------------------------------------------
+# Start existing container or recreate when required
+# -----------------------------------------------------------------------------
+
+dev-start() {
+  # devcontainer up handles both:
+  #   - single-container configurations
+  #   - Docker Compose configurations
+  #
+  # It also runs the required Dev Container lifecycle handling.
+  dev-up "$@"
+}
+
+# -----------------------------------------------------------------------------
+# Remove devcontainer
+#
+# dev-down       Remove containers and project-owned networks
+# dev-down -v    Also remove project-owned volumes
+# -----------------------------------------------------------------------------
+
+dev-down() {
+  _dev_require docker || return
+
+  local remove_volumes=0
+  local arg
+
+  for arg in "$@"; do
+    case "$arg" in
+      -v|--volumes)
+        remove_volumes=1
+        ;;
+
+      --remove-orphans)
+        # All detected project containers are already included.
+        ;;
+
+      *)
+        echo "Error: dev-down supports only -v/--volumes and --remove-orphans." >&2
+        return 2
+        ;;
+    esac
+  done
+
+  local ws_dir
+  local primary_id
+  local compose_project
+  local ids
+  local resource_id
+
+  local -a rm_args
+
+  ws_dir="$(
+    _dev_workspace_root
+  )" || return
+
+  primary_id="$(
+    _dev_primary_container_id "$ws_dir" all
+  )" || return
+
+  compose_project="$(
+    _dev_label "$primary_id" "com.docker.compose.project"
+  )" || return
+
+  ids="$(
+    _dev_scope_container_ids \
+      "$ws_dir" \
+      "$primary_id" \
+      all
+  )" || return
+
+  rm_args=(-f)
+
+  if [[ "$remove_volumes" == "1" ]]; then
+    rm_args+=(-v)
+  fi
+
+  _dev_for_each_container \
+    rm \
+    "$ids" \
+    "${rm_args[@]}" || return
+
+  # Single-container devcontainers have no Compose project resources.
+  if [[ -z "$compose_project" ]]; then
+    return 0
+  fi
+
+  # Remove Compose-owned networks.
+  while IFS= read -r resource_id; do
+    [[ -z "$resource_id" ]] && continue
+
+    docker network rm "$resource_id" \
+      >/dev/null || return
+  done <<EOF
+$(docker network ls \
+  -q \
+  --filter "label=com.docker.compose.project=$compose_project")
+EOF
+
+  # Remove Compose-owned volumes only when -v/--volumes is supplied.
+  if [[ "$remove_volumes" == "1" ]]; then
+    while IFS= read -r resource_id; do
+      [[ -z "$resource_id" ]] && continue
+
+      docker volume rm "$resource_id" \
+        >/dev/null || return
+    done <<EOF
+$(docker volume ls \
+  -q \
+  --filter "label=com.docker.compose.project=$compose_project")
+EOF
+  fi
+}
+
+# -----------------------------------------------------------------------------
+# Print the detected container workspace path
+# -----------------------------------------------------------------------------
+
+dev-workdir() {
+  _dev_require docker || return
+
+  local ws_dir
+  local container_id
+
+  ws_dir="$(
+    _dev_workspace_root
+  )" || return
+
+  container_id="$(
+    _dev_primary_container_id "$ws_dir" all
+  )" || return
+
+  _dev_container_workspace_dir \
+    "$container_id" \
+    "$ws_dir"
+}
+
+# -----------------------------------------------------------------------------
+# Show detected workspace and container mode
+# -----------------------------------------------------------------------------
+
+dev-status() {
+  _dev_require docker || return
+
+  local ws_dir
+  local primary_id
+  local compose_project
+  local container_workspace
+  local container_cwd
+  local container_state
+  local remote_user
+
+  ws_dir="$(
+    _dev_workspace_root
+  )" || return
+
+  primary_id="$(
+    _dev_primary_container_id "$ws_dir" all
+  )" || return
+
+  container_workspace="$(
+    _dev_container_workspace_dir \
+      "$primary_id" \
+      "$ws_dir"
+  )" || return
+
+  container_cwd="$(
+    _dev_container_cwd \
+      "$primary_id" \
+      "$ws_dir" \
+      "$PWD"
+  )" || return
+
+  compose_project="$(
+    _dev_label \
+      "$primary_id" \
+      "com.docker.compose.project"
+  )" || return
+
+  remote_user="$(
+    _dev_remote_user "$primary_id"
+  )" || return
+
+  container_state="$(
+    docker inspect "$primary_id" \
+      --format '{{.State.Status}}' \
+      2>/dev/null
+  )"
+
+  printf 'Host workspace:      %s\n' "$ws_dir"
+  printf 'Container workspace: %s\n' "${container_workspace:-unknown}"
+  printf 'Container directory: %s\n' "${container_cwd:-unknown}"
+  printf 'Remote user:         %s\n' "${remote_user:-default}"
+  printf 'Container state:     %s\n' "${container_state:-unknown}"
+
+  if [[ -n "$compose_project" ]]; then
+    printf 'Mode:                Docker Compose (%s)\n' "$compose_project"
+
+    docker ps -a \
+      --filter "label=com.docker.compose.project=$compose_project" \
+      --format 'table {{.ID}}\t{{.Status}}\t{{.Names}}\t{{.Image}}'
+  else
+    printf 'Mode:                Single container\n'
+
+    docker ps -a \
+      --filter "label=devcontainer.local_folder=$ws_dir" \
+      --format 'table {{.ID}}\t{{.Status}}\t{{.Names}}\t{{.Image}}'
+  fi
+}
