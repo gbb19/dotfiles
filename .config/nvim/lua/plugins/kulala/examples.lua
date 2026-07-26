@@ -580,6 +580,7 @@ function M.browse(bufnr)
       return {
         { tostring(item.metadata.name), "Normal" },
         { ("  %s"):format(item.metadata.request_name), "Comment" },
+        { ("  ↳ %s"):format(item.metadata.source or "unknown source"), "Directory" },
         { ("  %s"):format(item.metadata.status), "DiagnosticInfo" },
         { ("  [%s]"):format(item.metadata.environment or "none"), "Special" },
       }

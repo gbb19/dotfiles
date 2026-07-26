@@ -239,6 +239,7 @@ response body อาจมี token, PII หรือข้อมูลจริ
 กด `<leader>kv` จาก HTTP หรือ result buffer เพื่อเปิด Snacks picker:
 
 - รายการของ request block ใต้ cursor จะถูกเรียงก่อนรายการอื่นใน project
+- แต่ละรายการแสดง source file และสามารถพิมพ์ชื่อไฟล์หรือ path เพื่อกรองได้
 - กด `<C-r>` เพื่อ rename และ `<C-x>` เพื่อลบหลังยืนยัน (`<C-d>`/`<C-u>` ยังคงใช้เลื่อนรายการตามปกติ)
 - preview แสดง metadata ที่ปลอดภัยและ response body
 - `<CR>` เปิด body เต็มใน read-only, unlisted `kulala_example` buffer

@@ -223,6 +223,13 @@ check(
   picker_options and picker_options.items[1].metadata.request_name == "DailyActiveMachines",
   "example picker should prioritize the current request block within that source file"
 )
+local formatted = picker_options and picker_options.format(picker_options.items[1]) or {}
+local formatted_text = table.concat(vim.tbl_map(function(part) return part[1] end, formatted), "\n")
+check(formatted_text:find("requests/a.http", 1, true) ~= nil, "example picker should display the source file")
+check(
+  picker_options.items[1].text:find("requests/a.http", 1, true) ~= nil,
+  "example picker filtering should include the source file path"
+)
 local preview_buf = vim.api.nvim_create_buf(false, true)
 picker_options.preview({ item = picker_options.items[1], buf = preview_buf })
 local preview_text = table.concat(vim.api.nvim_buf_get_lines(preview_buf, 0, -1, false), "\n")
