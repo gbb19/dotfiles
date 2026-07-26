@@ -14,26 +14,9 @@ function M.disable_formatting_if_conform(client, bufnr)
 end
 
 function M.enable_inlay_hints(client, bufnr)
-  local function enable()
-    if vim.api.nvim_buf_is_valid(bufnr) then
-      vim.lsp.inlay_hint.enable(true, { bufnr = bufnr })
-    end
-  end
-
-  if client.name ~= "kulala-core-lsp" then
-    enable()
-    return
-  end
-
-  -- Kulala resolves inlay values against its currently selected environment.
-  -- On the first HTTP buffer, LspAttach can run before the async environment
-  -- catalog is ready; wait for activation so the initial request is not empty.
-  local ok, environment = pcall(require, "plugins.kulala.environment")
-  if not ok then
-    enable()
-    return
-  end
-  environment.with_active(bufnr, enable)
+  -- Inlay hints must not gate LSP attach or completion. Environment activation
+  -- is asynchronous and is handled independently by the Kulala coordinator.
+  if vim.api.nvim_buf_is_valid(bufnr) then vim.lsp.inlay_hint.enable(true, { bufnr = bufnr }) end
 end
 
 local function jump_to_item(item)
