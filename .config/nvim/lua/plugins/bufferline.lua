@@ -2,9 +2,14 @@
 -- Add bufferline.nvim using built-in vim.pack (without web-devicons since icons are disabled)
 vim.pack.add({ "https://github.com/akinsho/bufferline.nvim" })
 
-local function block_locked_kulala_result()
+local function route_kulala_result(callback)
   if vim.bo.filetype ~= "kulala_result" then return false end
-  require("core.notify").notify("kulala_result_locked", nil, { title = "Kulala Results", timeout = 1500 })
+  local win = require("plugins.kulala.results").ensure_editor_window()
+  if win then
+    callback()
+  else
+    require("core.notify").notify("kulala_result_locked", nil, { title = "Kulala Results", timeout = 1500 })
+  end
   return true
 end
 
@@ -18,7 +23,7 @@ local function safe_buffer_switch(bufnr)
         return
       end
     end
-    if block_locked_kulala_result() then return end
+    if route_kulala_result(function() vim.cmd("buffer " .. bufnr) end) then return end
     local cur_win = vim.api.nvim_get_current_win()
     vim.wo[cur_win].winfixbuf = false
     pcall(vim.cmd, "buffer " .. bufnr)
@@ -39,7 +44,10 @@ local function safe_buffer_cycle(cmd)
         return
       end
     end
-    if block_locked_kulala_result() then return end
+    if route_kulala_result(function()
+      -- The newly restored source buffer is already the intended alternate.
+      if cmd ~= "b#" then vim.cmd(cmd) end
+    end) then return end
     local cur_win = vim.api.nvim_get_current_win()
     vim.wo[cur_win].winfixbuf = false
     pcall(vim.cmd, cmd)

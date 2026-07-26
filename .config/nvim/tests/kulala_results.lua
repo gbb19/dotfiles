@@ -127,6 +127,30 @@ check(not vim.wo.winfixbuf, "an intentionally released result pane should become
 results._test.show_entry(a2, false)
 result_win = vim.fn.win_findbuf(a2.bufnr)[1]
 
+for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+  if win ~= result_win and vim.api.nvim_win_is_valid(win) then vim.api.nvim_win_close(win, true) end
+end
+vim.api.nvim_set_current_win(result_win)
+local routed_editor = results.ensure_editor_window()
+vim.wait(100)
+check(
+  routed_editor and vim.api.nvim_win_is_valid(routed_editor)
+    and vim.api.nvim_win_get_buf(routed_editor) == source_a,
+  "routing from an isolated result should create a source editor pane"
+)
+local result_window_count = 0
+for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+  local bufnr = vim.api.nvim_win_get_buf(win)
+  if vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].filetype == "kulala_result" then
+    result_window_count = result_window_count + 1
+  end
+end
+check(result_window_count == 1, "creating an editor pane must not duplicate the result split")
+check(
+  vim.api.nvim_win_get_buf(result_win) == a2.bufnr and vim.wo[result_win].winfixbuf,
+  "editor routing should preserve the original locked result pane"
+)
+
 vim.api.nvim_set_current_buf(source_b)
 vim.wait(100, function() return result_win and vim.api.nvim_win_get_buf(result_win) == b1.bufnr end)
 check(
@@ -148,18 +172,25 @@ check(
 )
 
 vim.api.nvim_set_current_buf(source_c)
-vim.wait(100, function() return not vim.api.nvim_win_is_valid(result_win) end)
+vim.wait(100, function()
+  return vim.api.nvim_win_is_valid(result_win)
+    and vim.api.nvim_win_get_buf(result_win) ~= a2.bufnr
+end)
+local placeholder = vim.api.nvim_win_get_buf(result_win)
 check(
-  not vim.api.nvim_win_is_valid(result_win),
-  ("entering an HTTP buffer without history should not leave another source's result visible (buffer %s)"):format(
-    tostring(vim.api.nvim_win_is_valid(result_win) and vim.api.nvim_win_get_buf(result_win) or "closed")
-  )
+  vim.api.nvim_win_is_valid(result_win)
+    and vim.bo[placeholder].filetype == "kulala_result"
+    and vim.b[placeholder].kulala_source_buf == source_c,
+  "an HTTP buffer without history should reuse the result pane with its own placeholder"
 )
+check(not vim.bo[placeholder].buflisted, "an empty result placeholder should stay out of normal buffers")
 
 vim.api.nvim_set_current_buf(source_a)
-vim.wait(100, function() return vim.fn.win_findbuf(a2.bufnr)[1] ~= nil end)
-result_win = vim.fn.win_findbuf(a2.bufnr)[1]
-check(result_win ~= nil, "returning to a source with history should restore its result pane")
+vim.wait(100, function() return vim.api.nvim_win_get_buf(result_win) == a2.bufnr end)
+check(
+  vim.api.nvim_win_get_buf(result_win) == a2.bufnr,
+  "returning to a source with history should reuse the same result window"
+)
 
 vim.api.nvim_set_current_win(result_win)
 results.cycle(-1)

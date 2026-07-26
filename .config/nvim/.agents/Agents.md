@@ -152,9 +152,12 @@ Language module contract:
   ใช้ Kulala built-in LSP อย่า attach ทั้งสอง client ทับ HTTP buffer
 - `plugins.kulala.results` แปลง response สำเร็จเป็น unlisted `kulala_result`
   buffers แยก UI history/active result ตาม source `.http` และ sync result pane
-  เมื่อเข้า HTTP buffer พร้อมคง `winfixbuf` และ pane ownership guard บน result
-  window; bufferline/Snacks ต้องหยุดก่อน replace เมื่อไม่มี editor window เพื่อ
-  ไม่ให้เกิด restore flicker อย่า partition หรือล้าง
+  เมื่อเข้า HTTP buffer; source ที่ยังไม่มี history ต้องใช้ unlisted placeholder
+  ใน result window เดิม ห้ามปิด/สร้าง pane ใหม่ระหว่าง `A → B → A` พร้อมคง
+  `winfixbuf` และ pane ownership guard บน result window; bufferline/Snacks ต้อง
+  route ไป editor window หรือสร้าง split จาก source แบบไม่ trigger ownership
+  autocmds ก่อนเมื่อไม่มี editor window เพื่อไม่ให้เกิด restore flicker หรือ
+  result split ซ้ำ อย่า partition หรือล้าง
   `kulala.db.global_data.responses` เพราะ response variables, chaining และ
   replay ของ upstream ยังพึ่ง global store นั้น
 - PostgreSQL LSP ถูกติดตั้งผ่าน Mason แต่เริ่มแบบ dynamic หลัง Dadbod เชื่อมต่อ

@@ -51,23 +51,41 @@ end
 
 local bufferline_loaded, bufferline_error = pcall(require, "plugins.bufferline")
 check(bufferline_loaded, "bufferline navigation guard failed to load: " .. tostring(bufferline_error))
+local source_for_result = vim.api.nvim_create_buf(true, false)
 vim.cmd("tabnew")
 local locked_result = vim.api.nvim_get_current_buf()
 vim.bo[locked_result].filetype = "kulala_result"
+vim.b[locked_result].kulala_source_buf = source_for_result
 vim.wo.winfixbuf = true
+local locked_result_win = vim.api.nvim_get_current_win()
 local toggle_buffer = keymap("n", "  ")
 check(toggle_buffer and type(toggle_buffer.callback) == "function", "buffer toggle should use a guarded Lua callback")
 if toggle_buffer and type(toggle_buffer.callback) == "function" then toggle_buffer.callback() end
-check(vim.api.nvim_get_current_buf() == locked_result, "buffer toggle must not replace an isolated Kulala result")
-check(vim.wo.winfixbuf, "blocked buffer toggle must preserve the result window lock")
+check(vim.api.nvim_get_current_buf() == source_for_result, "buffer toggle should restore the normal source buffer")
+check(
+  vim.api.nvim_win_get_buf(locked_result_win) == locked_result and vim.wo[locked_result_win].winfixbuf,
+  "routing buffer navigation must preserve the locked result pane"
+)
+
+vim.api.nvim_win_close(vim.api.nvim_get_current_win(), false)
+vim.api.nvim_set_current_win(locked_result_win)
 
 local find_buffers = keymap("n", " fb")
 check(find_buffers and type(find_buffers.callback) == "function", "buffer picker should use a guarded Lua callback")
+local original_picker = Snacks.picker
+local picker_calls = 0
+Snacks.picker = function() picker_calls = picker_calls + 1 end
 if find_buffers and type(find_buffers.callback) == "function" then find_buffers.callback() end
-check(vim.api.nvim_get_current_buf() == locked_result, "buffer picker must stop before replacing an isolated result")
-check(#vim.api.nvim_tabpage_list_wins(0) == 1, "blocked buffer navigation must not create a transient picker window")
-vim.wo.winfixbuf = false
+Snacks.picker = original_picker
+check(picker_calls == 1, "buffer picker should open after routing to the normal editor pane")
+check(vim.api.nvim_get_current_buf() == source_for_result, "buffer picker should run from the restored source buffer")
+check(
+  vim.api.nvim_win_get_buf(locked_result_win) == locked_result and vim.wo[locked_result_win].winfixbuf,
+  "buffer picker routing must not replace or unlock the result pane"
+)
+vim.wo[locked_result_win].winfixbuf = false
 vim.cmd("tabclose!")
+vim.api.nvim_buf_delete(source_for_result, { force = true })
 
 local commands = vim.api.nvim_get_commands({})
 for _, command in ipairs({

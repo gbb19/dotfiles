@@ -95,16 +95,19 @@ response ลง disk หรือ session Result เหล่านี้ไม�
 
 เมื่อสลับระหว่าง `.http`/`.rest` buffers result window จะตาม source ปัจจุบัน:
 แต่ละ source จำ result ที่เลือกไว้ล่าสุดของตัวเอง และ source ที่ยังไม่มี history
-จะไม่แสดง result ของ buffer ก่อนหน้าค้างอยู่
+จะแสดง unlisted placeholder ของตัวเองแทน result ของ buffer ก่อนหน้า โดยยังคง
+result window เดิมไว้ เมื่อกลับไป source ก่อนหน้า config จะสลับ active result
+กลับมาใน window เดิม จึงไม่ปิด/สร้าง split ใหม่ระหว่าง `A → B → A`
 
 result window เปิด `winfixbuf` และ re-assert lock เมื่อเข้า window แบบเดียวกับ
 Dadbod ดังนั้น `:buffer`, `:bnext` หรือคำสั่งเปิดไฟล์จะไม่แทนที่ result pane
 โดยไม่ตั้งใจ และ pane ownership guard จะ restore result หาก plugin พยายาม
 แทนผ่าน window API การนำทาง buffer ปกติจะไปทำงานใน editor window; หากไม่มี
-editor window เหลือ bufferline และ Snacks picker จะหยุดก่อนเปลี่ยน buffer เพื่อ
-ไม่ให้เกิดการ restore แบบกระพริบ ส่วน `[b`/`]b` ภายใน result pane สงวนไว้
-สำหรับ result history; `<CR>`, การลบ result และการ sync source เป็นการเปลี่ยน
-pane ที่ config อนุญาตโดยตั้งใจ
+editor window เหลือ config จะสร้าง split จาก source buffer เดิมก่อนแล้ว route
+bufferline และ Snacks picker ไปที่ split นั้น จึงเปลี่ยน buffer ปกติได้โดยไม่
+แตะหรือสร้าง result pane ซ้ำและไม่เกิดการ restore แบบกระพริบ ส่วน `[b`/`]b`
+ภายใน result pane สงวนไว้สำหรับ result history; `<CR>`, การลบ result และการ
+sync source เป็นการเปลี่ยน pane ที่ config อนุญาตโดยตั้งใจ
 
 เมื่อเริ่มส่ง request Fidget จะแสดง spinner พร้อม method, environment และชื่อ
 request (ถ้ามี) เมื่อเสร็จแล้วจะแสดง HTTP status กับเวลาที่ใช้

@@ -29,6 +29,7 @@ local registered = false
 local history_win
 local history_buf
 local history_timer
+local placeholder_buf
 ---@type table<integer, integer>
 local pane_buffers = {}
 ---@type table<integer, boolean>
@@ -363,6 +364,16 @@ local function owner_for_source(bufnr)
   if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return nil end
   local entry = entries_by_buf[bufnr]
   if entry then return entry.owner end
+  if vim.bo[bufnr].filetype == "kulala_result" then
+    local source_buf = vim.b[bufnr].kulala_source_buf
+    if source_buf and source_buf ~= bufnr and vim.api.nvim_buf_is_valid(source_buf) then
+      return owner_for_source(source_buf)
+    end
+    local source_path = vim.b[bufnr].kulala_source_path
+    if type(source_path) == "string" and source_path ~= "" then
+      return owners[vim.fs.normalize(vim.fn.fnamemodify(source_path, ":p"))]
+    end
+  end
   local path = vim.api.nvim_buf_get_name(bufnr)
   if path ~= "" then
     path = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
@@ -371,9 +382,58 @@ local function owner_for_source(bufnr)
   return owners["buffer:" .. bufnr]
 end
 
+local function placeholder_for_source(source_buf)
+  if not source_buf or not vim.api.nvim_buf_is_valid(source_buf) then return nil end
+  local source_path = vim.api.nvim_buf_get_name(source_buf)
+  local source_label = source_path ~= "" and vim.fn.fnamemodify(source_path, ":t") or ("buffer " .. source_buf)
+
+  if not placeholder_buf or not vim.api.nvim_buf_is_valid(placeholder_buf) then
+    placeholder_buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[placeholder_buf].bufhidden = "hide"
+    vim.bo[placeholder_buf].buflisted = false
+    vim.bo[placeholder_buf].buftype = "nofile"
+    vim.bo[placeholder_buf].swapfile = false
+    local opts = { buffer = placeholder_buf, silent = true }
+    vim.keymap.set("n", "q", M.close_current,
+      vim.tbl_extend("force", opts, { desc = "Kulala: Close Result Window" }))
+    vim.keymap.set("n", "<leader>bd", M.close_current,
+      vim.tbl_extend("force", opts, { desc = "Delete Buffer" }))
+    vim.keymap.set("n", "<CR>", M.jump_to_source,
+      vim.tbl_extend("force", opts, { desc = "Kulala: Jump to Request" }))
+    vim.keymap.set("n", "[b", M.select_history,
+      vim.tbl_extend("force", opts, { desc = "Kulala: Previous Result History" }))
+    vim.keymap.set("n", "]b", M.select_history,
+      vim.tbl_extend("force", opts, { desc = "Kulala: Next Result History" }))
+    vim.keymap.set("n", "<leader>kh", M.select_history,
+      vim.tbl_extend("force", opts, { desc = "Kulala: Result History" }))
+  end
+
+  local uri = ("kulala-result://empty/%d-%s"):format(source_buf, slug(source_label))
+  if vim.api.nvim_buf_get_name(placeholder_buf) ~= uri then vim.api.nvim_buf_set_name(placeholder_buf, uri) end
+  vim.b[placeholder_buf].kulala_source_buf = source_buf
+  vim.b[placeholder_buf].kulala_source_path = source_path
+  vim.bo[placeholder_buf].modifiable = true
+  vim.bo[placeholder_buf].readonly = false
+  vim.api.nvim_buf_set_lines(placeholder_buf, 0, -1, false, {
+    "# No result for this HTTP buffer",
+    "",
+    ("- Source: `%s`"):format(source_path ~= "" and source_path or source_label),
+    "",
+    "Run a request with `<leader>kr`; this pane will be reused for its response.",
+  })
+  vim.bo[placeholder_buf].filetype = "kulala_result"
+  vim.bo[placeholder_buf].syntax = "markdown"
+  vim.bo[placeholder_buf].modified = false
+  vim.bo[placeholder_buf].modifiable = false
+  vim.bo[placeholder_buf].readonly = true
+  return placeholder_buf
+end
+
 local function setup_result_buffer(entry)
   local bufnr = entry.bufnr
   local opts = { buffer = bufnr, silent = true }
+  vim.b[bufnr].kulala_source_buf = entry.owner.source_buf or 0
+  vim.b[bufnr].kulala_source_path = entry.owner.source_path
 
   vim.keymap.set("n", "[b", function() M.cycle(-1) end,
     vim.tbl_extend("force", opts, { desc = "Kulala: Previous Result History" }))
@@ -544,9 +604,9 @@ end
 
 function M.close_current()
   local entry = entries_by_buf[vim.api.nvim_get_current_buf()]
-  if not entry then return end
+  if not entry and vim.bo.filetype ~= "kulala_result" then return end
   close_history_popup()
-  entry.owner.closed = true
+  if entry then entry.owner.closed = true end
   local win = vim.api.nvim_get_current_win()
   if vim.api.nvim_win_is_valid(win) then
     vim.wo[win].winfixbuf = false
@@ -576,9 +636,48 @@ function M.sync_source(bufnr)
       show_entry(entry, false)
     end
   elseif win and vim.api.nvim_win_is_valid(win) then
-    vim.wo[win].winfixbuf = false
-    pcall(vim.api.nvim_win_close, win, false)
+    local placeholder = placeholder_for_source(bufnr)
+    if placeholder then set_win_buf_safely(win, placeholder) end
   end
+end
+
+function M.ensure_editor_window()
+  local result_buf = vim.api.nvim_get_current_buf()
+  if vim.bo[result_buf].filetype ~= "kulala_result" then return vim.api.nvim_get_current_win() end
+
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if
+      win ~= vim.api.nvim_get_current_win()
+      and vim.api.nvim_win_is_valid(win)
+      and not vim.wo[win].winfixbuf
+      and vim.api.nvim_win_get_config(win).relative == ""
+    then
+      vim.api.nvim_set_current_win(win)
+      return win
+    end
+  end
+
+  local entry = entries_by_buf[result_buf]
+  local source_buf = entry and entry.owner.source_buf or vim.b[result_buf].kulala_source_buf
+  local source_path = entry and entry.owner.source_path or vim.b[result_buf].kulala_source_path
+  if not source_buf or source_buf == 0 or not vim.api.nvim_buf_is_valid(source_buf) then
+    if type(source_path) ~= "string" or source_path == "" then return nil end
+    source_buf = vim.fn.bufadd(source_path)
+    vim.fn.bufload(source_buf)
+  end
+
+  local result_win = vim.api.nvim_get_current_win()
+  local was_fixed = vim.wo[result_win].winfixbuf
+  if was_fixed then vim.wo[result_win].winfixbuf = false end
+  local opened, editor_win = pcall(vim.api.nvim_open_win, source_buf, true, {
+    split = "left",
+    win = result_win,
+    noautocmd = true,
+  })
+  if vim.api.nvim_win_is_valid(result_win) then vim.wo[result_win].winfixbuf = was_fixed end
+  if not opened or not editor_win or not vim.api.nvim_win_is_valid(editor_win) then return nil end
+  vim.wo[editor_win].winfixbuf = false
+  return editor_win
 end
 
 function M.rename_current()
@@ -598,14 +697,16 @@ function M.rename_current()
 end
 
 function M.jump_to_source()
-  local entry = entries_by_buf[vim.api.nvim_get_current_buf()]
-  if not entry then return end
-  local owner = entry.owner
-  local bufnr = owner.source_buf
-  if (not bufnr or not vim.api.nvim_buf_is_valid(bufnr)) and owner.source_path ~= "" then
-    bufnr = vim.fn.bufadd(owner.source_path)
+  local current_buf = vim.api.nvim_get_current_buf()
+  local entry = entries_by_buf[current_buf]
+  if not entry and vim.bo[current_buf].filetype ~= "kulala_result" then return end
+  local owner = entry and entry.owner or nil
+  local bufnr = owner and owner.source_buf or vim.b[current_buf].kulala_source_buf
+  local path = owner and owner.source_path or vim.b[current_buf].kulala_source_path
+  if (not bufnr or not vim.api.nvim_buf_is_valid(bufnr)) and type(path) == "string" and path ~= "" then
+    bufnr = vim.fn.bufadd(path)
     vim.fn.bufload(bufnr)
-    owner.source_buf = bufnr
+    if owner then owner.source_buf = bufnr end
   end
   if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return end
 
@@ -619,7 +720,8 @@ function M.jump_to_source()
     vim.wo[current_win].winfixbuf = false
     vim.api.nvim_win_set_buf(current_win, bufnr)
   end
-  pcall(vim.api.nvim_win_set_cursor, 0, { math.max(1, tonumber(entry.response.line) or 1), 0 })
+  local line = entry and entry.response.line or 1
+  pcall(vim.api.nvim_win_set_cursor, 0, { math.max(1, tonumber(line) or 1), 0 })
 end
 
 function M.setup()

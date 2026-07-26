@@ -65,6 +65,8 @@ local function ensure_unfixed_window()
       end
     end
     if vim.bo.filetype == "kulala_result" then
+      local win = require("plugins.kulala.results").ensure_editor_window()
+      if win then return win end
       require("core.notify").notify("kulala_result_locked", nil, { title = "Kulala Results", timeout = 1500 })
       return nil
     end
