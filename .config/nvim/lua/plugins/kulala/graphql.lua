@@ -17,10 +17,12 @@ local function cached_input_items(type_name)
       if item.name == type_name and item.inputFields then
         local result = {}
         for _, field in ipairs(item.inputFields) do
+          local quoted_key = '"' .. field.name .. '"'
           result[#result + 1] = {
-            label = field.name,
+            label = quoted_key,
             detail = field.type and (field.type.name or field.type.kind) or "",
             documentation = field.description or "",
+            insertText = quoted_key .. ": ",
           }
         end
         return result
@@ -47,9 +49,44 @@ local function cached_enum_items(type_name, field_name)
     for _, item in ipairs(types) do
       if item.name == enum_name and item.enumValues then
         return vim.tbl_map(function(value)
-          return { label = value.name, detail = enum_name, documentation = value.description or "" }
+          local quoted_val = '"' .. value.name .. '"'
+          return {
+            label = quoted_val,
+            detail = enum_name,
+            documentation = value.description or "",
+            insertText = quoted_val,
+          }
         end, item.enumValues)
       end
+    end
+  end
+end
+
+local function cached_type_names()
+  if vim.fn.executable("sqlite3") ~= 1 then return nil end
+  local bridge = require("kulala.cmd.kulala_core_bridge")
+  local db = vim.fs.joinpath(bridge.effective_data_dir(), "kulala.db")
+  if vim.uv.fs_stat(db) == nil then return nil end
+  local raw = vim.fn.system({ "sqlite3", db, "select schema_json from graphql_schemas" })
+  if vim.v.shell_error ~= 0 then return nil end
+  for schema_json in raw:gmatch("[^\n]+") do
+    local ok, schema = pcall(vim.json.decode, schema_json)
+    if ok and schema and schema.data and schema.data.__schema and schema.data.__schema.types then
+      local result = {}
+      for _, item in ipairs(schema.data.__schema.types) do
+        if
+          item.name
+          and item.name:sub(1, 2) ~= "__"
+          and (item.kind == "INPUT_OBJECT" or item.kind == "ENUM" or item.kind == "SCALAR")
+        then
+          result[#result + 1] = {
+            label = item.name,
+            detail = item.kind,
+            documentation = item.description or "",
+          }
+        end
+      end
+      if #result > 0 then return result end
     end
   end
 end
@@ -173,8 +210,9 @@ end
 local function text_operation_context(bufnr, row)
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, row + 1, false)
   for index = #lines, 1, -1 do
-    local operation = lines[index]:match("^%s*(query%s+[%w_]+)%s*{%s*$")
-      or lines[index]:match("^%s*(mutation%s+[%w_]+)%s*{%s*$")
+    local operation = lines[index]:match("^%s*(query.-)%s*{%s*$")
+      or lines[index]:match("^%s*(mutation.-)%s*{%s*$")
+      or lines[index]:match("^%s*(subscription.-)%s*{%s*$")
     if operation then
       return { operation = vim.trim(operation), fields = {} }
     end
@@ -186,6 +224,65 @@ local function request_prefix(bufnr, row)
   return require("plugins.kulala.schema").request_prefix(lines, row + 1)
 end
 
+local function query_operation_end_line(bufnr, row)
+  local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  local cursor_line = row + 1
+  local block_start = 1
+  for line = cursor_line, 1, -1 do
+    if lines[line] and lines[line]:match("^%s*###") then
+      block_start = line
+      break
+    end
+  end
+
+  local block_end = #lines
+  for line = cursor_line + 1, #lines do
+    if lines[line] and lines[line]:match("^%s*###") then
+      block_end = line - 1
+      break
+    end
+  end
+
+  local method_line
+  for line = block_start, block_end do
+    if lines[line] and lines[line]:upper():match("^%s*GRAPHQL%s") then
+      method_line = line
+      break
+    end
+  end
+  if not method_line then return nil end
+
+  local header_end
+  for line = method_line + 1, block_end do
+    if lines[line] and lines[line]:match("^%s*$") then
+      header_end = line
+      break
+    end
+  end
+  if not header_end then return nil end
+
+  local op_start = header_end + 1
+  local op_end = op_start
+  local depth = 0
+  local opened = false
+  for line = op_start, block_end do
+    local text = lines[line] or ""
+    for char in text:gmatch("[{}]") do
+      if char == "{" then
+        depth = depth + 1
+        opened = true
+      elseif char == "}" then
+        depth = depth - 1
+      end
+    end
+    if opened and depth == 0 then
+      op_end = line
+      break
+    end
+  end
+  return op_start, op_end
+end
+
 local function variable_context(bufnr, row, col)
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
   local text = table.concat(lines, "\n")
@@ -193,14 +290,45 @@ local function variable_context(bufnr, row, col)
   if not var then return nil end
   local field, argument = text:match("([_%w]+)%s*%(%s*([_%w]+)%s*:%s*%$" .. var)
   if not field then return nil end
+
+  local op_start, op_end = query_operation_end_line(bufnr, row)
+  local json_start = (op_end or 0) + 1
+
+  local json_text = {}
+  for line_idx = json_start, row + 1 do
+    local line_str = lines[line_idx] or ""
+    if line_idx == row + 1 then
+      line_str = line_str:sub(1, col or #line_str)
+    end
+    table.insert(json_text, line_str)
+  end
+  local prefix_str = table.concat(json_text, "\n")
+  local json_depth = 0
+  for char in prefix_str:gmatch("[{}]") do
+    if char == "{" then
+      json_depth = json_depth + 1
+    elseif char == "}" then
+      json_depth = json_depth - 1
+    end
+  end
+
   -- `row` is zero-based (the same convention used by nvim_buf_get_lines).
   local line = (vim.api.nvim_buf_get_lines(bufnr, row, row + 1, false) or {})[1] or ""
-  local input_field
-  -- JSON variables are commonly written on one compact line.  Scan the
-  -- whole line and use the innermost (last) key, so the cursor may be on the
-  -- value (`"FULL"`) rather than precisely after the key's colon.
-  for key in line:gmatch('"([_%w]+)"%s*:') do input_field = key end
-  return { variable = var, type_name = typ, field = field, argument = argument, input_field = input_field }
+  local line_prefix = line:sub(1, col or #line)
+  local key_before_colon = line_prefix:match('"([_%w]+)"%s*:%s*"?%s*[%a_]*$')
+  local input_field = nil
+  if key_before_colon and key_before_colon ~= var then
+    input_field = key_before_colon
+  end
+  return {
+    variable = var,
+    type_name = typ,
+    field = field,
+    argument = argument,
+    input_field = input_field,
+    json_depth = json_depth,
+    is_json_variable = true,
+  }
 end
 
 local function build_variable_probe(bufnr, row, col)
@@ -221,13 +349,28 @@ function M.build_probe(bufnr, row, col)
   local filetype = vim.bo[bufnr].filetype
   if filetype ~= "http" and filetype ~= "rest" then return nil end
 
-  local variable = variable_context(bufnr, row, col)
-  if variable then return build_variable_probe(bufnr, row, col) end
+  local op_start, op_end = query_operation_end_line(bufnr, row)
+  local is_in_json = op_end and (row + 1 > op_end)
+
+  if is_in_json then
+    local variable = variable_context(bufnr, row, col)
+    if variable then return build_variable_probe(bufnr, row, col) end
+  end
+
   local context = operation_context(bufnr, row, col) or text_operation_context(bufnr, row)
   local prefix = context and request_prefix(bufnr, row)
   if not context or not prefix then return build_variable_probe(bufnr, row, col) end
 
   local lines = vim.deepcopy(prefix)
+  if not context.selection then
+    context.is_header = true
+    lines[#lines + 1] = context.operation .. " {"
+    lines[#lines + 1] = "  __typename"
+    lines[#lines + 1] = "}"
+    local position = { line = #lines - 2, character = #lines[#lines - 1] }
+    return lines, position, context
+  end
+
   lines[#lines + 1] = context.operation .. " {"
   for index, field in ipairs(context.fields) do
     lines[#lines + 1] = string.rep("  ", index) .. field .. " {"
@@ -283,10 +426,36 @@ function M.request(bufnr, row, col, callback)
       timer:stop()
       timer:close()
     end
-    if not error and response and context and context.type_name then
-      local input_items = context.input_field and cached_enum_items(context.type_name, context.input_field)
-        or cached_input_items(context.type_name)
-      if input_items and #input_items > 0 then response.items = input_items end
+    if not error and response and context then
+      if context.is_json_variable and context.type_name then
+        local input_items
+        if context.input_field then
+          input_items = cached_enum_items(context.type_name, context.input_field)
+        end
+        if not input_items or #input_items == 0 then
+          if context.json_depth and context.json_depth <= 1 then
+            if context.variable then
+              local quoted_var = '"' .. context.variable .. '"'
+              input_items = {
+                {
+                  label = quoted_var,
+                  detail = context.type_name,
+                  insertText = ('"%s": {\n  $0\n}'):format(context.variable),
+                  insertTextFormat = 2,
+                },
+              }
+            end
+          else
+            input_items = cached_input_items(context.type_name) or {}
+          end
+        end
+        if input_items and #input_items > 0 then response.items = input_items end
+      elseif context.is_header then
+        local type_items = cached_type_names()
+        if type_items and #type_items > 0 then
+          response.items = vim.list_extend(type_items, response.items or {})
+        end
+      end
     end
     callback(error, response)
     cleanup(scratch)

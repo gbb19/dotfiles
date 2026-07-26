@@ -86,13 +86,130 @@ vim.api.nvim_buf_set_lines(variables, 0, -1, false, {
   "",
   '{ "filter": { "refillType": "FULL" } }',
 })
-local variable_lines, _, variable_context = graphql.build_probe(variables, 8, 30)
-check(type(variable_lines) == "table", "JSON variables should produce a GraphQL variable probe")
+local header_lines, _, header_context = graphql.build_probe(variables, 2, 35)
+check(type(header_lines) == "table", "query header with variables should produce a completion probe")
 check(
-  variable_context and variable_context.input_field == "refillType",
-  "JSON variables should identify the innermost input field for enum completion"
+  header_context and header_context.is_header == true and not header_context.is_json_variable,
+  "query header with variable definition should produce header context, not JSON variable context"
+)
+
+local variable_lines_top, _, variable_context_top = graphql.build_probe(variables, 8, 2)
+check(type(variable_lines_top) == "table", "JSON variables top level position should produce probe")
+check(
+  variable_context_top and variable_context_top.json_depth == 1 and variable_context_top.is_json_variable == true,
+  "JSON variable top level position should identify json_depth == 1"
+)
+
+local variable_lines_key, _, variable_context_key = graphql.build_probe(variables, 8, 14)
+check(type(variable_lines_key) == "table", "JSON variables key position should produce a GraphQL variable probe")
+check(
+  variable_context_key and variable_context_key.input_field == nil and variable_context_key.json_depth == 2,
+  "JSON variable object key position should have json_depth == 2 and input_field == nil"
+)
+
+local variable_lines_enum, _, variable_context_enum = graphql.build_probe(variables, 8, 30)
+check(type(variable_lines_enum) == "table", "JSON variables enum value position should produce a GraphQL variable probe")
+check(
+  variable_context_enum and variable_context_enum.input_field == "refillType" and variable_context_enum.is_json_variable == true,
+  "JSON variable enum value position should identify the enum input field"
 )
 vim.api.nvim_buf_delete(variables, { force = true })
+
+local user_scenario = vim.api.nvim_create_buf(false, true)
+vim.bo[user_scenario].filetype = "http"
+vim.api.nvim_buf_set_lines(user_scenario, 0, -1, false, {
+  "### dailymachinerefillsummary_daily_machine_refill",
+  "",
+  "# @name dailymachinerefillsummary_daily_machine_refill",
+  "# Bruno response examples (body only):",
+  "# - example: examples/Penstock/v1/Dashboard/dailyMachineRefillSummary (daily machine refill)/example.json",
+  "",
+  "GRAPHQL {{URL}} HTTP/1.1",
+  "",
+  "query DailyMachineRefillSummary($filter: DailyDrinkFailureFilter) {",
+  "  dailyMachineRefillSummary(filter: $filter) {",
+  "    machineCriteriaToday",
+  "    machineCriteria30Days {",
+  "      date",
+  "      number",
+  "    }",
+  "    machinePlanToday",
+  "    machinePlan30Days {",
+  "      date",
+  "      number",
+  "    }",
+  "    machineRefilledToday",
+  "    machineRefilled30Days {",
+  "      date",
+  "      number",
+  "    }",
+  "  }",
+  "}",
+  "",
+  '{ "filter": { "refillType": "FULL" } }',
+})
+
+local u_header_lines, _, u_header_ctx = graphql.build_probe(user_scenario, 8, 35)
+check(type(u_header_lines) == "table", "Bruno GraphQL header with comments should produce a completion probe")
+check(
+  u_header_ctx and u_header_ctx.is_header == true and not u_header_ctx.is_json_variable,
+  "Bruno GraphQL header should produce header context"
+)
+
+local u_json_key_lines, _, u_json_key_ctx = graphql.build_probe(user_scenario, 28, 14)
+check(type(u_json_key_lines) == "table", "Bruno JSON variables key position should produce probe")
+check(
+  u_json_key_ctx and u_json_key_ctx.is_json_variable == true and u_json_key_ctx.input_field == nil,
+  "Bruno JSON variables key position should have input_field == nil"
+)
+
+local u_json_enum_lines, _, u_json_enum_ctx = graphql.build_probe(user_scenario, 28, 30)
+check(type(u_json_enum_lines) == "table", "Bruno JSON variables enum position should produce probe")
+check(
+  u_json_enum_ctx and u_json_enum_ctx.is_json_variable == true and u_json_enum_ctx.input_field == "refillType",
+  "Bruno JSON variables enum position should identify refillType input_field"
+)
+
+local test_client = {
+  id = 9002,
+  name = "kulala-core-lsp",
+  flags = {},
+  offset_encoding = "utf-8",
+  supports_method = function() return true end,
+  request = function(self, method, params, cb)
+    cb(nil, { items = {} })
+    return true, 1
+  end,
+  cancel_request = function() end,
+}
+local orig_get_clients = vim.lsp.get_clients
+local orig_attach = vim.lsp.buf_attach_client
+vim.lsp.get_clients = function() return { test_client } end
+vim.lsp.buf_attach_client = function() return true end
+
+local top_res_items
+graphql.request(user_scenario, 28, 2, function(err, res)
+  check(err == nil, "top-level JSON variable completion request should succeed")
+  top_res_items = res and res.items
+end)
+check(
+  top_res_items and top_res_items[1] and top_res_items[1].label == '"filter"' and top_res_items[1].insertText == '"filter": {\n  $0\n}',
+  "top-level JSON variable completion should suggest quoted variable name with object snippet"
+)
+
+local key_res_items
+graphql.request(user_scenario, 28, 14, function(err, res)
+  check(err == nil, "JSON object key completion request should succeed")
+  key_res_items = res and res.items
+end)
+check(
+  key_res_items and key_res_items[1] and key_res_items[1].label == '"errorType"' and key_res_items[1].insertText == '"errorType": ',
+  "JSON object key completion should suggest quoted field name with colon suffix"
+)
+
+vim.lsp.get_clients = orig_get_clients
+vim.lsp.buf_attach_client = orig_attach
+vim.api.nvim_buf_delete(user_scenario, { force = true })
 
 local original_get_clients = vim.lsp.get_clients
 local original_attach = vim.lsp.buf_attach_client
