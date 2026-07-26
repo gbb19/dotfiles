@@ -134,7 +134,54 @@ if ! command -v rg >/dev/null 2>&1; then
     export PATH="$HOME/.local/bin:$PATH"
 fi
 
-# 4. Install/Upgrade Neovim (requires v0.12.0+ to support your config)
+# 4. Install Delta if missing
+DELTA_VERSION="0.19.2"
+DELTA_TARGET=""
+DELTA_SHA256=""
+
+case "$ARCH" in
+    x86_64)
+        DELTA_TARGET="x86_64-unknown-linux-musl"
+        DELTA_SHA256="f1ea01ca7728ce3462debc359f39dfc7cbbc1a63224b71fefabf92042864aa1b"
+        ;;
+    aarch64|arm64)
+        DELTA_TARGET="aarch64-unknown-linux-gnu"
+        DELTA_SHA256="0bfce159a5cddd5feb3d6db4a616d883ff51253ce08ac7ec11cb1d208cfaab9e"
+        ;;
+esac
+
+if ! command -v delta >/dev/null 2>&1; then
+    if [ -z "$DELTA_TARGET" ]; then
+        echo "⚠️ Warning: No Delta binary is available for architecture $ARCH."
+    else
+        echo "📥 Installing Delta ${DELTA_VERSION} (${DELTA_TARGET})..."
+        TEMP_DIR=$(mktemp -d)
+        DELTA_ARCHIVE="$TEMP_DIR/delta.tar.gz"
+
+        curl -fsSL \
+            "https://github.com/dandavison/delta/releases/download/${DELTA_VERSION}/delta-${DELTA_VERSION}-${DELTA_TARGET}.tar.gz" \
+            -o "$DELTA_ARCHIVE"
+
+        if command -v sha256sum >/dev/null 2>&1; then
+            echo "$DELTA_SHA256  $DELTA_ARCHIVE" | sha256sum -c -
+        elif command -v shasum >/dev/null 2>&1; then
+            echo "$DELTA_SHA256  $DELTA_ARCHIVE" | shasum -a 256 -c -
+        else
+            echo "❌ A SHA-256 checksum tool is required to verify Delta." >&2
+            rm -rf "$TEMP_DIR"
+            exit 1
+        fi
+
+        tar xzf "$DELTA_ARCHIVE" -C "$TEMP_DIR"
+        mkdir -p "$HOME/.local/bin"
+        cp "$TEMP_DIR/delta-${DELTA_VERSION}-${DELTA_TARGET}/delta" "$HOME/.local/bin/"
+        chmod +x "$HOME/.local/bin/delta"
+        rm -rf "$TEMP_DIR"
+        export PATH="$HOME/.local/bin:$PATH"
+    fi
+fi
+
+# 5. Install/Upgrade Neovim (requires v0.12.0+ to support your config)
 NVIM_REQUIRED_MAJOR=0
 NVIM_REQUIRED_MINOR=12
 NVIM_VERSION_TAG="v0.12.4"
@@ -169,7 +216,7 @@ if [ "$INSTALL_NVIM" = true ]; then
     export PATH="$HOME/.local/bin:$PATH"
 fi
 
-# 5. Install Tree-sitter CLI if missing
+# 6. Install Tree-sitter CLI if missing
 if ! command -v tree-sitter >/dev/null 2>&1; then
     echo "📥 Installing Tree-sitter CLI (${ARCH})..."
     OS=$(uname -s | tr '[:upper:]' '[:lower:]')
@@ -216,7 +263,7 @@ if ! command -v tree-sitter >/dev/null 2>&1; then
     fi
 fi
 
-# 6. Install Oh My Zsh and plugins (non-interactive)
+# 7. Install Oh My Zsh and plugins (non-interactive)
 if [ ! -d "$HOME/.oh-my-zsh" ]; then
     echo "🚀 Installing Oh My Zsh..."
     RUNZSH=no CHSH=no sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
@@ -247,7 +294,7 @@ fi
 
 if [ "$SETUP_MODE" != "--install-only" ]; then
 
-# 7. Copy configuration files (avoiding broken symlinks in transient containers)
+# 8. Copy configuration files (avoiding broken symlinks in transient containers)
 echo "📋 Copying configuration files..."
 mkdir -p "$HOME/.config"
 
@@ -282,7 +329,7 @@ if [ -d "$REPO_DIR/home" ]; then
     done
 fi
 
-# 8. Bootstrap Neovim plugins
+# 9. Bootstrap Neovim plugins
 if command -v nvim >/dev/null 2>&1; then
     echo "⚡ Bootstrapping Neovim plugins (vim.pack)..."
     nvim --headless "+PackRevert" +qa || true
@@ -292,7 +339,7 @@ fi
 
 if [ "$SETUP_MODE" != "--sync-only" ]; then
 
-# 9. Bootstrap Codex CLI if /codex-home is mounted
+# 10. Bootstrap Codex CLI if /codex-home is mounted
 if [ -d "/codex-home" ]; then
     export CODEX_HOME=/codex-home
     export CODEX_INSTALL_DIR="/codex-home/bin-$(uname -m)"
