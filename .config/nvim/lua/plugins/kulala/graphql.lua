@@ -22,6 +22,25 @@ local function unwrap_type_name(type_obj)
   return clean_str(type_obj.kind)
 end
 
+local function schema_type_info(type_name)
+  if vim.fn.executable("sqlite3") ~= 1 then return nil end
+  local bridge = require("kulala.cmd.kulala_core_bridge")
+  local db = vim.fs.joinpath(bridge.effective_data_dir(), "kulala.db")
+  if vim.uv.fs_stat(db) == nil then return nil end
+  local raw = vim.fn.system({ "sqlite3", db, "select schema_json from graphql_schemas" })
+  if vim.v.shell_error ~= 0 then return nil end
+  for schema_json in raw:gmatch("[^\n]+") do
+    local ok, schema = pcall(vim.json.decode, schema_json)
+    if ok and schema and schema.data and schema.data.__schema and schema.data.__schema.types then
+      for _, item in ipairs(schema.data.__schema.types) do
+        if item.name == type_name then
+          return item
+        end
+      end
+    end
+  end
+end
+
 local function cached_input_items(type_name)
   if vim.fn.executable("sqlite3") ~= 1 then return nil end
   local bridge = require("kulala.cmd.kulala_core_bridge")
@@ -313,13 +332,39 @@ local function query_operation_end_line(bufnr, row)
   return op_start, op_end
 end
 
+local function resolve_path_type(query_vars, path)
+  if not path or #path == 0 then return nil end
+  local root_var = path[1]
+  local current_type = query_vars[root_var]
+  if not current_type then return nil end
+
+  for i = 2, #path do
+    local field_name = path[i]
+    local clean_tname = current_type:gsub("[!%[%]]", "")
+    local type_info = schema_type_info(clean_tname)
+    if not type_info or not type_info.inputFields then return nil end
+    local field_obj = vim.iter(type_info.inputFields):find(function(f) return f.name == field_name end)
+    if not field_obj then return nil end
+    current_type = unwrap_type_name(field_obj.type)
+  end
+  return current_type and current_type:gsub("[!%[%]]", "")
+end
+
 local function variable_context(bufnr, row, col)
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
   local text = table.concat(lines, "\n")
-  local var, typ = text:match("%$(%w+)%s*:%s*([%w_%[%]!]+)")
-  if not var then return nil end
-  local field, argument = text:match("([_%w]+)%s*%(%s*([_%w]+)%s*:%s*%$" .. var)
-  if not field then return nil end
+
+  local query_vars = {}
+  local query_vars_list = {}
+  local first_var, first_typ
+  for v_name, t_name in text:gmatch("%$(%w+)%s*:%s*([%w_%[%]!]+)") do
+    if not first_var then first_var, first_typ = v_name, t_name end
+    query_vars[v_name] = t_name
+    table.insert(query_vars_list, { variable = v_name, type_name = t_name })
+  end
+  if not first_var then return nil end
+
+  local field, argument = text:match("([_%w]+)%s*%(%s*([_%w]+)%s*:%s*%$" .. first_var)
 
   local op_start, op_end = query_operation_end_line(bufnr, row)
   local json_start = (op_end or 0) + 1
@@ -342,19 +387,28 @@ local function variable_context(bufnr, row, col)
     end
   end
 
-  -- `row` is zero-based (the same convention used by nvim_buf_get_lines).
+  local json_path = {}
+  for key in prefix_str:gmatch('"([%w_]+)"%s*:%s*{') do
+    table.insert(json_path, key)
+  end
+
   local line = (vim.api.nvim_buf_get_lines(bufnr, row, row + 1, false) or {})[1] or ""
   local line_prefix = line:sub(1, col or #line)
   local key_before_colon = line_prefix:match('"([_%w]+)"%s*:%s*"?%s*[%a_]*$')
   local input_field = nil
-  if key_before_colon and key_before_colon ~= var then
+  if key_before_colon and not query_vars[key_before_colon] then
     input_field = key_before_colon
   end
+
+  local target_type = resolve_path_type(query_vars, json_path) or first_typ
+
   return {
-    variable = var,
-    type_name = typ,
-    field = field,
-    argument = argument,
+    variable = json_path[1] or first_var,
+    type_name = target_type or first_typ,
+    query_vars_list = query_vars_list,
+    query_vars = query_vars,
+    field = field or "query",
+    argument = argument or "filter",
     input_field = input_field,
     json_depth = json_depth,
     is_json_variable = true,
@@ -464,15 +518,18 @@ function M.request(bufnr, row, col, callback)
         end
         if not input_items or #input_items == 0 then
           if context.json_depth and context.json_depth <= 1 then
-            if context.variable then
-              local quoted_var = '"' .. context.variable .. '"'
-              input_items = {
-                {
-                  label = quoted_var,
-                  detail = context.type_name,
-                  insertText = ('"%s": {\n  $0\n}'):format(context.variable),
-                  insertTextFormat = 2,
-                },
+            input_items = {}
+            for _, item in ipairs(context.query_vars_list or { { variable = context.variable, type_name = context.type_name } }) do
+              local quoted_var = '"' .. item.variable .. '"'
+              local clean_tname = item.type_name:gsub("[!%[%]]", "")
+              local type_info = schema_type_info(clean_tname)
+              local is_object = type_info and type_info.kind == "INPUT_OBJECT"
+              local snippet = is_object and ('"%s": {\n  $0\n}'):format(item.variable) or ('"%s": $0'):format(item.variable)
+              input_items[#input_items + 1] = {
+                label = quoted_var,
+                detail = item.type_name,
+                insertText = snippet,
+                insertTextFormat = 2,
               }
             end
           else
@@ -552,25 +609,6 @@ local function documentation(item)
   if type(item.documentation) == "string" then return item.documentation end
   if type(item.documentation) == "table" then return item.documentation.value end
   return nil
-end
-
-local function schema_type_info(type_name)
-  if vim.fn.executable("sqlite3") ~= 1 then return nil end
-  local bridge = require("kulala.cmd.kulala_core_bridge")
-  local db = vim.fs.joinpath(bridge.effective_data_dir(), "kulala.db")
-  if vim.uv.fs_stat(db) == nil then return nil end
-  local raw = vim.fn.system({ "sqlite3", db, "select schema_json from graphql_schemas" })
-  if vim.v.shell_error ~= 0 then return nil end
-  for schema_json in raw:gmatch("[^\n]+") do
-    local ok, schema = pcall(vim.json.decode, schema_json)
-    if ok and schema and schema.data and schema.data.__schema and schema.data.__schema.types then
-      for _, item in ipairs(schema.data.__schema.types) do
-        if item.name == type_name then
-          return item
-        end
-      end
-    end
-  end
 end
 
 local function format_type_hover(info)

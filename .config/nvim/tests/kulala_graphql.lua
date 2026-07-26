@@ -242,7 +242,38 @@ check(#nil_items == 1, "M.items should preserve valid items")
 check(nil_items[1].detail == nil, "M.items should strip vim.NIL detail")
 check(nil_items[1].documentation == nil, "M.items should strip vim.NIL documentation")
 
+local multivar_buf = vim.api.nvim_create_buf(false, true)
+vim.bo[multivar_buf].filetype = "http"
+vim.api.nvim_buf_set_lines(multivar_buf, 0, -1, false, {
+  "### multivar_test",
+  "GRAPHQL {{URL}} HTTP/1.1",
+  "",
+  "query MultiVarTest($filter: DailyMachineRefillFilter, $date: String, $limit: Int) {",
+  "  dailyMachineRefillSummary(filter: $filter) { machineCriteriaToday }",
+  "}",
+  "",
+  "{ }",
+})
+
+vim.lsp.get_clients = function() return { test_client } end
+vim.lsp.buf_attach_client = function() return true end
+local multivar_items
+graphql.request(multivar_buf, 7, 2, function(err, res)
+  check(err == nil, "multivar completion request should succeed")
+  multivar_items = res and res.items
+end)
+check(
+  multivar_items and #multivar_items == 3,
+  "top-level completion should offer all declared query variables"
+)
+local m_labels = vim.tbl_map(function(it) return it.label end, multivar_items or {})
+check(vim.tbl_contains(m_labels, '"filter"'), "multivar completion should include $filter")
+check(vim.tbl_contains(m_labels, '"date"'), "multivar completion should include $date")
+check(vim.tbl_contains(m_labels, '"limit"'), "multivar completion should include $limit")
+
+vim.lsp.get_clients = orig_get_clients
 vim.lsp.util.open_floating_preview = orig_floating_preview
+vim.api.nvim_buf_delete(multivar_buf, { force = true })
 vim.api.nvim_buf_delete(user_scenario, { force = true })
 
 local original_get_clients = vim.lsp.get_clients
