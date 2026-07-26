@@ -13,6 +13,29 @@ function M.disable_formatting_if_conform(client, bufnr)
   end
 end
 
+function M.enable_inlay_hints(client, bufnr)
+  local function enable()
+    if vim.api.nvim_buf_is_valid(bufnr) then
+      vim.lsp.inlay_hint.enable(true, { bufnr = bufnr })
+    end
+  end
+
+  if client.name ~= "kulala-core-lsp" then
+    enable()
+    return
+  end
+
+  -- Kulala resolves inlay values against its currently selected environment.
+  -- On the first HTTP buffer, LspAttach can run before the async environment
+  -- catalog is ready; wait for activation so the initial request is not empty.
+  local ok, environment = pcall(require, "plugins.kulala.environment")
+  if not ok then
+    enable()
+    return
+  end
+  environment.with_active(bufnr, enable)
+end
+
 local function jump_to_item(item)
   require("core.layout").jump_to_normal_window()
   vim.cmd("normal! m'")
@@ -70,7 +93,7 @@ local function on_attach(ev)
   if not client then return end
 
   M.disable_formatting_if_conform(client, ev.buf)
-  vim.lsp.inlay_hint.enable(true, { bufnr = ev.buf })
+  M.enable_inlay_hints(client, ev.buf)
 
   if client.name ~= "graphql" then
     vim.keymap.set("n", "gd", function()
