@@ -88,7 +88,11 @@ local function on_attach(ev)
   end, vim.tbl_extend("force", opts, { desc = "Go to Implementation" }))
 
   local ft = vim.bo[ev.buf].filetype
-  if client.name ~= "graphql" and ft ~= "sql" and ft ~= "dbout" then
+  if client.name == "kulala-core-lsp" then
+    vim.keymap.set("n", "K", require("plugins.kulala.graphql").hover, vim.tbl_extend("force", opts, {
+      desc = "Kulala: GraphQL Field Documentation",
+    }))
+  elseif client.name ~= "graphql" and ft ~= "sql" and ft ~= "dbout" then
     vim.keymap.set("n", "K", function()
       vim.lsp.buf.hover({ border = "rounded" })
     end, vim.tbl_extend("force", opts, { desc = "Hover Documentation" }))

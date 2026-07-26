@@ -150,6 +150,7 @@ re-assert เฉพาะ managed result ของ B จึงไม่เข้
 | `<leader>ks` | HTTP buffer | ค้น Query/Mutation พร้อม preview type, arguments, child fields และ docs |
 | `<leader>kh` | HTTP/result buffer | เลือก response จาก history ของ source ปัจจุบัน |
 | `<leader>ki` | HTTP buffer | ดู request หลัง resolve variables แบบ preview |
+| `K` | GraphQL field ใน HTTP buffer | ดู type และ schema documentation โดยไม่แสดง resolved headers |
 | `<leader>ko` | HTTP buffer | เปิด result ล่าสุดของ source ปัจจุบัน |
 | `<leader>kc` | HTTP buffer | copy request เป็น cURL |
 | `<leader>kn` | HTTP buffer | ไป request ถัดไป |
@@ -233,8 +234,12 @@ query GetUser($id: ID!) {
 }
 ```
 
-Kulala จะให้ HTTP และ embedded GraphQL completion ผ่าน built-in LSP ส่วน
-`blink.cmp` ใช้ LSP source ที่ config มีอยู่แล้ว
+Kulala ให้ HTTP และ embedded GraphQL schema completion ผ่าน built-in LSP
+แต่ revision ปัจจุบันอาจจำ nested selection ล่าสุดหลังเจอ `}` ทำให้ตำแหน่ง
+parent ยังเสนอ child fields ของ block ที่ปิดไปแล้ว config จึงใช้ Tree-sitter หา
+selection path ที่ active และส่ง synthetic completion probe ผ่าน
+`plugins.kulala.completion`; LSP source ปกติและ buffer words จะถูกปิดเฉพาะตอน
+cursor อยู่ใน embedded GraphQL เพื่อไม่ให้ผลที่ context ผิดปนกลับมา
 
 ก่อนใช้ GraphQL completion:
 
@@ -264,10 +269,12 @@ environment และ HTTP request delimiters:
 *.http / *.rest    -> Kulala LSP, รวม embedded GraphQL
 ```
 
-Schema Explorer ใช้เฉพาะ `textDocument/completion` และไม่ใช้ Kulala hover
-เพราะ hover ของ Kulala 0.29.1 อาจ fallback เป็น resolved-request inspection
-ซึ่งมี headers จาก private environment ได้ ข้อจำกัดของ completion revision นี้
-คือ type จะแสดงเป็น named type โดยไม่มี list/non-null wrapper (`[]`/`!`)
+กด `K` บน GraphQL field เพื่อดู type และ schema documentation Config จะค้น
+field จาก completion ของ parent selection และไม่เรียก `textDocument/hover`
+เพราะ hover ของ Kulala 0.29.1 fallback เป็น resolved-request inspection ซึ่งมี
+headers จาก private environment ได้ ส่วน Schema Explorer ใช้ completion probes
+เช่นกันและไม่เรียก hover ข้อจำกัดของ Schema Explorer revision นี้คือ type ใน
+preview อาจเป็น named type โดยไม่มี list/non-null wrapper (`[]`/`!`)
 
 ## Environment และ private secrets
 

@@ -327,6 +327,7 @@ function M.open()
   end
 
   local scratch = vim.api.nvim_create_buf(false, true)
+  vim.b[scratch].kulala_synthetic = true
   local source_path = vim.api.nvim_buf_get_name(source.buf)
   local source_dir = source_path ~= "" and vim.fs.dirname(source_path) or vim.fn.getcwd()
   vim.api.nvim_buf_set_name(

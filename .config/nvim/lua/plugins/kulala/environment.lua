@@ -25,6 +25,7 @@ end
 
 local function is_request_buffer(bufnr)
   if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return false end
+  if vim.b[bufnr].kulala_synthetic then return false end
   local filetype = vim.bo[bufnr].filetype
   if filetype ~= "http" and filetype ~= "rest" then return false end
   return not vim.api.nvim_buf_get_name(bufnr):match("^kulala://")

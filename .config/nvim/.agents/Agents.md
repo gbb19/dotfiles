@@ -150,6 +150,12 @@ Language module contract:
 - GraphQL และ Tailwind เป็น opt-in ผ่าน `vim.g.project_lsp_servers`
 - GraphQL ใน `.graphql` ใช้ project GraphQL LSP; GraphQL ที่ฝังใน `.http`
   ใช้ Kulala built-in LSP อย่า attach ทั้งสอง client ทับ HTTP buffer
+- embedded GraphQL completion ใน `.http`/`.rest` ต้องผ่าน
+  `plugins.kulala.completion` ซึ่งใช้ Tree-sitter selection ancestry สร้าง
+  synthetic probe; ปิด Blink LSP/buffer providers เฉพาะใน context นี้เพื่อ
+  ป้องกัน upstream ส่ง fields ของ nested block ที่ปิดแล้ว ส่วน `K` ต้องใช้
+  `plugins.kulala.graphql.hover()` จาก completion metadata ห้ามเรียก Kulala
+  hover fallback เพราะอาจแสดง resolved authentication headers
 - `plugins.kulala.results` แปลง response สำเร็จเป็น unlisted `kulala_result`
   buffers แยก UI history/active result ตาม source `.http` และ sync result pane
   เมื่อเข้า HTTP buffer; source ที่ยังไม่มี history ต้องไม่แสดง result pane และ

@@ -30,7 +30,8 @@ The suite currently covers:
   `A → B(no result) → A`, filetype-first navigation routing when `winfixbuf` is
   transiently unset, exact source-editor reuse when that pane is accidentally
   fixed, restored-pane lock/ownership protection, cycle popup, schema explorer,
-  bounded resolved-request inspect lifecycle,
+  nested GraphQL selection completion correction, safe completion-backed field
+  documentation, bounded resolved-request inspect lifecycle,
   concurrent Fidget handles, progress-timeout/late-response ownership,
   out-of-order completion matching, cross-buffer request-source ownership,
   inactive-source upstream UI suppression, project-root environment isolation,
@@ -39,7 +40,7 @@ The suite currently covers:
   non-production-first fallback. A loopback mock HTTP server also forces B to
   complete before A and checks that environment headers, payloads, and source
   ownership remain isolated.
-- Twenty-three plugin entrypoints and the full Lua module graph.
+- Twenty-five plugin entrypoints and the full Lua module graph.
 
 The tests use the plugins installed in Neovim's data directory. They are useful
 integration and characterization tests, but are not hermetic: they do not prove

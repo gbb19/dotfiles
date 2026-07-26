@@ -48,6 +48,14 @@ for _, map in ipairs(vim.api.nvim_buf_get_keymap(0, "n")) do
 end
 check(has_run_map, "HTTP buffer mappings were not installed on the real file path")
 
+local hover_map = vim.iter(vim.api.nvim_buf_get_keymap(0, "n")):find(function(map)
+  return map.lhs == "K"
+end)
+check(
+  hover_map and hover_map.desc == "Kulala: GraphQL Field Documentation",
+  "Kulala LSP should replace unsafe hover fallback with GraphQL field documentation"
+)
+
 vim.cmd("bdelete!")
 vim.fn.delete(request_path)
 

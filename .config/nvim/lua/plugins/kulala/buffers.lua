@@ -20,7 +20,7 @@ end
 function M.setup_buffer(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
   if not vim.api.nvim_buf_is_valid(bufnr) or vim.b[bufnr].kulala_configured then return end
-  if vim.api.nvim_buf_get_name(bufnr):match("^kulala://") then return end
+  if vim.b[bufnr].kulala_synthetic or vim.api.nvim_buf_get_name(bufnr):match("^kulala://") then return end
 
   vim.b[bufnr].kulala_configured = true
   local opts = { buffer = bufnr, silent = true }

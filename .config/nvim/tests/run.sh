@@ -22,6 +22,7 @@ for script in \
   tests/kulala_upstream.lua \
   tests/kulala_environment.lua \
   tests/kulala_inspect.lua \
+  tests/kulala_graphql.lua \
   tests/kulala_progress.lua \
   tests/kulala_concurrency.lua \
   tests/kulala_results.lua \

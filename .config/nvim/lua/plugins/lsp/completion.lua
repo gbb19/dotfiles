@@ -97,8 +97,20 @@ function M.setup(blink)
       default = { "lazydev", "lsp", "path", "snippets", "buffer" },
       per_filetype = {
         sql = { "sql_columns", "sql_tables", "sql_keywords", "snippets", "buffer" },
+        http = { "kulala_graphql", inherit_defaults = true },
+        rest = { "kulala_graphql", inherit_defaults = true },
       },
       providers = {
+        lsp = {
+          enabled = function()
+            return not require("plugins.kulala.graphql").is_context()
+          end,
+        },
+        kulala_graphql = {
+          name = "Kulala GraphQL",
+          module = "plugins.kulala.completion",
+          score_offset = 120,
+        },
         lazydev = {
           name = "LazyDev",
           module = "lazydev.integrations.blink",
@@ -123,6 +135,9 @@ function M.setup(blink)
           opts = {},
         },
         buffer = {
+          enabled = function()
+            return not require("plugins.kulala.graphql").is_context()
+          end,
           opts = {
             get_bufnrs = function()
               return vim.tbl_filter(function(bufnr)

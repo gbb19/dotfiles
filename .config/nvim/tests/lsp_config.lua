@@ -43,6 +43,15 @@ for _, server in ipairs(languages.mason_servers) do
 end
 
 local completion = require("plugins.lsp.completion")
+local blink_config = require("blink.cmp.config")
+check(
+  vim.tbl_contains(blink_config.sources.per_filetype.http, "kulala_graphql"),
+  "HTTP completion should include the context-correct Kulala GraphQL source"
+)
+check(
+  blink_config.sources.providers.kulala_graphql.module == "plugins.kulala.completion",
+  "Blink should load the local Kulala GraphQL completion provider"
+)
 local function sql_buffer(line)
   local bufnr = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_set_current_buf(bufnr)
