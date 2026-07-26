@@ -110,7 +110,40 @@ for i = 1, 9 do
 end
 
 -- Buffer management keymaps (under <leader>b)
-vim.keymap.set("n", "<leader>bd", function() Snacks.bufdelete() end, { desc = "Delete Buffer" })
+local function safe_buffer_delete()
+  if route_kulala_result(function() Snacks.bufdelete() end) then return end
+
+  local current_win = vim.api.nvim_get_current_win()
+  if not vim.wo[current_win].winfixbuf then
+    Snacks.bufdelete()
+    return
+  end
+
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if
+      win ~= current_win
+      and vim.api.nvim_win_is_valid(win)
+      and not vim.wo[win].winfixbuf
+      and vim.api.nvim_win_get_config(win).relative == ""
+    then
+      vim.api.nvim_set_current_win(win)
+      Snacks.bufdelete()
+      return
+    end
+  end
+
+  -- No normal editor window exists. Temporarily release the lock so Snacks
+  -- can choose its replacement buffer without triggering E1513.
+  local target_buf = vim.api.nvim_win_get_buf(current_win)
+  vim.wo[current_win].winfixbuf = false
+  local ok, err = pcall(Snacks.bufdelete)
+  if vim.api.nvim_win_is_valid(current_win) and vim.api.nvim_win_get_buf(current_win) == target_buf then
+    vim.wo[current_win].winfixbuf = true
+  end
+  if not ok then error(err) end
+end
+
+vim.keymap.set("n", "<leader>bd", safe_buffer_delete, { desc = "Delete Buffer" })
 vim.keymap.set("n", "<leader>bo", "<cmd>BufferLineCloseOthers<cr>", { desc = "Close Other Buffers" })
 vim.keymap.set("n", "<leader>bp", "<cmd>BufferLineTogglePin<cr>", { desc = "Toggle Pin Buffer" })
 vim.keymap.set("n", "<leader>bj", "<cmd>BufferLinePick<cr>", { desc = "Pick Buffer by Letter" })

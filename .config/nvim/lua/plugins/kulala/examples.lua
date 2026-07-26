@@ -476,7 +476,10 @@ local function restore_source(viewer)
     and vim.api.nvim_buf_is_valid(source_buf)
     and vim.api.nvim_win_is_valid(win)
   then
+    local was_fixed = vim.wo[win].winfixbuf
+    if was_fixed then vim.wo[win].winfixbuf = false end
     vim.api.nvim_win_set_buf(win, source_buf)
+    if vim.api.nvim_win_is_valid(win) then vim.wo[win].winfixbuf = false end
     pcall(vim.api.nvim_win_set_cursor, win, { math.max(1, line), 0 })
   end
   if vim.api.nvim_buf_is_valid(viewer) then vim.api.nvim_buf_delete(viewer, { force = true }) end
@@ -485,8 +488,14 @@ end
 function M.open_example(item, source_buf, source_win)
   if not item or type(item.body) ~= "string" then return nil end
   source_buf = source_buf or vim.api.nvim_get_current_buf()
+  if source_win and vim.api.nvim_win_is_valid(source_win) and vim.wo[source_win].winfixbuf then
+    source_win = nil
+  end
   if not source_win or not vim.api.nvim_win_is_valid(source_win) then
     source_win = vim.fn.bufwinid(source_buf)
+  end
+  if source_win and vim.api.nvim_win_is_valid(source_win) and vim.wo[source_win].winfixbuf then
+    source_win = nil
   end
   if source_win == -1 or not vim.api.nvim_win_is_valid(source_win) then
     require("core.layout").jump_to_normal_window()
@@ -548,14 +557,20 @@ function M.browse(bufnr)
   end
 
   local block = request_block(bufnr)
-  if block and block.name then
-    table.sort(items, function(a, b)
-      local a_current = a.metadata.request_name == block.name
-      local b_current = b.metadata.request_name == block.name
-      if a_current ~= b_current then return a_current end
-      return tostring(a.metadata.saved_at or "") > tostring(b.metadata.saved_at or "")
-    end)
-  end
+  local current_source = relative_source(root, normalize(vim.api.nvim_buf_get_name(bufnr)))
+  local original_order = {}
+  for index, item in ipairs(items) do original_order[item] = index end
+  table.sort(items, function(a, b)
+    local a_same_source = vim.fs.normalize(tostring(a.metadata.source or "")) == current_source
+    local b_same_source = vim.fs.normalize(tostring(b.metadata.source or "")) == current_source
+    local a_same_request = a_same_source and block and block.name and a.metadata.request_name == block.name
+    local b_same_request = b_same_source and block and block.name and b.metadata.request_name == block.name
+    local a_priority = a_same_request and 0 or (a_same_source and 1 or 2)
+    local b_priority = b_same_request and 0 or (b_same_source and 1 or 2)
+    if a_priority ~= b_priority then return a_priority < b_priority end
+    if a_priority == 2 then return original_order[a] < original_order[b] end
+    return tostring(a.metadata.saved_at or "") > tostring(b.metadata.saved_at or "")
+  end)
 
   local source_win = vim.fn.bufwinid(bufnr)
   require("snacks").picker({

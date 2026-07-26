@@ -215,6 +215,14 @@ package.loaded["snacks"] = {
 vim.api.nvim_set_current_buf(source_a)
 examples.browse(source_a)
 check(picker_options and #picker_options.items == 4, "example picker should list persisted project examples")
+check(
+  picker_options and picker_options.items[1].metadata.source == "requests/a.http",
+  "example picker should prioritize examples from the current source file"
+)
+check(
+  picker_options and picker_options.items[1].metadata.request_name == "DailyActiveMachines",
+  "example picker should prioritize the current request block within that source file"
+)
 local preview_buf = vim.api.nvim_create_buf(false, true)
 picker_options.preview({ item = picker_options.items[1], buf = preview_buf })
 local preview_text = table.concat(vim.api.nvim_buf_get_lines(preview_buf, 0, -1, false), "\n")
