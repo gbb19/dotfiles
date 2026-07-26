@@ -8,6 +8,20 @@ local function clean_str(val)
   return nil
 end
 
+local function unwrap_type_name(type_obj)
+  if not type_obj then return nil end
+  if type_obj.kind == "NON_NULL" then
+    local inner = unwrap_type_name(type_obj.ofType)
+    return inner and (inner .. "!")
+  elseif type_obj.kind == "LIST" then
+    local inner = unwrap_type_name(type_obj.ofType)
+    return inner and ("[" .. inner .. "]")
+  elseif type_obj.name and type(type_obj.name) == "string" and type_obj.name ~= "" then
+    return type_obj.name
+  end
+  return clean_str(type_obj.kind)
+end
+
 local function cached_input_items(type_name)
   if vim.fn.executable("sqlite3") ~= 1 then return nil end
   local bridge = require("kulala.cmd.kulala_core_bridge")
@@ -24,7 +38,7 @@ local function cached_input_items(type_name)
           for _, field in ipairs(item.inputFields) do
             if type(field.name) == "string" then
               local quoted_key = '"' .. field.name .. '"'
-              local type_str = field.type and clean_str(field.type.name or field.type.kind)
+              local type_str = unwrap_type_name(field.type)
               result[#result + 1] = {
                 label = quoted_key,
                 detail = type_str,
@@ -574,7 +588,7 @@ local function format_type_hover(info)
     lines_out[#lines_out + 1] = ""
     lines_out[#lines_out + 1] = "### Input Fields:"
     for _, f in ipairs(info.inputFields) do
-      local t_name = f.type and (f.type.name or (f.type.ofType and f.type.ofType.name) or f.type.kind) or "Unknown"
+      local t_name = unwrap_type_name(f.type) or "Unknown"
       lines_out[#lines_out + 1] = ("- `%s`: `%s`"):format(f.name, t_name)
     end
   end
@@ -615,8 +629,9 @@ local function schema_hover_lines(bufnr, row, col)
     if var_type_info and type(var_type_info.inputFields) == "table" then
       for _, f in ipairs(var_type_info.inputFields) do
         if f.name == word then
-          local field_type_name = f.type and (f.type.name or (f.type.ofType and f.type.ofType.name))
-          local field_type_info = field_type_name and schema_type_info(field_type_name)
+          local field_type_name = unwrap_type_name(f.type)
+          local base_type_name = field_type_name and field_type_name:gsub("[!%[%]]", "")
+          local field_type_info = base_type_name and schema_type_info(base_type_name)
           local out = {
             ("## Field `%s`"):format(f.name),
             "",
