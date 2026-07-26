@@ -245,6 +245,10 @@ response body อาจมี token, PII หรือข้อมูลจริ
 - `<CR>` เปิด body เต็มใน read-only, unlisted `kulala_example` buffer
 - `q` หรือ `<CR>` ใน full viewer จะกลับไป request block ต้นทาง
 
+หาก completion กระพริบหรือไม่แสดงรายการ ให้กด `<leader>k?` หรือใช้
+`:KulalaGraphQLHealth` เพื่อตรวจ HTTP buffer, `kulala-core-lsp`, endpoint ของ
+active environment และตำแหน่ง cursor พร้อมคำแนะนำแก้ไข
+
 viewer ไม่แสดงใน bufferline, ไม่บันทึกลง session และไม่แทนที่ result pane
 Examples คงอยู่หลัง restart ต่างจาก in-memory response history หากต้องการ
 เก็บ private ให้เพิ่ม `.kulala/examples/` ใน `.gitignore` หรือแยก project-local

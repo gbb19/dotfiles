@@ -29,6 +29,12 @@ function source:get_completions(context, callback)
         is_incomplete_backward = true,
         is_incomplete_forward = false,
       })
+      local trigger_kind = context.trigger_kind or (context.trigger and context.trigger.kind)
+      local manual = trigger_kind == "manual" or trigger_kind == 1
+      if manual and type(response) == "table" and #(response.items or response) == 0 then
+        vim.notify("No GraphQL fields returned. Run <leader>kg and check <leader>k? for environment/schema status.",
+          vim.log.levels.WARN, { title = "Kulala GraphQL Completion" })
+      end
     end
   )
 end

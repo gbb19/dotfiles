@@ -44,6 +44,7 @@ if loaded then
     [" kl"] = "Kulala: Replay Last Request",
     [" kf"] = "Kulala: Find Named Request",
     [" ke"] = "Kulala: Select Environment",
+    [" k?"] = "Kulala: GraphQL Health",
     [" kg"] = "Kulala: Download GraphQL Schema (Environment)",
     [" ks"] = "Kulala: Search GraphQL Schema",
     [" ki"] = "Kulala: Inspect Resolved Request",

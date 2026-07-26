@@ -99,6 +99,9 @@ function M.setup_buffer(bufnr)
   if vim.b[bufnr].kulala_synthetic or vim.api.nvim_buf_get_name(bufnr):match("^kulala://") then return end
 
   vim.b[bufnr].kulala_configured = true
+  vim.schedule(function()
+    if vim.api.nvim_buf_is_valid(bufnr) then pcall(vim.treesitter.start, bufnr) end
+  end)
   local opts = { buffer = bufnr, silent = true }
   local function map(mode, lhs, method, desc, needs_environment)
     vim.keymap.set(mode, lhs, call(method, needs_environment), vim.tbl_extend("force", opts, {
@@ -114,6 +117,11 @@ function M.setup_buffer(bufnr)
     require("plugins.kulala.environment").select(bufnr)
   end, vim.tbl_extend("force", opts, {
     desc = "Kulala: Select Environment",
+  }))
+  vim.keymap.set("n", "<leader>k?", function()
+    require("plugins.kulala.graphql").health(bufnr)
+  end, vim.tbl_extend("force", opts, {
+    desc = "Kulala: GraphQL Health",
   }))
   pcall(vim.keymap.del, "n", "<leader>kg", { buffer = bufnr })
   vim.keymap.set("n", "<leader>kg", function()
@@ -166,6 +174,9 @@ function M.setup_buffer(bufnr)
 end
 
 function M.setup()
+  vim.api.nvim_create_user_command("KulalaGraphQLHealth", function()
+    require("plugins.kulala.graphql").health(vim.api.nvim_get_current_buf())
+  end, { desc = "Check Kulala GraphQL completion health" })
   local group = vim.api.nvim_create_augroup("KulalaConfigBuffers", { clear = true })
   vim.api.nvim_create_autocmd("FileType", {
     group = group,

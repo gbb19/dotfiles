@@ -1,8 +1,51 @@
 -- Context-correct embedded GraphQL completion and safe field documentation.
 
 local M = {}
+local graphql_client
 
-local function graphql_client(bufnr)
+function M.health(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local checks = {}
+  local has_failure = false
+  local function add(ok, label, fix)
+    if not ok then has_failure = true end
+    checks[#checks + 1] = (ok and "✓ " or "✗ ") .. label .. (not ok and (" — " .. fix) or "")
+  end
+  add(vim.bo[bufnr].filetype == "http" or vim.bo[bufnr].filetype == "rest", "HTTP buffer", "use filetype http/rest")
+  add(graphql_client(bufnr) ~= nil, "kulala-core-lsp completion", "restart LSP or check :LspInfo")
+  local env_ok, env
+  if vim.api.nvim_buf_is_valid(bufnr) then
+    env_ok, env = pcall(function()
+      return vim.api.nvim_buf_call(bufnr, function() return require("kulala.parser.env").get_env() end)
+    end)
+  end
+  local has_url = false
+  if env_ok and type(env) == "table" then
+    for _, value in pairs(env) do
+      if type(value) == "string" and value:match("^https?://") then has_url = true break end
+    end
+  end
+  if not has_url and env_ok then
+    for _, line in ipairs(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)) do
+      local key = line:match("GRAPHQL%s+{{([^}]+)}}")
+      if key and type(env[key]) == "string" and vim.trim(env[key]) ~= "" then has_url = true break end
+    end
+  end
+  if not has_url then
+    local process_url = vim.fn.getenv("URL")
+    has_url = type(process_url) == "string" and process_url:match("^https?://") ~= nil
+  end
+  add(has_url, "active environment endpoint", "set a GraphQL URL in http-client.env.json")
+  local cursor = vim.api.nvim_win_get_cursor(0)
+  add(M.is_context(bufnr, cursor[1] - 1, cursor[2]), "GraphQL completion context", "place cursor inside a query selection")
+  local message = table.concat(checks, "\n")
+  vim.notify(message, has_failure and vim.log.levels.WARN or vim.log.levels.INFO, {
+    title = "Kulala GraphQL Health",
+  })
+  return checks
+end
+
+graphql_client = function(bufnr)
   for _, client in ipairs(vim.lsp.get_clients({ bufnr = bufnr })) do
     if client.name == "kulala-core-lsp" and client:supports_method("textDocument/completion", bufnr) then
       return client
@@ -11,6 +54,10 @@ local function graphql_client(bufnr)
 end
 
 local function node_at(bufnr, row, col)
+  pcall(function()
+    local parser = vim.treesitter.get_parser(bufnr)
+    parser:parse()
+  end)
   local ok, node = pcall(vim.treesitter.get_node, {
     bufnr = bufnr,
     pos = { row, math.max(col - 1, 0) },
@@ -72,6 +119,17 @@ local function operation_context(bufnr, row, col)
   }
 end
 
+local function text_operation_context(bufnr, row)
+  local lines = vim.api.nvim_buf_get_lines(bufnr, 0, row + 1, false)
+  for index = #lines, 1, -1 do
+    local operation = lines[index]:match("^%s*(query%s+[%w_]+)%s*{%s*$")
+      or lines[index]:match("^%s*(mutation%s+[%w_]+)%s*{%s*$")
+    if operation then
+      return { operation = vim.trim(operation), fields = {} }
+    end
+  end
+end
+
 local function request_prefix(bufnr, row)
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
   return require("plugins.kulala.schema").request_prefix(lines, row + 1)
@@ -82,7 +140,7 @@ function M.build_probe(bufnr, row, col)
   local filetype = vim.bo[bufnr].filetype
   if filetype ~= "http" and filetype ~= "rest" then return nil end
 
-  local context = operation_context(bufnr, row, col)
+  local context = operation_context(bufnr, row, col) or text_operation_context(bufnr, row)
   local prefix = context and request_prefix(bufnr, row)
   if not context or not prefix then return nil end
 

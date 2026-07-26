@@ -33,6 +33,25 @@ pcall(vim.treesitter.start, source)
 vim.wait(200)
 
 local graphql = require("plugins.kulala.graphql")
+check(
+  graphql.is_context(source, 9, 6),
+  "embedded GraphQL HTTP buffers should expose completion context after Tree-sitter injection starts"
+)
+local shorthand = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_name(shorthand, "/tmp/kulala-graphql-shorthand.http")
+vim.bo[shorthand].filetype = "http"
+vim.api.nvim_buf_set_lines(shorthand, 0, -1, false, {
+  "### test 3",
+  "GRAPHQL {{URL}}",
+  "",
+  "query tes {",
+  "  ",
+  "}",
+})
+check(
+  graphql.is_context(shorthand, 4, 2),
+  "GraphQL completion should support shorthand GRAPHQL URLs without HTTP/1.1"
+)
 local parent_lines, parent_position = graphql.build_probe(source, 11, 4)
 local parent_probe = table.concat(parent_lines or {}, "\n")
 check(type(parent_lines) == "table", "parent GraphQL selection should produce a completion probe")

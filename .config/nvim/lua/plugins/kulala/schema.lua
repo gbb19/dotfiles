@@ -61,6 +61,10 @@ function M.request_prefix(lines, cursor_line)
   else
     table.insert(prefix, 1, "### __KulalaSchemaExplorer")
   end
+  for index, line in ipairs(prefix) do
+    local url = line:match("^(%s*GRAPHQL%s+.-)%s*$")
+    if url and not line:upper():match("HTTP/%d") then prefix[index] = url .. " HTTP/1.1" end
+  end
   return prefix
 end
 
