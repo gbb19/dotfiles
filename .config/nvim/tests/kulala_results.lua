@@ -16,6 +16,7 @@ for _, name in ipairs(dependencies) do originals[name] = package.loaded[name] en
 
 local after_request
 local upstream_close_count = 0
+local upstream_win
 package.loaded["kulala.api"] = {
   on = function(event, callback)
     check(event == "after_request", "result manager should subscribe to the public after_request event")
@@ -23,7 +24,13 @@ package.loaded["kulala.api"] = {
   end,
 }
 package.loaded["kulala.ui"] = {
-  close_kulala_buffer = function() upstream_close_count = upstream_close_count + 1 end,
+  close_kulala_buffer = function()
+    upstream_close_count = upstream_close_count + 1
+    if upstream_win and vim.api.nvim_win_is_valid(upstream_win) then
+      vim.api.nvim_win_close(upstream_win, true)
+    end
+    upstream_win = nil
+  end,
 }
 package.loaded["kulala.ui.markdown"] = {
   format_body_view = function(body) return "### Response body\n```json\n" .. body .. "\n```" end,
@@ -41,12 +48,18 @@ check(type(after_request) == "function", "result manager should register its res
 local source_a = vim.api.nvim_create_buf(true, false)
 local source_b = vim.api.nvim_create_buf(true, false)
 local source_c = vim.api.nvim_create_buf(true, false)
+local source_d = vim.api.nvim_create_buf(true, false)
+local source_e = vim.api.nvim_create_buf(true, false)
 vim.api.nvim_buf_set_name(source_a, "/tmp/kulala-a.http")
 vim.api.nvim_buf_set_name(source_b, "/tmp/kulala-b.http")
 vim.api.nvim_buf_set_name(source_c, "/tmp/kulala-c.http")
+vim.api.nvim_buf_set_name(source_d, "/tmp/kulala-d.http")
+vim.api.nvim_buf_set_name(source_e, "/tmp/kulala-e.http")
 vim.bo[source_a].filetype = "http"
 vim.bo[source_b].filetype = "http"
 vim.bo[source_c].filetype = "http"
+vim.bo[source_d].filetype = "http"
+vim.bo[source_e].filetype = "http"
 vim.api.nvim_set_current_buf(source_a)
 
 local function response(bufnr, name, code, body, request_file)
@@ -275,6 +288,9 @@ check(not vim.api.nvim_buf_is_valid(a2.bufnr), "deleting a result should wipe it
 check(#a1.owner.results == 1 and a1.owner.results[1] == a1, "deleting should update only its source history")
 check(#b1.owner.results == 1, "deleting source A history must not affect source B")
 
+results.ensure_editor_window()
+vim.api.nvim_set_current_buf(source_b)
+results.sync_source(source_b)
 after_request({ response = response(source_b, "Scheduled Query", 202, '{"scheduled":true}') })
 vim.wait(100, function() return #b1.owner.results == 2 end)
 check(#b1.owner.results == 2, "public after_request events should append to the matching source history")
@@ -293,12 +309,100 @@ check(not vim.bo[scheduled.bufnr].buflisted, ":bd should remove the result from 
 check(results._test.entries_by_buf[scheduled.bufnr] == nil, ":bd should remove the result from managed history")
 check(#b1.owner.results == 1 and b1.owner.results[1] == b1, ":bd should preserve sibling history entries")
 
+if vim.bo.filetype == "kulala_result" then results.ensure_editor_window() end
+vim.api.nvim_set_current_buf(source_e)
+results.sync_source(source_e)
+
+local transient_d_buf = vim.api.nvim_create_buf(false, true)
+vim.bo[transient_d_buf].filetype = "kulala_ui"
+upstream_win = vim.api.nvim_open_win(transient_d_buf, false, {
+  split = "right",
+  win = vim.api.nvim_get_current_win(),
+})
+local transient_d_win = upstream_win
+local close_count_before_late_d = upstream_close_count
+local late_d_response = response(
+  source_e,
+  "Late D",
+  200,
+  '{"source":"d"}',
+  vim.api.nvim_buf_get_name(source_d)
+)
+late_d_response._kulala_source_buf = source_d
+late_d_response._kulala_source_path = vim.api.nvim_buf_get_name(source_d)
+local late_d = results.capture(late_d_response)
+check(
+  late_d.owner.source_buf == source_d
+    and late_d.owner.source_path == vim.fs.normalize(vim.api.nvim_buf_get_name(source_d)),
+  "a late response should retain the source captured when request D started even if response.buf points to E"
+)
+check(
+  vim.fn.win_findbuf(late_d.bufnr)[1] == nil,
+  "a late response from D must not appear while E is the active HTTP source"
+)
+check(
+  upstream_close_count > close_count_before_late_d,
+  "an inactive source completion should close Kulala's transient upstream response UI"
+)
+check(
+  not vim.api.nvim_win_is_valid(transient_d_win),
+  "an inactive source completion should remove the actual transient upstream result split"
+)
+
+local response_e = response(source_e, "Current E", 201, '{"source":"e"}')
+response_e._kulala_source_buf = source_e
+response_e._kulala_source_path = vim.api.nvim_buf_get_name(source_e)
+local current_e = results.capture(response_e)
+local race_result_win = vim.fn.win_findbuf(current_e.bufnr)[1]
+check(
+  race_result_win ~= nil and vim.api.nvim_win_get_buf(race_result_win) == current_e.bufnr,
+  "E's own response should appear in the result pane while E is active"
+)
+
+local second_late_d_response = response(
+  source_e,
+  "Later D",
+  202,
+  '{"source":"d-again"}',
+  vim.api.nvim_buf_get_name(source_d)
+)
+second_late_d_response._kulala_source_buf = source_d
+second_late_d_response._kulala_source_path = vim.api.nvim_buf_get_name(source_d)
+local second_transient_buf = vim.api.nvim_create_buf(false, true)
+vim.bo[second_transient_buf].filetype = "kulala_ui"
+upstream_win = vim.api.nvim_open_win(second_transient_buf, false, {
+  split = "right",
+  win = race_result_win,
+})
+local second_transient_win = upstream_win
+local second_late_d = results.capture(second_late_d_response)
+check(
+  vim.fn.win_findbuf(second_late_d.bufnr)[1] == nil,
+  "another late D response should remain hidden while E is active"
+)
+check(
+  not vim.api.nvim_win_is_valid(second_transient_win),
+  "late D's transient split should close when E already has a managed result"
+)
+check(
+  vim.api.nvim_win_is_valid(race_result_win)
+    and vim.api.nvim_win_get_buf(race_result_win) == current_e.bufnr,
+  "closing late D's upstream UI should reassert E's existing managed result"
+)
+
+vim.api.nvim_set_current_buf(source_d)
+vim.wait(100, function() return vim.fn.win_findbuf(second_late_d.bufnr)[1] ~= nil end)
+check(
+  vim.fn.win_findbuf(second_late_d.bufnr)[1] ~= nil,
+  "switching back to D should show D's latest previously completed response"
+)
+
 for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
   if results._test.entries_by_buf[bufnr] and vim.api.nvim_buf_is_valid(bufnr) then
     vim.api.nvim_buf_delete(bufnr, { force = true })
   end
 end
-for _, bufnr in ipairs({ source_a, source_b, source_c, normal_buffer }) do
+for _, bufnr in ipairs({ source_a, source_b, source_c, source_d, source_e, normal_buffer }) do
   if vim.api.nvim_buf_is_valid(bufnr) then vim.api.nvim_buf_delete(bufnr, { force = true }) end
 end
 for _, name in ipairs(dependencies) do package.loaded[name] = originals[name] end

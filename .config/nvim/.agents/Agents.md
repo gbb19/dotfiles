@@ -164,6 +164,12 @@ Language module contract:
   restore flicker/result split ซ้ำ อย่า partition หรือล้าง
   `kulala.db.global_data.responses` เพราะ response variables, chaining และ
   replay ของ upstream ยังพึ่ง global store นั้น
+- `plugins.kulala.progress` ต้องเก็บ concurrent Fidget handle แยกต่อ request
+  และ stamp source buffer/path ที่จับตอน `before_request` ลง response เมื่อ
+  completion กลับมา; `plugins.kulala.results` ต้องใช้ stamp นี้แทน global
+  `kulala.db.current_buffer`, เก็บ result ตาม source เดิม และ auto-open เฉพาะ
+  เมื่อ source นั้น active; late response ของ A ต้องปิด transient upstream UI
+  และ re-assert managed result ของ B เพื่อไม่ให้ A แสดงบน B แม้ชั่วคราว
 - PostgreSQL LSP ถูกติดตั้งผ่าน Mason แต่เริ่มแบบ dynamic หลัง Dadbod เชื่อมต่อ
 
 ## 7. Treesitter และ external dependencies

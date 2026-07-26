@@ -111,6 +111,15 @@ sync source เป็นการเปลี่ยน pane ที่ config อ
 
 เมื่อเริ่มส่ง request Fidget จะแสดง spinner พร้อม method, environment และชื่อ
 request (ถ้ามี) เมื่อเสร็จแล้วจะแสดง HTTP status กับเวลาที่ใช้
+แต่ละ request มี progress handle แยกกัน การยิง request ถัดไปจึงไม่หยุด handle
+ก่อนหน้า และ completion ที่กลับไม่ตามลำดับจะปิดเฉพาะ handle ที่ match กัน
+
+source buffer/path จะถูกบันทึกตั้งแต่ก่อนเริ่ม request เพื่อไม่พึ่ง
+`kulala.db.current_buffer` ซึ่งเป็น global และอาจเปลี่ยนเมื่อยิง request จากอีก
+buffer ระหว่างที่ request แรกยังทำงาน Response จะถูกเก็บใน history ของ source
+เดิมเสมอ และ auto-open เฉพาะเมื่อ source นั้นยังเป็น HTTP buffer ที่ active;
+response ของ A ที่กลับขณะ B active จะปิด transient upstream response UI แล้ว
+re-assert เฉพาะ managed result ของ B จึงไม่เข้า result pane ของ B แม้ชั่วคราว
 
 ## Keymaps
 

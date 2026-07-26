@@ -29,6 +29,7 @@ local registered = false
 local history_win
 local history_buf
 local history_timer
+local active_source_key
 ---@type table<integer, integer>
 local pane_buffers = {}
 ---@type table<integer, boolean>
@@ -39,6 +40,9 @@ local function notify(key, detail)
 end
 
 local function source_path(response)
+  if type(response._kulala_source_path) == "string" and response._kulala_source_path ~= "" then
+    return vim.fs.normalize(vim.fn.fnamemodify(response._kulala_source_path, ":p"))
+  end
   local path = ""
   if type(response.buf) == "number" and vim.api.nvim_buf_is_valid(response.buf) then
     path = vim.api.nvim_buf_get_name(response.buf)
@@ -46,6 +50,43 @@ local function source_path(response)
   if path == "" and type(response.buf_name) == "string" then path = response.buf_name end
   if path == "" and type(response.file) == "string" then path = response.file end
   return path ~= "" and vim.fs.normalize(vim.fn.fnamemodify(path, ":p")) or ""
+end
+
+local function source_buffer(response, path)
+  local bufnr = tonumber(response._kulala_source_buf)
+  if bufnr and vim.api.nvim_buf_is_valid(bufnr) then
+    local name = vim.api.nvim_buf_get_name(bufnr)
+    if path == "" or (name ~= "" and vim.fs.normalize(vim.fn.fnamemodify(name, ":p")) == path) then
+      return bufnr
+    end
+  end
+  if type(response._kulala_source_path) == "string" and response._kulala_source_path ~= "" then
+    bufnr = vim.fn.bufnr(path)
+    if bufnr >= 0 and vim.api.nvim_buf_is_valid(bufnr) then return bufnr end
+    return nil
+  end
+  bufnr = tonumber(response.buf)
+  if bufnr and vim.api.nvim_buf_is_valid(bufnr) then return bufnr end
+  if path ~= "" then
+    bufnr = vim.fn.bufnr(path)
+    if bufnr >= 0 and vim.api.nvim_buf_is_valid(bufnr) then return bufnr end
+  end
+end
+
+local function source_key_for_buffer(bufnr)
+  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return nil end
+  local path = vim.api.nvim_buf_get_name(bufnr)
+  if path ~= "" then return vim.fs.normalize(vim.fn.fnamemodify(path, ":p")) end
+  return "buffer:" .. bufnr
+end
+
+local function displayed_source_key()
+  local bufnr = vim.api.nvim_get_current_buf()
+  if vim.api.nvim_buf_is_valid(bufnr) then
+    local filetype = vim.bo[bufnr].filetype
+    if filetype == "http" or filetype == "rest" then return source_key_for_buffer(bufnr) end
+  end
+  return active_source_key
 end
 
 local function owner_key(response)
@@ -414,13 +455,15 @@ function M.capture(response, opts)
   if type(response) ~= "table" or seen_responses[response] then return nil end
   seen_responses[response] = true
 
+  local visible_key = displayed_source_key()
   local key, path = owner_key(response)
+  local response_source_buf = source_buffer(response, path)
   local owner = owners[key]
   if not owner then
     local label = path ~= "" and vim.fn.fnamemodify(path, ":t:r") or ("buffer-" .. tostring(response.buf or "unknown"))
     owner = {
       key = key,
-      source_buf = type(response.buf) == "number" and response.buf or nil,
+      source_buf = response_source_buf,
       source_path = path,
       source_label = label,
       counter = 0,
@@ -429,8 +472,8 @@ function M.capture(response, opts)
       closed = false,
     }
     owners[key] = owner
-  elseif type(response.buf) == "number" and vim.api.nvim_buf_is_valid(response.buf) then
-    owner.source_buf = response.buf
+  elseif response_source_buf then
+    owner.source_buf = response_source_buf
   end
 
   owner.counter = owner.counter + 1
@@ -455,7 +498,25 @@ function M.capture(response, opts)
   setup_result_buffer(entry)
   render(entry)
 
-  if opts.open ~= false then show_entry(entry, false) end
+  if opts.open ~= false then
+    if visible_key == owner.key then
+      show_entry(entry, false)
+    else
+      -- Kulala opens its transient response UI after emitting after_request.
+      -- Remove that late response, then reassert only the active source's
+      -- managed result (if it already has one).
+      close_upstream_ui()
+      local visible_owner = visible_key and owners[visible_key] or nil
+      local visible_entry = visible_owner and visible_owner.active or nil
+      if
+        visible_entry
+        and not visible_owner.closed
+        and vim.api.nvim_buf_is_valid(visible_entry.bufnr)
+      then
+        show_entry(visible_entry, false)
+      end
+    end
+  end
   return entry
 end
 
@@ -563,6 +624,7 @@ function M.sync_source(bufnr)
   if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return end
   local filetype = vim.bo[bufnr].filetype
   if filetype ~= "http" and filetype ~= "rest" then return end
+  active_source_key = source_key_for_buffer(bufnr)
   close_history_popup()
 
   local owner = owner_for_source(bufnr)

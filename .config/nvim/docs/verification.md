@@ -30,7 +30,8 @@ The suite currently covers:
   `A → B(no result) → A`, filetype-first navigation routing when `winfixbuf` is
   transiently unset, exact source-editor reuse when that pane is accidentally
   fixed, restored-pane lock/ownership protection, cycle popup, schema explorer,
-  Fidget request progress, and
+  concurrent Fidget handles, out-of-order completion matching, cross-buffer
+  request-source ownership, inactive-source upstream UI suppression, and
   active-environment lualine rendering.
 - Twenty-two plugin entrypoints and the full Lua module graph.
 

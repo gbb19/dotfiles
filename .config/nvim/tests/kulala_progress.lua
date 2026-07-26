@@ -86,11 +86,53 @@ after_request_callbacks[1]({
 check(created[1].reports[1].message == "POST · 201 · 125ms", "completion should report method, status, and duration")
 check(created[1].finished == true, "completion should finish the Fidget progress handle")
 
-progress.start({ method = "get" })
-progress.start({ method = "delete" })
-check(created[2].reports[1].message == "Stopped", "a replacement request should close the previous progress handle")
-check(created[2].finished == true, "a replaced progress handle should be finished")
-check(created[3].options.message == "Sending DELETE request...", "unnamed requests should still identify their method")
+local source_buf = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_buf_set_name(source_buf, "/tmp/kulala-progress-source.http")
+vim.api.nvim_set_current_buf(source_buf)
+progress.start({ method = "get", name = "List", file = "/tmp/a.http", start_line = 3 })
+progress.start({ method = "delete", name = "Remove", file = "/tmp/a.http", start_line = 10 })
+check(#created[2].reports == 0, "starting another request should not report the previous request as stopped")
+check(created[2].finished == false, "starting another request should keep the previous progress handle active")
+check(
+  created[3].options.message == "Sending DELETE · Remove...",
+  "concurrent requests should keep their own method and name"
+)
+
+local delete_response = {
+  method = "delete",
+  name = "Remove",
+  file = "/tmp/a.http",
+  line = 10,
+  response_code = 204,
+}
+progress.complete({ response = delete_response })
+check(created[3].finished == true, "an out-of-order completion should finish its matching request handle")
+check(created[2].finished == false, "completing the newer request should not finish the older request handle")
+check(
+  delete_response._kulala_source_buf == source_buf,
+  ("a completed response should retain its source buffer (got %s, expected %s)"):format(
+    tostring(delete_response._kulala_source_buf),
+    tostring(source_buf)
+  )
+)
+check(
+  delete_response._kulala_source_path == vim.fs.normalize(vim.api.nvim_buf_get_name(source_buf)),
+  ("a completed response should retain its source path (got %s)"):format(
+    tostring(delete_response._kulala_source_path)
+  )
+)
+
+progress.complete({
+  response = {
+    method = "get",
+    name = "List",
+    file = "/tmp/a.http",
+    line = 3,
+    response_code = 200,
+  },
+})
+check(created[2].finished == true, "the older request should finish when its own response arrives")
+vim.api.nvim_buf_delete(source_buf, { force = true })
 
 for _, name in ipairs(dependency_names) do
   package.loaded[name] = originals[name]
