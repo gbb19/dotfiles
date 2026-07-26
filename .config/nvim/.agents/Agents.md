@@ -186,8 +186,8 @@ Language module contract:
   เลือก non-production ก่อน และทุก environment-sensitive command ต้องใช้
   `with_active()` เพื่อ activate source buffer ก่อนเรียก upstream ห้ามให้
   lualine แสดงชื่อ stale
-- `plugins.kulala.examples` เป็น owner ของ private named response examples ใต้
-  `stdpath("data")/kulala/examples`; `<leader>kx` ต้อง arm ชื่อก่อน run แล้ว bind
+- `plugins.kulala.examples` เป็น owner ของ repo-local named response examples ใต้
+  `<project-root>/.kulala/examples`; `<leader>kx` ต้อง arm ชื่อก่อน run แล้ว bind
   กับ context ID ที่สร้างใน `plugins.kulala.progress` เพื่อรองรับ concurrent/
   out-of-order responses ห้ามหา response จาก current buffer หรือ latest result
   Metadata ห้ามเก็บ resolved URL, request body, request/response headers หรือ

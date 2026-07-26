@@ -165,6 +165,7 @@ re-assert เฉพาะ managed result ของ B จึงไม่เข้
 - `<leader>kh` เพื่อเลือก response history
 - `<leader>bd` หรือ `:bd` เพื่อลบ result buffer ปัจจุบัน
 - `<leader>br` เพื่อตั้งชื่อ result; ชื่อ buffer จะเปลี่ยนตาม
+- `<leader>kx` เพื่อบันทึก result ปัจจุบันเป็น named example โดยไม่ต้องยิงซ้ำ
 - `B`, `H`, `A`, `O`, `S` เพื่อดู body, headers, ทั้งคู่, script output และ stats
 - `<CR>` เพื่อกลับไป request
 - `q` เพื่อปิด result window โดยเก็บ buffer/history ไว้
@@ -208,36 +209,45 @@ example ได้ทั้งหมด; transport failure ที่ไม่ม�
 หากชื่อเดิมมีอยู่แล้วต้องเลือก `Overwrite` ก่อนจึงจะส่ง replacement request
 request block ที่ไม่มีชื่อจะถูกปฏิเสธก่อนส่ง
 
-Examples เป็น local/private data และไม่ทำให้ project worktree สกปรก:
+Examples ของ workflow นี้เก็บใน project repository:
 
 ```text
-stdpath("data")/kulala/examples/
-└── <project-name-and-hash>/
-    └── <source-and-hash>/
-        └── <request-and-hash>/
-            └── <example-and-hash>/
-                ├── metadata.json
-                └── response.json  # หรือ response.txt
+.kulala/examples/
+└── Penstock/
+    └── v2/
+        └── Dashboard/
+            └── dailyActiveMachines.http/
+                └── DailyActiveMachines/
+                    ├── normal-dev/
+                    │   ├── metadata.json
+                    │   └── response.json
+                    └── unauthorized/
+                        ├── metadata.json
+                        └── response.json
 ```
 
-directory segment ใช้ readable slug ร่วมกับ hash จึงรองรับชื่อภาษาไทย,
-ชื่อซ้ำ และป้องกัน path traversal ไฟล์เขียนแบบ atomic และตั้ง permission
-เป็น `0600` เท่าที่ filesystem รองรับ Metadata เก็บชื่อ project/source/request,
+directory ใช้ project-relative source file ตามด้วย request name และ example name
+จึงอ่านได้ตรงกับ collection ใน Git และ review diff ได้ง่าย ชื่อ path component
+จะถูก normalize เพื่อป้องกัน path traversal ไฟล์เขียนแบบ atomic และตั้ง
+permission เป็น `0600` เท่าที่ filesystem รองรับ Metadata เก็บชื่อ project/source/request,
 environment, method, status, content type และเวลา แต่ไม่เก็บ resolved URL,
 request body, request headers หรือ response headers
 
 response body อาจมี token, PII หรือข้อมูลจริงได้แม้ headers จะไม่ถูกบันทึก
-จึงยังต้องตรวจข้อมูลก่อนนำไฟล์ออกจาก private storage
+จึงต้องตรวจข้อมูลก่อน commit หรือแชร์ไฟล์ใน repository
 
 กด `<leader>kv` จาก HTTP หรือ result buffer เพื่อเปิด Snacks picker:
 
 - รายการของ request block ใต้ cursor จะถูกเรียงก่อนรายการอื่นใน project
+- กด `<C-r>` เพื่อ rename และ `<C-d>` เพื่อลบหลังยืนยัน
 - preview แสดง metadata ที่ปลอดภัยและ response body
 - `<CR>` เปิด body เต็มใน read-only, unlisted `kulala_example` buffer
 - `q` หรือ `<CR>` ใน full viewer จะกลับไป request block ต้นทาง
 
 viewer ไม่แสดงใน bufferline, ไม่บันทึกลง session และไม่แทนที่ result pane
-Examples คงอยู่หลัง restart ต่างจาก in-memory response history
+Examples คงอยู่หลัง restart ต่างจาก in-memory response history หากต้องการ
+เก็บ private ให้เพิ่ม `.kulala/examples/` ใน `.gitignore` หรือแยก project-local
+storage ตาม policy ของทีม
 
 ## REST requests
 
@@ -587,7 +597,7 @@ Authorization: Bearer {{AUTH_TOKEN}}
 `kulala-core` จึงต้อง namespace ด้วย project และ environment เช่นตัวอย่าง
 ห้ามใช้ชื่อกว้างอย่าง `TOKEN` สำหรับหลาย project และควรล้างเมื่อหมดอายุ
 
-## Named response examples
+## Kulala built-in response file directives
 
 ใช้ `>>` เพื่อเขียน response โดยไม่ overwrite:
 
@@ -646,7 +656,8 @@ GET {{API_URL}}/health HTTP/1.1
 - อย่า commit `http-client.private.env.json`
 - อย่าใส่ secret ลง public env, `.http`, response examples หรือ assertions
 - named examples ไม่เก็บ headers แต่ response body ยังอาจมี secret/PII และถูก
-  เก็บเป็น plaintext ใน private Neovim data directory
+  เก็บเป็น plaintext ใน `.kulala/examples/`; เพิ่ม directory นี้ใน
+  `.gitignore` หาก project นี้ต้องการเก็บ examples เป็น private
 - ระวัง `client.global` เพราะ persist และมี scope กว้างกว่า buffer
 - ตั้งชื่อ request ให้ชัด เช่น `CreateUser` หรือ `DeleteInvoice`
 - อย่าใช้ `<leader>ka` กับ collection ที่มี mutation โดยไม่ได้อ่านทุก block
@@ -703,7 +714,7 @@ config ปิด Kulala session restoration และให้ auto-session ป�
 - example จะแยกตาม nearest project/environment root เดียวกับ environment
   workflow; ตรวจว่าเปิด request ใต้ root เดิม
 - block ต้องมีชื่อ `### Name` และต้องได้รับ HTTP response จริง
-- storage อยู่ใต้ `:lua print(vim.fn.stdpath("data") .. "/kulala/examples")`
+- storage อยู่ใต้ `<project-root>/.kulala/examples/`
 - example history อยู่บน disk แต่ response history ปกติอยู่เฉพาะ process
 
 ## Compatibility boundary

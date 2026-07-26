@@ -1,4 +1,4 @@
--- Persistent, private response examples keyed by project, source, and request.
+-- Persistent response examples stored beside the project request collection.
 
 local M = {}
 local request_context = require("plugins.kulala.request_context")
@@ -16,7 +16,8 @@ end
 
 local function normalize(path)
   if type(path) ~= "string" or path == "" then return "" end
-  return vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
+  local absolute = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
+  return vim.uv.fs_realpath(absolute) or absolute
 end
 
 local function safe_label(value, fallback)
@@ -32,8 +33,15 @@ local function segment(value, fallback)
   return ("%s-%s"):format(readable, vim.fn.sha256(value):sub(1, 10))
 end
 
-local function storage_root()
-  return storage_root_override or vim.fs.joinpath(vim.fn.stdpath("data"), "kulala", "examples")
+local function path_component(value, fallback)
+  value = vim.trim(tostring(value or ""))
+  value = value:gsub("[/\\%z]", "-"):gsub("%.%.", "-"):gsub("%s+", "-")
+  value = value:gsub("^%.*$", "")
+  return value ~= "" and value or fallback
+end
+
+local function storage_root(root)
+  return storage_root_override or vim.fs.joinpath(root, ".kulala", "examples")
 end
 
 local function project_root(bufnr)
@@ -41,8 +49,7 @@ local function project_root(bufnr)
 end
 
 local function project_bucket(root)
-  local label = vim.fn.fnamemodify(root, ":t")
-  return vim.fs.joinpath(storage_root(), segment(root, safe_label(label, "project")))
+  return storage_root(root)
 end
 
 local function relative_source(root, path)
@@ -53,13 +60,15 @@ local function relative_source(root, path)
 end
 
 local function locator(root, source_path, request_name, example_name)
+  root = normalize(root)
   local source = relative_source(root, source_path)
-  local directory = vim.fs.joinpath(
-    project_bucket(root),
-    segment(source, "source"),
-    segment(request_name, "request"),
-    segment(example_name, "example")
-  )
+  local source_parts = {}
+  for part in source:gmatch("[^/]+") do source_parts[#source_parts + 1] = path_component(part, "source") end
+  local path_parts = { project_bucket(root) }
+  vim.list_extend(path_parts, source_parts)
+  path_parts[#path_parts + 1] = path_component(request_name, "request")
+  path_parts[#path_parts + 1] = path_component(example_name, "example")
+  local directory = vim.fs.joinpath(unpack(path_parts))
   return {
     directory = directory,
     metadata = vim.fs.joinpath(directory, "metadata.json"),
@@ -314,7 +323,7 @@ function M.run_and_save(bufnr)
   end
 
   local source_path = normalize(vim.api.nvim_buf_get_name(bufnr))
-  local root = project_root(bufnr)
+  local root = normalize(project_root(bufnr))
   if source_path == "" or not root then
     notify("kulala_example_save_failed", "request buffer has no project path")
     return
@@ -345,6 +354,92 @@ function M.run_and_save(bufnr)
       begin_run(arm)
     end
   end)
+end
+
+local function source_from_response(response, source_buf)
+  source_buf = source_buf or tonumber(response._kulala_source_buf)
+  if source_buf == 0 or (source_buf and not vim.api.nvim_buf_is_valid(source_buf)) then source_buf = nil end
+  local source_path = normalize(response._kulala_source_path)
+  if source_path == "" and source_buf and vim.api.nvim_buf_is_valid(source_buf) then
+    source_path = normalize(vim.api.nvim_buf_get_name(source_buf))
+  end
+  if source_path == "" then source_path = normalize(response.file or response.buf_name) end
+  if not source_buf and source_path ~= "" then
+    local candidate = vim.fn.bufnr(source_path)
+    if candidate >= 0 and vim.api.nvim_buf_is_valid(candidate) then source_buf = candidate end
+  end
+  return source_buf, source_path
+end
+
+local function prompt_save_response(response, source_buf, request_name)
+  local source_path
+  source_buf, source_path = source_from_response(response, source_buf)
+  local root = source_buf and normalize(project_root(source_buf)) or nil
+  if not root or source_path == "" or request_name == "" then
+    notify("kulala_example_save_failed", "response has no named source request")
+    return
+  end
+
+  vim.ui.input({ prompt = ("Example name for %s: "):format(request_name) }, function(input)
+    local name = vim.trim(input or "")
+    if name == "" then return end
+    local arm = {
+      name = name,
+      request_name = request_name,
+      request_line = tonumber(response.line) or 1,
+      source_buf = source_buf,
+      source_path = source_path,
+      environment = require("plugins.kulala.environment").get(source_buf),
+      method = response.method,
+      location = locator(root, source_path, request_name, name),
+    }
+    local save_response = function() save(arm, response) end
+    if vim.uv.fs_stat(arm.location.metadata) then
+      vim.ui.select({ "Overwrite", "Cancel" }, {
+        prompt = ("Example '%s' already exists"):format(name),
+      }, function(choice)
+        if choice == "Overwrite" then save_response() end
+      end)
+    else
+      save_response()
+    end
+  end)
+end
+
+function M.save_response(response, source_buf)
+  if type(response) ~= "table" then return end
+  source_buf = source_buf or tonumber(response._kulala_source_buf) or vim.api.nvim_get_current_buf()
+  local request_name = vim.trim(tostring(response.name or ""))
+  if request_name == "" then
+    local block = request_block(source_buf)
+    request_name = block and block.name or ""
+  end
+  if request_name == "" then
+    notify("kulala_example_request_unnamed")
+    return
+  end
+  prompt_save_response(response, source_buf, request_name)
+end
+
+function M.rename_item(item, name)
+  if not item or type(item.metadata) ~= "table" then return nil end
+  name = vim.trim(tostring(name or ""))
+  if name == "" then return nil end
+  local metadata = item.metadata
+  local source_path = vim.fs.joinpath(metadata.project_root, metadata.source)
+  local target = locator(metadata.project_root, source_path, metadata.request_name, name)
+  if target.metadata ~= item.metadata_path and vim.uv.fs_stat(target.metadata) then return nil, "example already exists" end
+  local renamed, error = vim.uv.fs_rename(vim.fs.dirname(item.metadata_path), target.directory)
+  if not renamed then return nil, error end
+  metadata.name = name
+  local written, write_error = atomic_write(target.metadata, vim.json.encode(metadata))
+  if not written then return nil, write_error end
+  return load_item(target.metadata)
+end
+
+function M.delete_item(item)
+  if not item then return false end
+  return vim.fn.delete(vim.fs.dirname(item.metadata_path), "rf") == 0
 end
 
 local function preview(ctx)
@@ -475,6 +570,33 @@ function M.browse(bufnr)
       }
     end,
     preview = preview,
+    win = { input = { keys = {
+      ["<C-d>"] = { function(picker)
+        local item = picker:current()
+        if not item then return end
+        vim.ui.select({ "Delete", "Cancel" }, {
+          prompt = ("Delete example '%s'?"):format(item.metadata.name),
+        }, function(choice)
+          if choice ~= "Delete" then return end
+          if M.delete_item(item) then
+            picker:close()
+            vim.schedule(function() M.browse(bufnr) end)
+          end
+        end)
+      end, mode = { "n", "i" } },
+      ["<C-r>"] = { function(picker)
+        local item = picker:current()
+        if not item then return end
+        vim.ui.input({ prompt = "New example name: ", default = item.metadata.name }, function(name)
+          if not name or vim.trim(name) == "" then return end
+          local renamed = M.rename_item(item, name)
+          if renamed then
+            picker:close()
+            vim.schedule(function() M.browse(bufnr) end)
+          end
+        end)
+      end, mode = { "n", "i" } },
+    } } },
     confirm = function(picker, item)
       picker:close()
       if not item then return end

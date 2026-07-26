@@ -8,7 +8,6 @@ end
 
 local test_root = vim.fn.tempname()
 local project_root = test_root .. "/project"
-local storage_root = test_root .. "/data"
 vim.fn.mkdir(project_root .. "/requests", "p")
 
 local dependency_names = {
@@ -48,7 +47,7 @@ package.loaded["plugins.kulala.request_context"] = nil
 package.loaded["plugins.kulala.examples"] = nil
 local contexts = require("plugins.kulala.request_context")
 local examples = require("plugins.kulala.examples")
-examples._test.set_storage_root(storage_root)
+examples._test.set_storage_root(project_root .. "/.kulala/examples")
 
 package.loaded["kulala"] = {
   run = function()
@@ -121,13 +120,21 @@ check(#started == 1, "run-and-save should start the request exactly once")
 complete(started[1], '{"machineCount":12}')
 
 local items = examples.list(project_root)
+local initial_item
+for _, item in ipairs(items) do
+  if item.metadata.name == "normal dev" then initial_item = item end
+end
 check(#items == 1, "a completed request should persist one response example")
-check(items[1].metadata.name == "normal dev", "the persisted example should retain its display name")
-check(items[1].metadata.request_name == "DailyActiveMachines", "the example should belong to its named block")
-check(items[1].metadata.environment == "dev", "the example should record the active environment name")
-check(items[1].metadata.body_file == "response.json", "valid JSON responses should use a JSON body file")
-check(items[1].body == '{"machineCount":12}', "the persisted body should match the completed response")
-check(not items[1].body:find("should-never-be-persisted", 1, true), "response headers must not leak into the body")
+check(initial_item and initial_item.metadata.name == "normal dev", "the persisted example should retain its display name")
+check(initial_item and initial_item.metadata.request_name == "DailyActiveMachines", "the example should belong to its named block")
+check(
+  initial_item and initial_item.metadata_path:find(project_root .. "/.kulala/examples/requests/a.http/DailyActiveMachines/normal-dev/metadata.json", 1, true) ~= nil,
+  "repo examples should use source-file/request/example directory structure"
+)
+check(initial_item and initial_item.metadata.environment == "dev", "the example should record the active environment name")
+check(initial_item and initial_item.metadata.body_file == "response.json", "valid JSON responses should use a JSON body file")
+check(initial_item and initial_item.body == '{"machineCount":12}', "the persisted body should match the completed response")
+check(initial_item and not initial_item.body:find("should-never-be-persisted", 1, true), "response headers must not leak into the body")
 
 delay_bind = true
 input_value = "delayed bind"
@@ -140,7 +147,7 @@ check(examples._test.pending[delayed.context.id] ~= nil, "delayed before_request
 complete(delayed.context, '{"delayed":true}')
 delay_bind = false
 
-local metadata_text = table.concat(vim.fn.readfile(items[1].metadata_path, "b"), "\n")
+local metadata_text = table.concat(vim.fn.readfile(initial_item.metadata_path, "b"), "\n")
 check(
   not metadata_text:find("X-Api-Key", 1, true)
     and not metadata_text:find("Authorization", 1, true)
@@ -227,6 +234,30 @@ check(
 )
 vim.api.nvim_buf_call(viewer, function() vim.cmd("normal q") end)
 check(vim.api.nvim_get_current_buf() == source_a, "closing the full example should restore its source request")
+
+input_value = "from-result"
+examples.save_response({
+  name = "DailyActiveMachines",
+  file = vim.api.nvim_buf_get_name(source_a),
+  line = 1,
+  method = "POST",
+  response_code = 200,
+  body = '{"from":"result"}',
+  headers_tbl = { ["Content-Type"] = "application/json" },
+}, source_a)
+local from_result
+for _, item in ipairs(examples.list(project_root)) do
+  if item.metadata.name == "from-result" then from_result = item end
+end
+check(from_result and from_result.body == '{"from":"result"}', "an existing result should be saveable without rerunning")
+local renamed = from_result and examples.rename_item(from_result, "renamed-result")
+check(renamed and renamed.metadata.name == "renamed-result", "picker rename should move and update metadata")
+check(renamed and vim.uv.fs_stat(renamed.metadata_path) ~= nil, "renamed example metadata should remain readable")
+check(renamed and examples.delete_item(renamed), "picker delete should remove a confirmed example directory")
+check(
+  not (renamed and vim.uv.fs_stat(renamed.metadata_path)),
+  "deleted examples should no longer exist on disk"
+)
 
 vim.ui.input = original_input
 vim.ui.select = original_select

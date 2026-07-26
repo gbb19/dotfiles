@@ -433,6 +433,10 @@ local function setup_result_buffer(entry)
   vim.keymap.set("n", "<leader>kv", function()
     require("plugins.kulala.examples").browse(bufnr)
   end, vim.tbl_extend("force", opts, { desc = "Kulala: View Examples" }))
+  vim.keymap.set("n", "<leader>kx", function()
+    local current = entries_by_buf[bufnr]
+    if current then require("plugins.kulala.examples").save_response(current.response, current.owner.source_buf) end
+  end, vim.tbl_extend("force", opts, { desc = "Kulala: Save Result as Example" }))
   vim.keymap.set("n", "<leader>bd", M.delete_current,
     vim.tbl_extend("force", opts, { desc = "Delete Buffer" }))
   vim.keymap.set("n", "<leader>br", M.rename_current,
@@ -624,6 +628,10 @@ function M.close_current()
     vim.wo[win].winfixbuf = false
     pcall(vim.api.nvim_win_close, win, false)
   end
+end
+
+function M.current_entry()
+  return entries_by_buf[vim.api.nvim_get_current_buf()]
 end
 
 function M.sync_source(bufnr)

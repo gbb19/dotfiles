@@ -32,7 +32,7 @@ The suite currently covers:
   fixed, restored-pane lock/ownership protection, cycle popup, schema explorer,
   nested GraphQL selection completion correction, safe completion-backed field
   documentation, bounded resolved-request inspect lifecycle,
-  private named-example persistence, delayed queue-to-context binding, header
+  repo-local named-example persistence, delayed queue-to-context binding, header
   exclusion, JSON/text replacement, overwrite cancellation, read-only full
   viewing, and concurrent example ownership,
   concurrent Fidget handles, progress-timeout/late-response ownership,
