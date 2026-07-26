@@ -3,6 +3,11 @@
 local M = {}
 local graphql_client
 
+local function clean_str(val)
+  if type(val) == "string" and val ~= "" then return val end
+  return nil
+end
+
 local function cached_input_items(type_name)
   if vim.fn.executable("sqlite3") ~= 1 then return nil end
   local bridge = require("kulala.cmd.kulala_core_bridge")
@@ -11,21 +16,25 @@ local function cached_input_items(type_name)
   local raw = vim.fn.system({ "sqlite3", db, "select schema_json from graphql_schemas" })
   if vim.v.shell_error ~= 0 then return nil end
   for schema_json in raw:gmatch("[^\n]+") do
-    local schema = vim.json.decode(schema_json)
-    local types = schema and schema.data and schema.data.__schema and schema.data.__schema.types or {}
-    for _, item in ipairs(types) do
-      if item.name == type_name and item.inputFields then
-        local result = {}
-        for _, field in ipairs(item.inputFields) do
-          local quoted_key = '"' .. field.name .. '"'
-          result[#result + 1] = {
-            label = quoted_key,
-            detail = field.type and (field.type.name or field.type.kind) or "",
-            documentation = field.description or "",
-            insertText = quoted_key .. ": ",
-          }
+    local ok, schema = pcall(vim.json.decode, schema_json)
+    if ok and schema and schema.data and schema.data.__schema and schema.data.__schema.types then
+      for _, item in ipairs(schema.data.__schema.types) do
+        if item.name == type_name and item.inputFields then
+          local result = {}
+          for _, field in ipairs(item.inputFields) do
+            if type(field.name) == "string" then
+              local quoted_key = '"' .. field.name .. '"'
+              local type_str = field.type and clean_str(field.type.name or field.type.kind)
+              result[#result + 1] = {
+                label = quoted_key,
+                detail = type_str,
+                documentation = clean_str(field.description),
+                insertText = quoted_key .. ": ",
+              }
+            end
+          end
+          return result
         end
-        return result
       end
     end
   end
@@ -37,26 +46,33 @@ local function cached_enum_items(type_name, field_name)
   local db = vim.fs.joinpath(bridge.effective_data_dir(), "kulala.db")
   if vim.uv.fs_stat(db) == nil then return nil end
   local raw = vim.fn.system({ "sqlite3", db, "select schema_json from graphql_schemas" })
+  if vim.v.shell_error ~= 0 then return nil end
   for schema_json in raw:gmatch("[^\n]+") do
-    local schema = vim.json.decode(schema_json)
-    local types = schema and schema.data and schema.data.__schema and schema.data.__schema.types or {}
-    local input
-    for _, item in ipairs(types) do if item.name == type_name then input = item break end end
-    local field = input and input.inputFields and vim.iter(input.inputFields):find(function(item) return item.name == field_name end)
-    local enum_type = field and field.type
-    while enum_type and not enum_type.name do enum_type = enum_type.ofType end
-    local enum_name = enum_type and enum_type.name
-    for _, item in ipairs(types) do
-      if item.name == enum_name and item.enumValues then
-        return vim.tbl_map(function(value)
-          local quoted_val = '"' .. value.name .. '"'
-          return {
-            label = quoted_val,
-            detail = enum_name,
-            documentation = value.description or "",
-            insertText = quoted_val,
-          }
-        end, item.enumValues)
+    local ok, schema = pcall(vim.json.decode, schema_json)
+    if ok and schema and schema.data and schema.data.__schema and schema.data.__schema.types then
+      local types = schema.data.__schema.types
+      local input
+      for _, item in ipairs(types) do if item.name == type_name then input = item break end end
+      local field = input and input.inputFields and vim.iter(input.inputFields):find(function(item) return item.name == field_name end)
+      local enum_type = field and field.type
+      while enum_type and not enum_type.name do enum_type = enum_type.ofType end
+      local enum_name = enum_type and enum_type.name
+      for _, item in ipairs(types) do
+        if item.name == enum_name and item.enumValues then
+          local result = {}
+          for _, value in ipairs(item.enumValues) do
+            if type(value.name) == "string" then
+              local quoted_val = '"' .. value.name .. '"'
+              result[#result + 1] = {
+                label = quoted_val,
+                detail = clean_str(enum_name),
+                documentation = clean_str(value.description),
+                insertText = quoted_val,
+              }
+            end
+          end
+          return result
+        end
       end
     end
   end
@@ -75,14 +91,14 @@ local function cached_type_names()
       local result = {}
       for _, item in ipairs(schema.data.__schema.types) do
         if
-          item.name
+          type(item.name) == "string"
           and item.name:sub(1, 2) ~= "__"
           and (item.kind == "INPUT_OBJECT" or item.kind == "ENUM" or item.kind == "SCALAR")
         then
           result[#result + 1] = {
             label = item.name,
-            detail = item.kind,
-            documentation = item.description or "",
+            detail = clean_str(item.kind),
+            documentation = clean_str(item.description),
           }
         end
       end
@@ -490,13 +506,20 @@ end
 function M.items(response)
   local source = type(response) == "table" and (response.items or response) or {}
   local items = {}
-  for _, item in ipairs(source) do
-    if type(item.label) == "string" and item.label ~= "" then
-      item = vim.deepcopy(item)
+  for _, raw_item in ipairs(source) do
+    if type(raw_item) == "table" and type(raw_item.label) == "string" and raw_item.label ~= "" then
+      local item = vim.deepcopy(raw_item)
       -- Synthetic probe ranges must never be applied to the user's document.
       item.textEdit = nil
       item.textEditText = nil
       item.additionalTextEdits = nil
+
+      if type(item.detail) ~= "string" then item.detail = nil end
+      if type(item.insertText) ~= "string" then item.insertText = nil end
+      if type(item.documentation) ~= "string" and type(item.documentation) ~= "table" then
+        item.documentation = nil
+      end
+
       items[#items + 1] = item
     end
   end

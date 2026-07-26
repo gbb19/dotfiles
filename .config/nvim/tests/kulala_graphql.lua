@@ -235,6 +235,13 @@ check(
   "K on input field name should display field type and enum hover documentation"
 )
 
+local nil_items = graphql.items({
+  { label = "testItem", detail = vim.NIL, documentation = vim.NIL },
+})
+check(#nil_items == 1, "M.items should preserve valid items")
+check(nil_items[1].detail == nil, "M.items should strip vim.NIL detail")
+check(nil_items[1].documentation == nil, "M.items should strip vim.NIL documentation")
+
 vim.lsp.util.open_floating_preview = orig_floating_preview
 vim.api.nvim_buf_delete(user_scenario, { force = true })
 
