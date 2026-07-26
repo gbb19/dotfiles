@@ -571,8 +571,10 @@ function M.browse(bufnr)
     end,
     preview = preview,
     win = { input = { keys = {
-      ["<C-d>"] = { function(picker)
-        local item = picker:current()
+      ["<C-x>"] = { function()
+        local picker = require("snacks").picker.get()[1]
+        if not picker then return end
+        local item = picker:selected({ fallback = true })[1]
         if not item then return end
         vim.ui.select({ "Delete", "Cancel" }, {
           prompt = ("Delete example '%s'?"):format(item.metadata.name),
@@ -584,8 +586,10 @@ function M.browse(bufnr)
           end
         end)
       end, mode = { "n", "i" } },
-      ["<C-r>"] = { function(picker)
-        local item = picker:current()
+      ["<C-r>"] = { function()
+        local picker = require("snacks").picker.get()[1]
+        if not picker then return end
+        local item = picker:selected({ fallback = true })[1]
         if not item then return end
         vim.ui.input({ prompt = "New example name: ", default = item.metadata.name }, function(name)
           if not name or vim.trim(name) == "" then return end
