@@ -8,14 +8,17 @@ local languages = require("languages")
 local ok, conform = pcall(require, "conform")
 if ok then
   conform.setup({
-    formatters_by_ft = vim.tbl_extend("force", languages.formatters, {
-      http = { "http_formatter" },
-    }),
+    formatters_by_ft = languages.formatters,
     -- Automatically format when writing the buffer (saving the file)
-    format_on_save = {
-      timeout_ms = 2000,
-      lsp_format = "fallback",
-    },
+    format_on_save = function(bufnr)
+      if vim.g.disable_autoformat or vim.b[bufnr].disable_autoformat then
+        return
+      end
+      return {
+        timeout_ms = 2000,
+        lsp_format = "fallback",
+      }
+    end,
     formatters = {
       http_formatter = {
         format = function(self, ctx, lines, callback)
