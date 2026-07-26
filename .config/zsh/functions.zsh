@@ -959,6 +959,7 @@ dev-up() {
   local workdir
   local setup_stamp
   local setup_mode
+  local setup_revision
 
   local -a mount_args
   local -a docker_args
@@ -1036,7 +1037,24 @@ dev-up() {
     _dev_primary_container_id "$ws_dir" running
   )" || return
 
-  setup_stamp="$codex_state/install-${container_id}.complete"
+  if command -v shasum >/dev/null 2>&1; then
+    setup_revision="$(
+      shasum -a 256 "$dotfiles/setup/setup_devcontainer.sh" |
+        awk '{ print $1 }'
+    )" || return
+  elif command -v sha256sum >/dev/null 2>&1; then
+    setup_revision="$(
+      sha256sum "$dotfiles/setup/setup_devcontainer.sh" |
+        awk '{ print $1 }'
+    )" || return
+  else
+    setup_revision="$(
+      cksum "$dotfiles/setup/setup_devcontainer.sh" |
+        awk '{ print $1 "-" $2 }'
+    )" || return
+  fi
+
+  setup_stamp="$codex_state/install-${container_id}-${setup_revision}.complete"
   setup_mode="--sync-only"
 
   if [[ ! -f "$setup_stamp" ||
