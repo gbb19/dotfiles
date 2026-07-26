@@ -100,9 +100,11 @@ response ลง disk หรือ session Result เหล่านี้ไม�
 result window เปิด `winfixbuf` และ re-assert lock เมื่อเข้า window แบบเดียวกับ
 Dadbod ดังนั้น `:buffer`, `:bnext` หรือคำสั่งเปิดไฟล์จะไม่แทนที่ result pane
 โดยไม่ตั้งใจ และ pane ownership guard จะ restore result หาก plugin พยายาม
-แทนผ่าน window API การนำทาง buffer ปกติจะไปทำงานใน editor window ส่วน
-`[b`/`]b` ภายใน result pane สงวนไว้สำหรับ result history; `<CR>`, การลบ
-result และการ sync source เป็นการเปลี่ยน pane ที่ config อนุญาตโดยตั้งใจ
+แทนผ่าน window API การนำทาง buffer ปกติจะไปทำงานใน editor window; หากไม่มี
+editor window เหลือ bufferline และ Snacks picker จะหยุดก่อนเปลี่ยน buffer เพื่อ
+ไม่ให้เกิดการ restore แบบกระพริบ ส่วน `[b`/`]b` ภายใน result pane สงวนไว้
+สำหรับ result history; `<CR>`, การลบ result และการ sync source เป็นการเปลี่ยน
+pane ที่ config อนุญาตโดยตั้งใจ
 
 เมื่อเริ่มส่ง request Fidget จะแสดง spinner พร้อม method, environment และชื่อ
 request (ถ้ามี) เมื่อเสร็จแล้วจะแสดง HTTP status กับเวลาที่ใช้

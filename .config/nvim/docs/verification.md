@@ -24,8 +24,8 @@ The suite currently covers:
 - Kulala options, HTTP-buffer keymaps, public/private environment inheritance,
   nearest-subdirectory overrides, real `.http` file detection,
   `kulala-core-lsp` attachment, per-source result history, active-pane
-  synchronization, result-window command/API protection and cycle popup,
-  schema explorer, Fidget request progress, and
+  synchronization, proactive result-window navigation blocking, API fallback
+  protection and cycle popup, schema explorer, Fidget request progress, and
   active-environment lualine rendering.
 - Twenty-two plugin entrypoints and the full Lua module graph.
 

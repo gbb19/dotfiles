@@ -24,7 +24,7 @@ end
 
 function M.setup(ensure_unfixed_window)
   vim.keymap.set("n", "<leader>fb", function()
-    ensure_unfixed_window()
+    if not ensure_unfixed_window() then return end
     Snacks.picker({
       source = "buffers",
       title = "Buffers",

@@ -49,6 +49,26 @@ for _, expected in ipairs(expected_keymaps) do
   check(map and map.desc == expected[3], ("changed description for %s"):format(expected[2]))
 end
 
+local bufferline_loaded, bufferline_error = pcall(require, "plugins.bufferline")
+check(bufferline_loaded, "bufferline navigation guard failed to load: " .. tostring(bufferline_error))
+vim.cmd("tabnew")
+local locked_result = vim.api.nvim_get_current_buf()
+vim.bo[locked_result].filetype = "kulala_result"
+vim.wo.winfixbuf = true
+local toggle_buffer = keymap("n", "  ")
+check(toggle_buffer and type(toggle_buffer.callback) == "function", "buffer toggle should use a guarded Lua callback")
+if toggle_buffer and type(toggle_buffer.callback) == "function" then toggle_buffer.callback() end
+check(vim.api.nvim_get_current_buf() == locked_result, "buffer toggle must not replace an isolated Kulala result")
+check(vim.wo.winfixbuf, "blocked buffer toggle must preserve the result window lock")
+
+local find_buffers = keymap("n", " fb")
+check(find_buffers and type(find_buffers.callback) == "function", "buffer picker should use a guarded Lua callback")
+if find_buffers and type(find_buffers.callback) == "function" then find_buffers.callback() end
+check(vim.api.nvim_get_current_buf() == locked_result, "buffer picker must stop before replacing an isolated result")
+check(#vim.api.nvim_tabpage_list_wins(0) == 1, "blocked buffer navigation must not create a transient picker window")
+vim.wo.winfixbuf = false
+vim.cmd("tabclose!")
+
 local commands = vim.api.nvim_get_commands({})
 for _, command in ipairs({
   "PackUpdate",

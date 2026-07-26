@@ -2,6 +2,12 @@
 -- Add bufferline.nvim using built-in vim.pack (without web-devicons since icons are disabled)
 vim.pack.add({ "https://github.com/akinsho/bufferline.nvim" })
 
+local function block_locked_kulala_result()
+  if vim.bo.filetype ~= "kulala_result" then return false end
+  require("core.notify").notify("kulala_result_locked", nil, { title = "Kulala Results", timeout = 1500 })
+  return true
+end
+
 -- Helper to safely switch buffers when current window is locked with winfixbuf
 local function safe_buffer_switch(bufnr)
   if vim.wo.winfixbuf then
@@ -12,6 +18,7 @@ local function safe_buffer_switch(bufnr)
         return
       end
     end
+    if block_locked_kulala_result() then return end
     local cur_win = vim.api.nvim_get_current_win()
     vim.wo[cur_win].winfixbuf = false
     pcall(vim.cmd, "buffer " .. bufnr)
@@ -32,6 +39,7 @@ local function safe_buffer_cycle(cmd)
         return
       end
     end
+    if block_locked_kulala_result() then return end
     local cur_win = vim.api.nvim_get_current_win()
     vim.wo[cur_win].winfixbuf = false
     pcall(vim.cmd, cmd)

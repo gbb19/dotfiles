@@ -28,7 +28,7 @@ end
 --- @param opts { ensure_unfixed_window: function, picker_resume: table }
 function M.setup(opts)
   local function open_grep(include, exclude, search)
-    opts.ensure_unfixed_window()
+    if not opts.ensure_unfixed_window() then return end
     local args = build_args(include, exclude)
     reset_pending = false
 
@@ -60,7 +60,7 @@ function M.setup(opts)
   end
 
   vim.keymap.set("n", "<leader>fg", function()
-    opts.ensure_unfixed_window()
+    if not opts.ensure_unfixed_window() then return end
     local has_resume_state = opts.picker_resume.has("grep")
     local force_filter_prompts = reset_pending
 
@@ -95,7 +95,7 @@ function M.setup(opts)
   end, { desc = "Live Grep (Resume; [count]=edit filters)" })
 
   vim.keymap.set("n", "<leader>fG", function()
-    opts.ensure_unfixed_window()
+    if not opts.ensure_unfixed_window() then return end
     reset_filters()
     opts.picker_resume.open("grep", Snacks.picker.grep)
   end, { desc = "Live Grep (Fresh Search)" })

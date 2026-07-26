@@ -58,11 +58,15 @@ snacks.setup({
 
 local function ensure_unfixed_window()
   if vim.wo.winfixbuf then
-    for _, win in ipairs(vim.api.nvim_list_wins()) do
+    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
       if vim.api.nvim_win_is_valid(win) and not vim.wo[win].winfixbuf then
         vim.api.nvim_set_current_win(win)
         return win
       end
+    end
+    if vim.bo.filetype == "kulala_result" then
+      require("core.notify").notify("kulala_result_locked", nil, { title = "Kulala Results", timeout = 1500 })
+      return nil
     end
     vim.wo.winfixbuf = false
   end

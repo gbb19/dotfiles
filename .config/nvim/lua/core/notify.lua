@@ -32,6 +32,7 @@ M.messages = {
   kulala_result_active    = { "HTTP result", levels.INFO },
   kulala_result_deleted   = { "Deleted HTTP result", levels.INFO },
   kulala_result_renamed   = { "HTTP result renamed to", levels.INFO },
+  kulala_result_locked    = { "Result pane is locked; return to the source buffer first", levels.INFO },
   config_mason_failed     = { "Mason failed to load", levels.ERROR },
   config_mason_lspconfig_failed = { "Mason LSP integration failed to load", levels.ERROR },
   config_module_failed    = { "Configuration module failed to load", levels.ERROR },

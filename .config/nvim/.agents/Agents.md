@@ -153,9 +153,10 @@ Language module contract:
 - `plugins.kulala.results` แปลง response สำเร็จเป็น unlisted `kulala_result`
   buffers แยก UI history/active result ตาม source `.http` และ sync result pane
   เมื่อเข้า HTTP buffer พร้อมคง `winfixbuf` และ pane ownership guard บน result
-  window; อย่า partition หรือล้าง `kulala.db.global_data.responses` เพราะ
-  response variables, chaining และ replay ของ upstream ยังพึ่ง global store
-  นั้น
+  window; bufferline/Snacks ต้องหยุดก่อน replace เมื่อไม่มี editor window เพื่อ
+  ไม่ให้เกิด restore flicker อย่า partition หรือล้าง
+  `kulala.db.global_data.responses` เพราะ response variables, chaining และ
+  replay ของ upstream ยังพึ่ง global store นั้น
 - PostgreSQL LSP ถูกติดตั้งผ่าน Mason แต่เริ่มแบบ dynamic หลัง Dadbod เชื่อมต่อ
 
 ## 7. Treesitter และ external dependencies
