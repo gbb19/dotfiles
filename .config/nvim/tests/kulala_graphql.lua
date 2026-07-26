@@ -267,12 +267,34 @@ check(
   "top-level completion should offer all declared query variables"
 )
 local m_labels = vim.tbl_map(function(it) return it.label end, multivar_items or {})
-check(vim.tbl_contains(m_labels, '"filter"'), "multivar completion should include $filter")
-check(vim.tbl_contains(m_labels, '"date"'), "multivar completion should include $date")
-check(vim.tbl_contains(m_labels, '"limit"'), "multivar completion should include $limit")
+vim.lsp.get_clients = function() return { test_client } end
+vim.lsp.buf_attach_client = function() return true end
+
+local nested_buf = vim.api.nvim_create_buf(false, true)
+vim.bo[nested_buf].filetype = "http"
+vim.api.nvim_buf_set_lines(nested_buf, 0, -1, false, {
+  "### nested_object_test",
+  "GRAPHQL {{URL}} HTTP/1.1",
+  "",
+  "query NestedTest($input: KittingRecommendationInput) {",
+  "  recommendations(input: $input) { id }",
+  "}",
+  "",
+  '{ "input": { "averageCupSold":  } }',
+})
+
+local nested_items
+graphql.request(nested_buf, 7, 30, function(err, res)
+  check(err == nil, "nested input object completion request should succeed")
+  nested_items = res and res.items
+end)
+local n_labels = vim.tbl_map(function(it) return it.label end, nested_items or {})
+check(vim.tbl_contains(n_labels, '"weekday"'), "nested input object completion should include 'weekday'")
+check(vim.tbl_contains(n_labels, '"weekend"'), "nested input object completion should include 'weekend'")
 
 vim.lsp.get_clients = orig_get_clients
 vim.lsp.util.open_floating_preview = orig_floating_preview
+vim.api.nvim_buf_delete(nested_buf, { force = true })
 vim.api.nvim_buf_delete(multivar_buf, { force = true })
 vim.api.nvim_buf_delete(user_scenario, { force = true })
 

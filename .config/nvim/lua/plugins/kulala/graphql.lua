@@ -51,18 +51,25 @@ local function cached_input_items(type_name)
   for schema_json in raw:gmatch("[^\n]+") do
     local ok, schema = pcall(vim.json.decode, schema_json)
     if ok and schema and schema.data and schema.data.__schema and schema.data.__schema.types then
-      for _, item in ipairs(schema.data.__schema.types) do
-        if item.name == type_name and item.inputFields then
+      local types = schema.data.__schema.types
+      for _, item in ipairs(types) do
+        if item.name == type_name and type(item.inputFields) == "table" then
           local result = {}
           for _, field in ipairs(item.inputFields) do
             if type(field.name) == "string" then
               local quoted_key = '"' .. field.name .. '"'
               local type_str = unwrap_type_name(field.type)
+              local clean_tname = type_str and type_str:gsub("[!%[%]]", "")
+              local field_type_info = clean_tname and schema_type_info(clean_tname)
+              local is_object = field_type_info and field_type_info.kind == "INPUT_OBJECT"
+
+              local insert_text = is_object and (quoted_key .. ": {\n  $0\n}") or (quoted_key .. ": ")
               result[#result + 1] = {
                 label = quoted_key,
                 detail = type_str,
                 documentation = clean_str(field.description),
-                insertText = quoted_key .. ": ",
+                insertText = insert_text,
+                insertTextFormat = is_object and 2 or 1,
               }
             end
           end
@@ -86,12 +93,12 @@ local function cached_enum_items(type_name, field_name)
       local types = schema.data.__schema.types
       local input
       for _, item in ipairs(types) do if item.name == type_name then input = item break end end
-      local field = input and input.inputFields and vim.iter(input.inputFields):find(function(item) return item.name == field_name end)
+      local field = input and type(input.inputFields) == "table" and vim.iter(input.inputFields):find(function(item) return item.name == field_name end)
       local enum_type = field and field.type
       while enum_type and not enum_type.name do enum_type = enum_type.ofType end
       local enum_name = enum_type and enum_type.name
       for _, item in ipairs(types) do
-        if item.name == enum_name and item.enumValues then
+        if item.name == enum_name and type(item.enumValues) == "table" then
           local result = {}
           for _, value in ipairs(item.enumValues) do
             if type(value.name) == "string" then
@@ -105,6 +112,58 @@ local function cached_enum_items(type_name, field_name)
             end
           end
           return result
+        end
+      end
+    end
+  end
+end
+
+local function cached_field_input_items(type_name, field_name)
+  if vim.fn.executable("sqlite3") ~= 1 then return nil end
+  local bridge = require("kulala.cmd.kulala_core_bridge")
+  local db = vim.fs.joinpath(bridge.effective_data_dir(), "kulala.db")
+  if vim.uv.fs_stat(db) == nil then return nil end
+  local raw = vim.fn.system({ "sqlite3", db, "select schema_json from graphql_schemas" })
+  if vim.v.shell_error ~= 0 then return nil end
+  for schema_json in raw:gmatch("[^\n]+") do
+    local ok, schema = pcall(vim.json.decode, schema_json)
+    if ok and schema and schema.data and schema.data.__schema and schema.data.__schema.types then
+      local types = schema.data.__schema.types
+      local input
+      for _, item in ipairs(types) do if item.name == type_name then input = item break end end
+      local field = input and type(input.inputFields) == "table" and vim.iter(input.inputFields):find(function(item) return item.name == field_name end)
+      local field_type_name = field and unwrap_type_name(field.type)
+      if field_type_name then
+        local clean_tname = field_type_name:gsub("[!%[%]]", "")
+        for _, item in ipairs(types) do
+          if item.name == clean_tname and type(item.inputFields) == "table" then
+            local result = {}
+            local snippet = "{\n  $0\n}"
+            result[#result + 1] = {
+              label = snippet,
+              detail = clean_tname,
+              insertText = snippet,
+              insertTextFormat = 2,
+            }
+            for _, f in ipairs(item.inputFields) do
+              if type(f.name) == "string" then
+                local quoted_key = '"' .. f.name .. '"'
+                local type_str = unwrap_type_name(f.type)
+                local clean_ftname = type_str and type_str:gsub("[!%[%]]", "")
+                local f_type_info = clean_ftname and schema_type_info(clean_ftname)
+                local is_obj = f_type_info and f_type_info.kind == "INPUT_OBJECT"
+                local insert_text = is_obj and (quoted_key .. ": {\n  $0\n}") or (quoted_key .. ": ")
+                result[#result + 1] = {
+                  label = quoted_key,
+                  detail = type_str,
+                  documentation = clean_str(f.description),
+                  insertText = insert_text,
+                  insertTextFormat = is_obj and 2 or 1,
+                }
+              end
+            end
+            return result
+          end
         end
       end
     end
@@ -515,6 +574,9 @@ function M.request(bufnr, row, col, callback)
         local input_items
         if context.input_field then
           input_items = cached_enum_items(context.type_name, context.input_field)
+          if not input_items or #input_items == 0 then
+            input_items = cached_field_input_items(context.type_name, context.input_field)
+          end
         end
         if not input_items or #input_items == 0 then
           if context.json_depth and context.json_depth <= 1 then
