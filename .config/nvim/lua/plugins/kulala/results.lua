@@ -1,6 +1,8 @@
 -- Per-source Kulala response buffers and in-session history.
 
 local M = {}
+local upstream = require("plugins.kulala.upstream")
+local request_context = require("plugins.kulala.request_context")
 
 ---@class KulalaResultEntry
 ---@field bufnr integer
@@ -233,8 +235,8 @@ end
 local function stats_view(response)
   local stats = response.stats
   if type(stats) == "table" then
-    local ok, markdown = pcall(require, "kulala.ui.markdown")
-    if ok and type(markdown.format_stats_table) == "function" then
+    local markdown = upstream.markdown()
+    if markdown and type(markdown.format_stats_table) == "function" then
       return "### Request statistics\n" .. markdown.format_stats_table(stats)
     end
     return "### Request statistics\n```lua\n" .. vim.inspect(stats) .. "\n```"
@@ -244,20 +246,22 @@ end
 
 local function view_contents(entry)
   local response = entry.response
-  local markdown = require("kulala.ui.markdown")
+  local markdown = upstream.markdown() or {}
   local view = entry.view or "body"
   local contents
 
-  if view == "headers" then
+  if view == "headers" and type(markdown.format_headers_view) == "function" then
     contents = markdown.format_headers_view(response)
-  elseif view == "all" then
+  elseif view == "all" and type(markdown.format_headers_body_view) == "function" then
     contents = markdown.format_headers_body_view(response, response.body)
-  elseif view == "script" then
+  elseif view == "script" and type(markdown.format_script_output) == "function" then
     contents = markdown.format_script_output(response)
   elseif view == "stats" then
     contents = stats_view(response)
-  else
+  elseif type(markdown.format_body_view) == "function" then
     contents = markdown.format_body_view(response.body, response)
+  else
+    contents = "### Response body\n```text\n" .. tostring(response.body or "") .. "\n```"
   end
 
   return summary(entry) .. "\n\n" .. contents
@@ -341,8 +345,7 @@ local function restore_result_pane(bufnr)
 end
 
 local function close_upstream_ui()
-  local ok, ui = pcall(require, "kulala.ui")
-  if ok and type(ui.close_kulala_buffer) == "function" then pcall(ui.close_kulala_buffer) end
+  upstream.close_response_ui()
 end
 
 local function result_window()
@@ -750,9 +753,10 @@ function M.setup()
   registered = true
   vim.treesitter.language.register("markdown", "kulala_result")
 
-  require("kulala.api").on("after_request", function(data)
+  upstream.on_after_request(function(data)
     local response = type(data) == "table" and data.response or nil
     if type(response) ~= "table" or seen_responses[response] then return end
+    request_context.attach(response)
     seen_responses[response] = true
     vim.schedule(function()
       seen_responses[response] = nil

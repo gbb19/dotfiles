@@ -13,11 +13,13 @@ local progress = require("plugins.kulala.progress")
 kulala.setup({
   before_request = progress.before_request,
   default_env = "local",
+  -- Upstream selection is applied in the source buffer; the project-level
+  -- coordinator in plugins.kulala.environment owns the durable choice.
   environment_scope = "b",
   global_keymaps = false,
   session = {
-    -- auto-session owns editor sessions. Kulala runtime globals are persisted
-    -- separately by kulala-core and do not require UI/session restoration.
+    -- auto-session owns editor sessions and the project-environment name map.
+    -- Kulala runtime globals persist separately and its UI is rebuilt on use.
     restore = false,
   },
   treesitter = {

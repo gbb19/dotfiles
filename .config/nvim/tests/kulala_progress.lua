@@ -12,6 +12,10 @@ local dependency_names = {
   "kulala.api",
   "kulala.config",
   "kulala.ui.utils",
+  "plugins.kulala.environment",
+  "plugins.kulala.progress",
+  "plugins.kulala.request_context",
+  "plugins.kulala.upstream",
 }
 local originals = {}
 for _, name in ipairs(dependency_names) do
@@ -56,9 +60,15 @@ package.loaded["kulala.api"] = {
     after_request_callbacks[#after_request_callbacks + 1] = callback
   end,
 }
+package.loaded["plugins.kulala.environment"] = {
+  get = function() return "dev" end,
+}
 
+package.loaded["plugins.kulala.request_context"] = nil
+package.loaded["plugins.kulala.upstream"] = nil
 package.loaded["plugins.kulala.progress"] = nil
 local progress = require("plugins.kulala.progress")
+local request_context = require("plugins.kulala.request_context")
 progress.setup()
 progress.setup()
 
@@ -132,12 +142,86 @@ progress.complete({
   },
 })
 check(created[2].finished == true, "the older request should finish when its own response arrives")
+
+local pending_before_timeout = #request_context._test.pending
+local timed_record = progress.start({
+  method = "patch",
+  name = "Slow",
+  file = "/tmp/a.http",
+  start_line = 20,
+})
+progress._test.timeout(timed_record)
+check(created[4].finished == true, "a timeout should finish only the matching Fidget handle")
+check(
+  #request_context._test.pending == pending_before_timeout + 1,
+  "a Fidget timeout should retain durable request ownership"
+)
+local late_response = {
+  method = "patch",
+  name = "Slow",
+  file = "/tmp/a.http",
+  line = 20,
+  response_code = 200,
+}
+progress.complete({ response = late_response })
+check(
+  late_response._kulala_source_buf == source_buf,
+  "a response arriving after the Fidget timeout should retain its source buffer"
+)
+check(
+  #request_context._test.pending == pending_before_timeout,
+  "a late response should retire its durable request context"
+)
+
+local graphql_record = progress.start({
+  method = "graphql",
+  name = "Report",
+  file = "/tmp/a.http",
+  start_line = 30,
+})
+local graphql_response = {
+  method = "post",
+  name = "Report",
+  file = "/tmp/a.http",
+  line = 30,
+  response_code = 200,
+}
+progress.complete({ response = graphql_response })
+check(
+  created[5].finished and graphql_response._kulala_context_id == graphql_record.context.id,
+  "a GraphQL request should match the POST transport response from kulala-core"
+)
+
+local unmatched = request_context.start({
+  method = "get",
+  name = "Owned",
+  file = "/tmp/a.http",
+  start_line = 40,
+}, source_buf)
+check(
+  request_context.attach({
+    method = "post",
+    name = "Unrelated",
+    file = "/tmp/other.http",
+    line = 1,
+  }) == nil,
+  "an identified unrelated response must not steal another request's ownership"
+)
+check(
+  #request_context._test.pending == pending_before_timeout + 1,
+  "an unmatched request context should remain pending"
+)
+unmatched.expires_at = 0
+request_context._test.prune()
+check(
+  #request_context._test.pending == pending_before_timeout,
+  "expired ownership should be pruned without retaining one timer per request"
+)
 vim.api.nvim_buf_delete(source_buf, { force = true })
 
 for _, name in ipairs(dependency_names) do
   package.loaded[name] = originals[name]
 end
-package.loaded["plugins.kulala.progress"] = nil
 
 if #failures > 0 then
   io.stderr:write(("Kulala progress test failed (%d/%d):\n- %s\n"):format(

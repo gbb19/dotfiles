@@ -30,18 +30,24 @@ The suite currently covers:
   `A → B(no result) → A`, filetype-first navigation routing when `winfixbuf` is
   transiently unset, exact source-editor reuse when that pane is accidentally
   fixed, restored-pane lock/ownership protection, cycle popup, schema explorer,
-  concurrent Fidget handles, out-of-order completion matching, cross-buffer
-  request-source ownership, inactive-source upstream UI suppression, and
+  concurrent Fidget handles, progress-timeout/late-response ownership,
+  out-of-order completion matching, cross-buffer request-source ownership,
+  inactive-source upstream UI suppression, project-root environment isolation,
+  nested-buffer selection sharing, source-buffer activation, and
   active-environment lualine rendering with stale-selection validation and
-  non-production-first fallback.
+  non-production-first fallback. A loopback mock HTTP server also forces B to
+  complete before A and checks that environment headers, payloads, and source
+  ownership remain isolated.
 - Twenty-two plugin entrypoints and the full Lua module graph.
 
 The tests use the plugins installed in Neovim's data directory. They are useful
 integration and characterization tests, but are not hermetic: they do not prove
 that a fresh machine can download every dependency, that an LSP attaches to a
 real project, or that every interactive picker/session/DAP workflow works.
-They also do not send a real HTTP request or prove that a remote GraphQL server
-allows schema introspection; verify those interactively with `docs/kulala.md`.
+The suite sends requests only to a deterministic `127.0.0.1` mock server; a
+sandbox may therefore need loopback-bind permission. It does not prove that a
+remote GraphQL server allows schema introspection or that its authentication is
+valid; verify those interactively with `docs/kulala.md`.
 
 ## Performance
 

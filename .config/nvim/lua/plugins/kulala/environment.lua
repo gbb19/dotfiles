@@ -1,155 +1,330 @@
--- Validate Kulala's persisted environment against the current project catalog.
-
 local M = {}
 
----@class KulalaEnvironmentState
----@field catalog table
----@field environment string|nil
----@field loaded boolean
----@field loading boolean
+local upstream = require("plugins.kulala.upstream")
 
----@type table<integer, KulalaEnvironmentState>
+local PROJECT_ENVIRONMENTS = "KulalaProjectEnvironments"
 local states = {}
 
-local function state_for(bufnr)
-  states[bufnr] = states[bufnr] or {
-    catalog = {},
-    environment = nil,
-    loaded = false,
-    loading = false,
-  }
-  return states[bufnr]
+local function normalize(path)
+  if not path or path == "" then
+    return nil
+  end
+  return vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
 end
 
-local function choose(catalog, selected, default_env)
-  if type(selected) == "string" and selected ~= "" and type(catalog[selected]) == "table" then
-    return selected
+local function source_path(bufnr)
+  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then
+    return nil
   end
-  if type(default_env) == "string" and default_env ~= "" and type(catalog[default_env]) == "table" then
-    return default_env
+  local name = vim.api.nvim_buf_get_name(bufnr)
+  if name == "" then
+    return nil
+  end
+  return normalize(name)
+end
+
+local function project_key(bufnr)
+  local path = source_path(bufnr)
+  if not path then
+    return nil
   end
 
+  local directory = vim.fs.dirname(path)
+  local environment_file = vim.fs.find({
+    "http-client.env.json",
+    "http-client.private.env.json",
+    "kuba.yaml",
+  }, {
+    path = directory,
+    upward = true,
+    type = "file",
+    limit = 1,
+  })[1]
+
+  if environment_file then
+    return normalize(vim.fs.dirname(environment_file))
+  end
+
+  return normalize(vim.fs.root(directory, ".git") or directory)
+end
+
+local function persisted()
+  local environments = vim.g[PROJECT_ENVIRONMENTS]
+  return type(environments) == "table" and environments or {}
+end
+
+local function persist(project, environment)
+  if not project then
+    return
+  end
+  local environments = persisted()
+  environments[project] = environment
+  vim.g[PROJECT_ENVIRONMENTS] = environments
+end
+
+local function state_for(bufnr)
+  local key = project_key(bufnr)
+  local state = states[bufnr]
+  if not state or state.project_key ~= key then
+    state = {
+      catalog = {},
+      environment = nil,
+      loaded = false,
+      loading = false,
+      project_key = key,
+      waiters = {},
+    }
+    states[bufnr] = state
+  end
+  return state
+end
+
+local function environment_names(catalog)
   local names = {}
-  for name, value in pairs(catalog) do
-    if name ~= "$kulalaShared" and type(value) == "table" then names[#names + 1] = name end
+  for name, value in pairs(catalog or {}) do
+    if type(name) == "string" and name:sub(1, 1) ~= "$" and type(value) == "table" then
+      names[#names + 1] = name
+    end
   end
   table.sort(names)
-  for _, name in ipairs(names) do
-    if not name:lower():find("prod", 1, true) then return name end
-  end
-  return names[1]
+  return names
 end
 
-local function apply_selection(bufnr, catalog)
-  local state = state_for(bufnr)
+local function real_environment(catalog, name)
+  return type(name) == "string" and name ~= "" and type(catalog[name]) == "table"
+end
+
+local function choose(catalog, preferred, default)
+  if real_environment(catalog, preferred) then
+    return preferred
+  end
+  if real_environment(catalog, default) then
+    return default
+  end
+
+  local production
+  for _, name in ipairs(environment_names(catalog)) do
+    if name:lower():find("prod", 1, true) then
+      production = production or name
+    else
+      return name
+    end
+  end
+  return production
+end
+
+local function refresh_statusline()
+  pcall(vim.cmd, "redrawstatus")
+end
+
+local function activate(bufnr, state)
+  if bufnr ~= vim.api.nvim_get_current_buf() then
+    return
+  end
+
+  if state.environment then
+    upstream.select_environment(state.environment)
+  else
+    upstream.clear_environment()
+  end
+  vim.b[bufnr].kulala_selected_env = state.environment
+  refresh_statusline()
+end
+
+local function drain_waiters(bufnr, state)
+  local waiters = state.waiters
+  state.waiters = {}
+  for _, callback in ipairs(waiters) do
+    callback(state.environment, bufnr)
+  end
+end
+
+local function apply_catalog(bufnr, state, catalog)
+  if not vim.api.nvim_buf_is_valid(bufnr) or states[bufnr] ~= state then
+    return
+  end
+
   state.catalog = type(catalog) == "table" and catalog or {}
   state.loaded = true
   state.loading = false
 
-  local ok, kulala = pcall(require, "kulala")
-  if not ok then return end
-  local selected = type(kulala.get_selected_env) == "function" and kulala.get_selected_env() or nil
-  local config_ok, config = pcall(function() return require("kulala.config").get() end)
-  local default_env = config_ok and config.default_env or nil
-  local environment = choose(state.catalog, selected, default_env)
-  state.environment = environment
+  local saved = state.project_key and persisted()[state.project_key] or nil
+  local default = upstream.config().default_env
+  state.environment = choose(state.catalog, saved or state.environment, default)
 
-  if vim.api.nvim_buf_is_valid(bufnr) then vim.b[bufnr].kulala_validated_env = environment end
-  if vim.api.nvim_get_current_buf() == bufnr then
-    if environment and environment ~= selected and type(kulala.set_selected_env) == "function" then
-      kulala.set_selected_env(environment)
-    elseif not environment then
-      vim.g.kulala_selected_env = nil
-      pcall(function() require("kulala.db").update().selected_env = nil end)
-    end
+  if state.project_key then
+    persist(state.project_key, state.environment)
   end
 
-  pcall(function() require("lualine").refresh({ place = { "statusline" } }) end)
+  activate(bufnr, state)
+  drain_waiters(bufnr, state)
 end
 
----@param bufnr? integer
----@param force? boolean
-function M.refresh(bufnr, force)
+function M.refresh(bufnr, force, callback)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  if not vim.api.nvim_buf_is_valid(bufnr) then return end
-  local filetype = vim.bo[bufnr].filetype
-  if filetype ~= "http" and filetype ~= "rest" then return end
-
-  local state = state_for(bufnr)
-  if state.loading then return end
-  state.loading = true
-
-  local ok, manager = pcall(require, "kulala.ui.env_manager")
-  if not ok or type(manager.refresh_async) ~= "function" then
-    state.loading = false
+  if not vim.api.nvim_buf_is_valid(bufnr) then
     return
   end
 
-  vim.api.nvim_buf_call(bufnr, function()
-    manager.refresh_async(force == true, function(catalog)
-      vim.schedule(function()
-        if vim.api.nvim_buf_is_valid(bufnr) then apply_selection(bufnr, catalog) end
-      end)
+  local state = state_for(bufnr)
+  if callback then
+    table.insert(state.waiters, callback)
+  end
+
+  if state.loaded and not force then
+    activate(bufnr, state)
+    drain_waiters(bufnr, state)
+    return
+  end
+  if state.loading then
+    return
+  end
+
+  state.loading = true
+  upstream.refresh_environment_catalog(bufnr, force, function(catalog)
+    vim.schedule(function()
+      apply_catalog(bufnr, state, catalog)
     end)
   end)
 end
 
----@param bufnr? integer
----@return string|nil
 function M.get(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  if not vim.api.nvim_buf_is_valid(bufnr) then return nil end
-  local state = state_for(bufnr)
-  if not state.loaded then
-    M.refresh(bufnr, false)
+  if not vim.api.nvim_buf_is_valid(bufnr) then
     return nil
   end
 
-  local ok, kulala = pcall(require, "kulala")
-  local selected = ok and type(kulala.get_selected_env) == "function" and kulala.get_selected_env() or nil
-  local config_ok, config = pcall(function() return require("kulala.config").get() end)
-  local environment = choose(state.catalog, selected, config_ok and config.default_env or nil)
-  state.environment = environment
-  return environment
+  local state = state_for(bufnr)
+  if real_environment(state.catalog, state.environment) then
+    return state.environment
+  end
+  return nil
+end
+
+function M.activate(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  if not vim.api.nvim_buf_is_valid(bufnr) then
+    return
+  end
+  activate(bufnr, state_for(bufnr))
+end
+
+function M.set(bufnr, environment)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  if not vim.api.nvim_buf_is_valid(bufnr) then
+    return false
+  end
+  local state = state_for(bufnr)
+  if not real_environment(state.catalog, environment) then
+    return false
+  end
+  if state.project_key then
+    persist(state.project_key, environment)
+    for candidate_buf, candidate in pairs(states) do
+      if candidate.project_key == state.project_key and real_environment(candidate.catalog, environment) then
+        candidate.environment = environment
+        if vim.api.nvim_buf_is_valid(candidate_buf) then
+          vim.b[candidate_buf].kulala_selected_env = environment
+        end
+      end
+    end
+  else
+    state.environment = environment
+  end
+  activate(bufnr, state)
+  return true
+end
+
+function M.with_active(bufnr, callback)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  M.refresh(bufnr, false, function()
+    if not vim.api.nvim_buf_is_valid(bufnr) then
+      return
+    end
+    local previous_buf = vim.api.nvim_get_current_buf()
+    vim.api.nvim_buf_call(bufnr, function()
+      activate(bufnr, state_for(bufnr))
+      callback()
+    end)
+    if
+      previous_buf ~= bufnr
+      and vim.api.nvim_buf_is_valid(previous_buf)
+      and vim.api.nvim_get_current_buf() == previous_buf
+    then
+      activate(previous_buf, state_for(previous_buf))
+    end
+  end)
+end
+
+function M.select(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  M.refresh(bufnr, false, function(_, source_buf)
+    local state = state_for(source_buf)
+    local names = environment_names(state.catalog)
+    if vim.tbl_isempty(names) then
+      require("core.notify").notify("kulala_env_none")
+      return
+    end
+
+    vim.ui.select(names, {
+      prompt = "Kulala environment",
+      format_item = function(name)
+        return name == state.environment and (name .. " (active)") or name
+      end,
+    }, function(choice)
+      if not choice or not vim.api.nvim_buf_is_valid(source_buf) then
+        return
+      end
+      M.set(source_buf, choice)
+    end)
+  end)
 end
 
 function M.setup()
-  local group = vim.api.nvim_create_augroup("KulalaEnvironmentValidation", { clear = true })
+  local group = vim.api.nvim_create_augroup("KulalaEnvironment", { clear = true })
+
   vim.api.nvim_create_autocmd({ "BufEnter", "FileType" }, {
     group = group,
-    pattern = "*",
     callback = function(args)
-      local filetype = vim.api.nvim_buf_is_valid(args.buf) and vim.bo[args.buf].filetype or ""
-      if filetype == "http" or filetype == "rest" then M.refresh(args.buf, false) end
+      if vim.bo[args.buf].filetype == "http" or vim.bo[args.buf].filetype == "rest" then
+        M.refresh(args.buf, false)
+      end
     end,
   })
+
   vim.api.nvim_create_autocmd("BufWritePost", {
     group = group,
-    pattern = {
-      "http-client.env.json",
-      "http-client.private.env.json",
-      "kuba.yaml",
-    },
+    pattern = { "http-client.env.json", "http-client.private.env.json", "kuba.yaml" },
     callback = function()
-      local ok, manager = pcall(require, "kulala.ui.env_manager")
-      if ok and type(manager.invalidate_cache) == "function" then manager.invalidate_cache() end
-      for bufnr, _ in pairs(states) do
-        if vim.api.nvim_buf_is_valid(bufnr) then
-          states[bufnr].loaded = false
+      upstream.invalidate_environment_catalog()
+      for bufnr, state in pairs(states) do
+        if
+          vim.api.nvim_buf_is_valid(bufnr)
+          and (vim.bo[bufnr].filetype == "http" or vim.bo[bufnr].filetype == "rest")
+        then
+          state.loaded = false
           M.refresh(bufnr, true)
-        else
-          states[bufnr] = nil
         end
       end
     end,
   })
 
-  local bufnr = vim.api.nvim_get_current_buf()
-  if vim.bo[bufnr].filetype == "http" or vim.bo[bufnr].filetype == "rest" then M.refresh(bufnr, false) end
+  vim.api.nvim_create_autocmd("BufWipeout", {
+    group = group,
+    callback = function(args)
+      states[args.buf] = nil
+    end,
+  })
+
+  local current = vim.api.nvim_get_current_buf()
+  if vim.bo[current].filetype == "http" or vim.bo[current].filetype == "rest" then
+    M.refresh(current, false)
+  end
 end
 
 M._test = {
   choose = choose,
+  project_key = project_key,
   states = states,
 }
 

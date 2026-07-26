@@ -164,15 +164,26 @@ Language module contract:
   restore flicker/result split ซ้ำ อย่า partition หรือล้าง
   `kulala.db.global_data.responses` เพราะ response variables, chaining และ
   replay ของ upstream ยังพึ่ง global store นั้น
-- `plugins.kulala.progress` ต้องเก็บ concurrent Fidget handle แยกต่อ request
-  และ stamp source buffer/path ที่จับตอน `before_request` ลง response เมื่อ
-  completion กลับมา; `plugins.kulala.results` ต้องใช้ stamp นี้แทน global
+- `plugins.kulala.request_context` เป็น owner ของ durable pending-request
+  identity และต้อง stamp source buffer/path ที่จับตอน `before_request` ลง
+  response เมื่อ completion กลับมาโดยไม่ขึ้นกับลำดับ subscriber;
+  `plugins.kulala.progress` ต้องเก็บ concurrent Fidget handle แยกต่อ context
+  และ timeout ต้องปิดเฉพาะ progress UI ห้าม expire request ownership;
+  `plugins.kulala.results` ต้องใช้ stamp นี้แทน global
   `kulala.db.current_buffer`, เก็บ result ตาม source เดิม และ auto-open เฉพาะ
   เมื่อ source นั้น active; late response ของ A ต้องปิด transient upstream UI
   และ re-assert managed result ของ B เพื่อไม่ให้ A แสดงบน B แม้ชั่วคราว
-- `plugins.kulala.environment` ต้อง validate persisted/default environment กับ
-  catalog ของ HTTP buffer ปัจจุบันแบบ async; fallback ต้องเลือก default ที่มี
-  จริง แล้วเลือก non-production environment ก่อน ห้ามให้ lualine แสดงชื่อ stale
+- `plugins.kulala.environment` ต้องเก็บ selection ตาม environment/project root
+  ใน `vim.g.KulalaProjectEnvironments`, แชร์ระหว่าง request buffers ใต้ root
+  เดียวกันและแยก project/subproject ออกจากกัน ต้อง validate persisted/default
+  selection กับ catalog แบบ async; fallback ต้องเลือก default ที่มีจริง แล้ว
+  เลือก non-production ก่อน และทุก environment-sensitive command ต้องใช้
+  `with_active()` เพื่อ activate source buffer ก่อนเรียก upstream ห้ามให้
+  lualine แสดงชื่อ stale
+- internal Kulala modules (`kulala.ui.env_manager`, Markdown formatter,
+  transient response UI) ต้องถูกเรียกผ่าน `plugins.kulala.upstream` เท่านั้น
+  เพื่อให้ upgrade compatibility มี boundary เดียว; feature modules ใช้ public
+  API โดยตรงได้เมื่อเป็น documented contract
 - PostgreSQL LSP ถูกติดตั้งผ่าน Mason แต่เริ่มแบบ dynamic หลัง Dadbod เชื่อมต่อ
 
 ## 7. Treesitter และ external dependencies

@@ -257,7 +257,7 @@ local function show_picker(items, source, explorer)
     end, 5000)
   end
 
-  local environment = require("kulala").get_selected_env()
+  local environment = require("plugins.kulala.environment").get(source.buf) or "none"
   require("snacks").picker({
     title = ("GraphQL Schema [%s]"):format(environment),
     items = items,

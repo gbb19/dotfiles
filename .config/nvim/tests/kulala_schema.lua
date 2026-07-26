@@ -39,6 +39,7 @@ check(
 local original_get_clients = vim.lsp.get_clients
 local original_snacks = package.loaded.snacks
 local original_kulala = package.loaded.kulala
+local original_environment = package.loaded["plugins.kulala.environment"]
 local picker_options
 local request_count = 0
 local scratch
@@ -117,6 +118,12 @@ vim.lsp.get_clients = function(opts)
 end
 package.loaded.kulala = {
   get_selected_env = function() return "dev" end,
+}
+package.loaded["plugins.kulala.environment"] = {
+  get = function(bufnr)
+    check(bufnr == source, "schema explorer should resolve the environment from its source buffer")
+    return "dev"
+  end,
 }
 package.loaded.snacks = {
   picker = function(options) picker_options = options end,
@@ -202,6 +209,7 @@ check(
 vim.lsp.get_clients = original_get_clients
 package.loaded.snacks = original_snacks
 package.loaded.kulala = original_kulala
+package.loaded["plugins.kulala.environment"] = original_environment
 vim.api.nvim_buf_delete(preview, { force = true })
 vim.api.nvim_buf_delete(source, { force = true })
 

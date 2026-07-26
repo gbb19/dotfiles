@@ -19,7 +19,10 @@ for script in \
   tests/dadbod_immediate_load.lua \
   tests/lsp_config.lua \
   tests/kulala_config.lua \
+  tests/kulala_upstream.lua \
+  tests/kulala_environment.lua \
   tests/kulala_progress.lua \
+  tests/kulala_concurrency.lua \
   tests/kulala_results.lua \
   tests/kulala_schema.lua \
   tests/kulala_statusline.lua \

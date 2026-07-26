@@ -82,7 +82,11 @@ Authorization: Bearer {{API_TOKEN}}
 
 เปิดไฟล์ เลือก environment ด้วย `<leader>ke` แล้วส่ง request ด้วย
 `<leader>kr` ค่าเริ่มต้นของ config คือ `local` และการเลือก environment
-ถูกเก็บแยกต่อ buffer เพื่อป้องกันการสลับ environment ของไฟล์อื่นโดยไม่ตั้งใจ
+ถูกเก็บตาม project/environment root: ไฟล์หลายไฟล์ใต้ root เดียวกันใช้ค่าที่
+เลือกเดียวกัน แต่ project หรือ service subdirectory ที่มี env file ของตัวเอง
+จะไม่เปลี่ยน environment ข้ามกัน คำสั่ง run, replay, inspect, copy และ download
+schema จะ activate environment ของ source buffer ก่อนเรียก Kulala เสมอ แม้
+ระหว่างรอ catalog ผู้ใช้จะสลับไปอีก buffer แล้วก็ตาม
 เมื่ออยู่ใน `.http`/`.rest` lualine จะแสดง `ENV <name>` ของ environment ที่
 active อยู่; ชื่อที่มีคำว่า `prod` จะแสดงด้วยสี error เพื่อเตือนก่อนส่ง request
 ค่าที่ persist ไว้จะถูกตรวจเทียบกับ environment catalog ของ project ทุกครั้งที่
@@ -118,6 +122,8 @@ sync source เป็นการเปลี่ยน pane ที่ config อ
 request (ถ้ามี) เมื่อเสร็จแล้วจะแสดง HTTP status กับเวลาที่ใช้
 แต่ละ request มี progress handle แยกกัน การยิง request ถัดไปจึงไม่หยุด handle
 ก่อนหน้า และ completion ที่กลับไม่ตามลำดับจะปิดเฉพาะ handle ที่ match กัน
+หาก Fidget หมดเวลาจะแสดง `Timed out` เฉพาะ progress UI; source ownership ยัง
+อยู่ต่อเพื่อรับ late response และจะหมดอายุด้วย safety window แยกต่างหาก
 
 source buffer/path จะถูกบันทึกตั้งแต่ก่อนเริ่ม request เพื่อไม่พึ่ง
 `kulala.db.current_buffer` ซึ่งเป็น global และอาจเปลี่ยนเมื่อยิง request จากอีก
@@ -309,6 +315,12 @@ request subdirectory public/private
 private file ถูก merge หลัง public file จึงสามารถ override key เดียวกันได้
 แต่ควรประกาศ secret เฉพาะใน private file เพื่อลดโอกาส commit ค่าจริง
 
+config นี้เก็บเฉพาะ “ชื่อ environment ที่เลือก” ใน
+`vim.g.KulalaProjectEnvironments` โดย key คือ directory ของ env file ที่ใกล้
+request ที่สุด (fallback เป็น Git root/directory เมื่อไม่มี env file) ไม่เก็บ
+ค่า token หรือ secret ลงตัวแปรนี้ การเลือกจึงแชร์ระหว่าง `.http` buffers ของ
+project เดียวกันและแยกออกจาก project/subproject อื่น
+
 ## หลาย independent projects
 
 ให้แต่ละ repository เป็น security boundary ของตัวเอง:
@@ -414,6 +426,11 @@ root public env:
 
 ไฟล์ใน identity จะได้รับ `ORGANIZATION` กับ `ENV_NAME` จาก root และ
 `GRAPHQL_URL`/`API_TOKEN` จาก identity โดยอัตโนมัติ
+
+เพราะแต่ละ service มี env file ใกล้ request ที่สุดต่างกัน `<leader>ke` จึงจำ
+environment แยกต่อ gateway, identity และ billing ได้ ตัวอย่างเช่น identity
+เลือก `dev` อยู่พร้อมกับ billing เลือก `local` ได้โดยไม่แย่ง global selection
+กัน; ก่อนยิง request config จะส่งค่าของ source service เข้า Kulala ชั่วขณะ
 
 ## การส่งค่าระหว่าง requests และ files
 
@@ -595,14 +612,24 @@ GraphQL ให้ตรวจว่าใช้ method `GRAPHQL` และดา
 
 ### แก้ env file แล้ว picker ยังเห็นค่าเก่า
 
-ปิดแล้วเปิด Environment Manager ใหม่ หากยังไม่เปลี่ยนให้ reopen buffer หรือ
-restart Neovim และตรวจว่าแก้ไฟล์ใน hierarchy ของ request ปัจจุบันจริง
+การ save `http-client.env.json`, `http-client.private.env.json` หรือ
+`kuba.yaml` จะ invalidate catalog และ reload HTTP buffers ที่เปิดอยู่ให้อัตโนมัติ
+หากยังไม่เปลี่ยนให้ reopen buffer หรือ restart Neovim และตรวจว่าแก้ไฟล์ใน
+hierarchy ของ request ปัจจุบันจริง
 
 ### Result buffers ไม่ควรอยู่ใน session
 
 config ปิด Kulala session restoration และให้ auto-session ปิด
 `kulala_ui`/`kulala_result`/`kulala_ws_input` ก่อน save session ส่วน runtime
 globals ของ `kulala-core` persist แยกจาก editor session
+
+## Compatibility boundary
+
+workflow นี้ใช้ public `kulala.api.on("after_request", ...)` เป็นหลัก แต่ยังต้อง
+เรียก internal environment catalog, Markdown formatter และ transient response
+UI บางส่วน การเรียกเหล่านี้รวมไว้ที่ `plugins.kulala.upstream` เพียงจุดเดียว
+เมื่ออัปเดต Kulala ให้รัน test suite และอ่าน `:help kulala.NEWS`; หาก upstream
+เปลี่ยน internal module ให้แก้ adapter นี้แทนการไล่แก้ result/environment modules
 
 ## Upstream help
 

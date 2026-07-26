@@ -28,6 +28,7 @@ M.messages = {
   kulala_schema_not_graphql = { "Place the cursor inside a GRAPHQL request", levels.WARN },
   kulala_schema_empty     = { "No GraphQL query or mutation fields found; download the schema first", levels.WARN },
   kulala_schema_failed    = { "GraphQL schema search failed", levels.ERROR },
+  kulala_env_none        = { "No Kulala environments found", levels.WARN },
   kulala_result_none      = { "No response history for this HTTP buffer", levels.INFO },
   kulala_result_active    = { "HTTP result", levels.INFO },
   kulala_result_deleted   = { "Deleted HTTP result", levels.INFO },
