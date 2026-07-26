@@ -18,7 +18,8 @@ The suite currently covers:
 - Core commands, keymaps, autocmd groups, and Snacks configuration.
 - Static and live Snacks resume-state behavior plus clear-search arguments.
 - Dadbod state, dependency cycles, SQL parsing/export behavior, runtime
-  mappings, and immediate SQL-buffer loading.
+  mappings, immediate SQL-buffer loading, and buffer-local keymap contracts
+  including `<leader>re` environment switching and `<leader>bd` result deletion.
 - Native LSP configuration, Mason server-name validity, SQL completion context,
   and cross-buffer completion-cache isolation.
 - Kulala options, HTTP-buffer keymaps, public/private environment inheritance,

@@ -80,7 +80,7 @@ local expected_dbout_maps = {
   [" ys"] = "Yank Rows as SQL INSERT Statement",
   [" yc"] = "Yank Rows as CSV",
   [" rc"] = "Yank Rows as CSV",
-  [" rq"] = "Delete Result Buffer & File",
+  [" bd"] = "Delete Result Buffer & File",
   ["[b"] = "Previous Result Buffer",
   ["]b"] = "Next Result Buffer",
   [" rh"] = "Query Result History",
@@ -96,6 +96,7 @@ for lhs, description in pairs(expected_dbout_maps) do
     check(dbout_maps[lhs] == description, ("dbout buffer keymap changed: %s"):format(lhs))
   end
 end
+check(dbout_maps[" rq"] == nil, "legacy <leader>rq result deletion keymap should be removed")
 
 cell.yank_in_clause()
 check(vim.fn.getreg('"') == "id IN (1)", "SQL IN-clause generation changed")
@@ -124,7 +125,7 @@ local expected_sql_maps = {
   [" rp"] = "Explain Performance (Clean)",
   [" rv"] = "Explain Performance (Verbose)",
   [" ro"] = "Open Last Result for this SQL file",
-  [" rs"] = "Switch Database Environment",
+  [" re"] = "Switch Database Environment",
   [" rf"] = "Find & Insert DB Table",
   [" ri"] = "Inspect DB Schema & Tables (View Only)",
   [" rh"] = "Query Result History",
@@ -139,6 +140,7 @@ end
 for lhs, description in pairs(expected_sql_maps) do
   check(sql_maps[lhs] == description, ("SQL buffer keymap changed: %s"):format(lhs))
 end
+check(sql_maps[" rs"] == nil, "legacy <leader>rs environment keymap should be removed")
 
 vim.api.nvim_buf_delete(sql_buf, { force = true })
 

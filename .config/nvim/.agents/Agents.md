@@ -194,6 +194,9 @@ optional-feature warning
 - keymap ที่เป็น config ส่วนตัวใช้ `vim.keymap.set()` พร้อม `desc`
 - ตรวจ duplicate/conflict ใน mode และ scope ที่เกี่ยวข้อง; ไม่จำเป็นต้องใช้
   `<Plug>` สำหรับทุก personal-config mapping
+- Dadbod ใช้ `<leader>re` เปลี่ยน database environment และ dbout buffer ใช้
+  `<leader>bd` ลบ result พร้อมไฟล์ history; อย่านำ legacy `<leader>rs` หรือ
+  `<leader>rq` กลับมา
 - หลีกเลี่ยงการ override global API ด้วย logic ของ plugin เฉพาะ domain
 - ข้อความผู้ใช้ที่ใช้ซ้ำลงทะเบียนใน `core.notify.messages`
 - raw error detail จาก external process ส่งเป็น argument ให้ notification
