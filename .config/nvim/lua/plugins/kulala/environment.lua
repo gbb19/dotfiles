@@ -125,6 +125,19 @@ local function refresh_statusline()
   pcall(vim.cmd, "redrawstatus")
 end
 
+local function refresh_inlay_hints(bufnr)
+  if not vim.api.nvim_buf_is_valid(bufnr) then return end
+  local has_kulala_lsp = false
+  for _, client in ipairs(vim.lsp.get_clients({ bufnr = bufnr })) do
+    if client.name == "kulala-core-lsp" then has_kulala_lsp = true break end
+  end
+  if not has_kulala_lsp then return end
+  vim.lsp.inlay_hint.enable(false, { bufnr = bufnr })
+  vim.schedule(function()
+    if vim.api.nvim_buf_is_valid(bufnr) then vim.lsp.inlay_hint.enable(true, { bufnr = bufnr }) end
+  end)
+end
+
 local function activate(bufnr, state)
   if bufnr ~= vim.api.nvim_get_current_buf() then
     return
@@ -239,6 +252,7 @@ function M.set(bufnr, environment)
         candidate.environment = environment
         if vim.api.nvim_buf_is_valid(candidate_buf) then
           vim.b[candidate_buf].kulala_selected_env = environment
+          refresh_inlay_hints(candidate_buf)
         end
       end
     end
@@ -246,6 +260,7 @@ function M.set(bufnr, environment)
     state.environment = environment
   end
   activate(bufnr, state)
+  refresh_inlay_hints(bufnr)
   return true
 end
 
