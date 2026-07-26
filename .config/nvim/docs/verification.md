@@ -39,7 +39,7 @@ The suite currently covers:
   out-of-order completion matching, cross-buffer request-source ownership,
   inactive-source upstream UI suppression, project-root environment isolation,
   nested-buffer selection sharing, source-buffer activation, immediate inlay
-  hints, and
+  hints with post-environment refresh, and
   active-environment lualine rendering with stale-selection validation and
   non-production-first fallback. A loopback mock HTTP server also forces B to
   complete before A and checks that environment headers, payloads, and source

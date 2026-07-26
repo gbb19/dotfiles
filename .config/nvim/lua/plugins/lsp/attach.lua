@@ -15,8 +15,13 @@ end
 
 function M.enable_inlay_hints(client, bufnr)
   -- Inlay hints must not gate LSP attach or completion. Environment activation
-  -- is asynchronous and is handled independently by the Kulala coordinator.
-  if vim.api.nvim_buf_is_valid(bufnr) then vim.lsp.inlay_hint.enable(true, { bufnr = bufnr }) end
+  -- is asynchronous, so retry the hint request without touching Kulala's
+  -- parser/global environment from inside LspAttach.
+  local function enable()
+    if vim.api.nvim_buf_is_valid(bufnr) then vim.lsp.inlay_hint.enable(true, { bufnr = bufnr }) end
+  end
+  enable()
+  if client.name == "kulala-core-lsp" then vim.defer_fn(enable, 750) end
 end
 
 local function jump_to_item(item)

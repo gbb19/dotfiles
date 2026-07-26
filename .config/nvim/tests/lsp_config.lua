@@ -14,7 +14,9 @@ end
 
 local attach = require("plugins.lsp.attach")
 local original_inlay_enable = vim.lsp.inlay_hint.enable
+local original_defer_fn = vim.defer_fn
 local enable_calls = {}
+vim.defer_fn = function(callback) callback() end
 vim.lsp.inlay_hint.enable = function(enabled, filter)
   enable_calls[#enable_calls + 1] = { enabled = enabled, bufnr = filter.bufnr }
 end
@@ -22,17 +24,19 @@ end
 local current_buf = vim.api.nvim_get_current_buf()
 attach.enable_inlay_hints({ name = "kulala-core-lsp" }, current_buf)
 check(
-  #enable_calls == 1 and enable_calls[1].enabled and enable_calls[1].bufnr == current_buf,
-  "Kulala should enable inlay hints without blocking LSP attachment"
+  #enable_calls >= 1 and enable_calls[1].enabled and enable_calls[1].bufnr == current_buf,
+  "Kulala should enable inlay hints immediately without blocking LSP attachment"
 )
+check(#enable_calls == 2, "Kulala should retry inlay hints without touching environment state")
 
 attach.enable_inlay_hints({ name = "lua_ls" }, current_buf)
 check(
-  #enable_calls == 2 and enable_calls[2].enabled and enable_calls[2].bufnr == current_buf,
+  #enable_calls == 3 and enable_calls[3].enabled and enable_calls[3].bufnr == current_buf,
   "non-Kulala LSP inlay hints should remain immediate"
 )
 
 vim.lsp.inlay_hint.enable = original_inlay_enable
+vim.defer_fn = original_defer_fn
 
 local function keymap(lhs)
   for _, map in ipairs(vim.api.nvim_get_keymap("n")) do
