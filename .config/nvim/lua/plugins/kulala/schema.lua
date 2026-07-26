@@ -322,8 +322,11 @@ function M.open()
   local original = vim.api.nvim_buf_get_lines(source.buf, 0, -1, false)
   local prefix = M.request_prefix(original, source.cursor[1])
   if not prefix then
-    notify("kulala_schema_not_graphql")
-    return
+    prefix = {
+      "### __KulalaSchemaExplorer",
+      "GRAPHQL {{URL}} HTTP/1.1",
+      "",
+    }
   end
 
   local scratch = vim.api.nvim_create_buf(false, true)

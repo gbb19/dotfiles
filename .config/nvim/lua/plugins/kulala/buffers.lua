@@ -16,10 +16,86 @@ local function call(method, needs_environment)
   end
 end
 
+local function download_graphql_schema(bufnr)
+  local source_win = vim.api.nvim_get_current_win()
+  local cursor = vim.api.nvim_win_get_cursor(source_win)
+  local source_path = vim.api.nvim_buf_get_name(bufnr)
+  local source_dir = source_path ~= "" and vim.fs.dirname(source_path) or vim.fn.getcwd()
+  local env = require("kulala.parser.env").get_env()
+  local shared_headers = {}
+  local env_files = vim.fs.find({ "http-client.env.json", "http-client.private.env.json" }, {
+    path = source_dir,
+    upward = true,
+    type = "file",
+  })
+  for _, env_file in ipairs(env_files) do
+    local decoded = vim.json.decode(table.concat(vim.fn.readfile(env_file), "\n"))
+    local shared = decoded and decoded["$kulalaShared"]
+    local headers = shared and shared["$kulalaDefaultHeaders"]
+    if type(headers) == "table" then shared_headers = vim.tbl_deep_extend("force", shared_headers, headers) end
+  end
+  local url
+  for _, value in pairs(env) do
+    if type(value) == "string" and value:match("^https?://") then
+      url = value
+      break
+    end
+  end
+  if type(url) ~= "string" or vim.trim(url) == "" then
+    require("core.notify").notify("kulala_schema_failed", "Active environment has no URL/GRAPHQL_URL", {
+      title = "Kulala GraphQL",
+    })
+    return
+  end
+  local scratch = vim.api.nvim_create_buf(false, true)
+  vim.b[scratch].kulala_synthetic = true
+  vim.api.nvim_buf_set_name(scratch, vim.fs.joinpath(source_dir, (".kulala-schema-download-%d.http"):format(scratch)))
+  local probe_lines = {
+    "### __KulalaSchemaDownload",
+    ("GRAPHQL %s HTTP/1.1"):format(url),
+  }
+  local variable_parser = require("kulala.parser.string_variables_parser")
+  for name, value in pairs(shared_headers) do
+    local resolved = variable_parser.parse(tostring(value), {}, env, true)
+    probe_lines[#probe_lines + 1] = ("%s: %s"):format(name, resolved)
+  end
+  vim.list_extend(probe_lines, { "", "query __KulalaSchemaDownload {", "  __typename", "}" })
+  vim.api.nvim_buf_set_lines(scratch, 0, -1, false, probe_lines)
+  vim.bo[scratch].filetype = "http"
+
+  local was_fixed = vim.wo[source_win].winfixbuf
+  if was_fixed then vim.wo[source_win].winfixbuf = false end
+  vim.api.nvim_win_set_buf(source_win, scratch)
+  vim.api.nvim_win_set_cursor(source_win, { #probe_lines - 1, 2 })
+  local ok, result, error = pcall(function()
+    return require("kulala.cmd.kulala_core_bridge").graphql_introspect(scratch)
+  end)
+  if vim.api.nvim_win_is_valid(source_win) then
+    vim.wo[source_win].winfixbuf = false
+    vim.api.nvim_win_set_buf(source_win, bufnr)
+    vim.api.nvim_win_set_cursor(source_win, cursor)
+    vim.wo[source_win].winfixbuf = was_fixed
+  end
+  if vim.api.nvim_buf_is_valid(scratch) then vim.api.nvim_buf_delete(scratch, { force = true }) end
+  if not ok then
+    require("core.notify").notify("kulala_schema_failed", tostring(error), { title = "Kulala GraphQL" })
+  elseif result and result.ok == true then
+    require("core.notify").notify(
+      "kulala_schema_downloaded",
+      (result.fromCache and "Already cached: " or "Downloaded: ") .. tostring(result.host or "unknown host"),
+      { title = "Kulala GraphQL" }
+    )
+  else
+    require("core.notify").notify("kulala_schema_failed", tostring(error or (result and result.error) or "unknown error"), {
+      title = "Kulala GraphQL",
+    })
+  end
+end
+
 ---@param bufnr integer
 function M.setup_buffer(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  if not vim.api.nvim_buf_is_valid(bufnr) or vim.b[bufnr].kulala_configured then return end
+  if not vim.api.nvim_buf_is_valid(bufnr) then return end
   if vim.b[bufnr].kulala_synthetic or vim.api.nvim_buf_get_name(bufnr):match("^kulala://") then return end
 
   vim.b[bufnr].kulala_configured = true
@@ -39,7 +115,15 @@ function M.setup_buffer(bufnr)
   end, vim.tbl_extend("force", opts, {
     desc = "Kulala: Select Environment",
   }))
-  map("n", "<leader>kg", "download_graphql_schema", "Download GraphQL Schema", true)
+  pcall(vim.keymap.del, "n", "<leader>kg", { buffer = bufnr })
+  vim.keymap.set("n", "<leader>kg", function()
+    local source_buf = vim.api.nvim_get_current_buf()
+    require("plugins.kulala.environment").with_active(source_buf, function()
+      download_graphql_schema(source_buf)
+    end)
+  end, vim.tbl_extend("force", opts, {
+    desc = "Kulala: Download GraphQL Schema (Environment)",
+  }))
   vim.keymap.set("n", "<leader>ks", function()
     local source_buf = vim.api.nvim_get_current_buf()
     require("plugins.kulala.environment").with_active(source_buf, function()

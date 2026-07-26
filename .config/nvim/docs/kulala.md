@@ -313,12 +313,11 @@ cursor อยู่ใน embedded GraphQL เพื่อไม่ให้ผ�
 
 ก่อนใช้ GraphQL completion:
 
-1. ใช้ method `GRAPHQL` ห้ามใช้ `POST` แทน
-2. วาง cursor ภายใน request
-3. กด `<leader>kg`
-4. รอข้อความว่า schema ถูกดาวน์โหลดเข้า cache ของ `kulala-core`
-5. กด `<leader>ks` เพื่อค้น root fields ของทั้ง Query และ Mutation
-6. ดู named return type, arguments, description และ child fields ใน preview
+1. เลือก environment ด้วย `<leader>ke` และตรวจว่า environment มี `URL` ของ GraphQL server
+2. กด `<leader>kg` ได้จากทุกบรรทัดใน HTTP buffer; ไม่จำเป็นต้องอยู่ใน request block
+3. รอ notification ว่า schema ถูกดาวน์โหลดเข้า cache ของ `kulala-core`
+4. กด `<leader>ks` จาก HTTP buffer เพื่อค้น root fields ของทั้ง Query และ Mutation
+5. ดู named return type, arguments, description และ child fields ใน preview
    (ข้อมูลของแต่ละรายการจะโหลดเมื่อเลือกและ cache ไว้ตลอดอายุ picker)
    จากนั้นกด Enter เพื่อแทรกชื่อ root field
 7. หรือกลับเข้า insert mode แล้วเรียก completion ภายใน selection set
