@@ -2,13 +2,26 @@
 set -e
 
 # devcontainer/install-dotfiles
-# POSIX-compliant shell script to install and configure zsh and neovim in dev containers.
+# Install tools once and sync changing dotfiles on every container start.
 
-echo "🚀 Starting DevContainer Dotfiles installation..."
+SETUP_MODE="${1:---all}"
+
+case "$SETUP_MODE" in
+    --all|--install-only|--sync-only)
+        ;;
+    *)
+        echo "Usage: $0 [--all|--install-only|--sync-only]" >&2
+        exit 2
+        ;;
+esac
+
+echo "🚀 Starting DevContainer Dotfiles setup ($SETUP_MODE)..."
 
 # Determine script directory
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
+
+if [ "$SETUP_MODE" != "--sync-only" ]; then
 
 # 1. Detect OS/Package Manager and privilege level
 SUDO=""
@@ -230,6 +243,10 @@ if [ ! -d "$ZSH_CUSTOM/plugins/zsh-syntax-highlighting" ]; then
     git clone https://github.com/zsh-users/zsh-syntax-highlighting.git "$ZSH_CUSTOM/plugins/zsh-syntax-highlighting"
 fi
 
+fi
+
+if [ "$SETUP_MODE" != "--install-only" ]; then
+
 # 7. Copy configuration files (avoiding broken symlinks in transient containers)
 echo "📋 Copying configuration files..."
 mkdir -p "$HOME/.config"
@@ -271,6 +288,10 @@ if command -v nvim >/dev/null 2>&1; then
     nvim --headless "+PackRevert" +qa || true
 fi
 
+fi
+
+if [ "$SETUP_MODE" != "--sync-only" ]; then
+
 # 9. Bootstrap Codex CLI if /codex-home is mounted
 if [ -d "/codex-home" ]; then
     export CODEX_HOME=/codex-home
@@ -285,6 +306,8 @@ if [ -d "/codex-home" ]; then
     else
         echo "✅ Codex CLI is already installed in /codex-home."
     fi
+fi
+
 fi
 
 echo "🎉 DevContainer Dotfiles Setup Complete!"

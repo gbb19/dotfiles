@@ -957,6 +957,8 @@ dev-up() {
   local container_id
   local user_name
   local workdir
+  local setup_stamp
+  local setup_mode
 
   local -a mount_args
   local -a docker_args
@@ -1034,6 +1036,14 @@ dev-up() {
     _dev_primary_container_id "$ws_dir" running
   )" || return
 
+  setup_stamp="$codex_state/install-${container_id}.complete"
+  setup_mode="--sync-only"
+
+  if [[ ! -f "$setup_stamp" ||
+        "${DEV_UP_FORCE_SETUP:-0}" == "1" ]]; then
+    setup_mode="--all"
+  fi
+
   user_name="$(
     _dev_remote_user "$container_id"
   )" || return
@@ -1087,8 +1097,17 @@ dev-up() {
 
       export PATH="$HOME/.local/bin:$PATH"
 
-      exec /opt/personal-dotfiles/setup/setup_devcontainer.sh
-    ' || return
+      exec /opt/personal-dotfiles/setup/setup_devcontainer.sh "$@"
+    ' \
+    dev-setup \
+    "$setup_mode" || return
+
+  if [[ "$setup_mode" == "--all" ]]; then
+    touch "$setup_stamp" || {
+      echo "Warning: Could not record completion of devcontainer installation." >&2
+      return 1
+    }
+  fi
 }
 
 # -----------------------------------------------------------------------------
