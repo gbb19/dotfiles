@@ -15,6 +15,9 @@ require("plugins.snacks")
 require("plugins.lualine")
 -- nvim-treesitter's current rewrite does not support lazy loading.
 require("plugins.treesitter")
+-- Register HTTP file detection and the on-demand Kulala loader before
+-- BufReadPre so its LSP hooks exist by the time FileType fires.
+require("plugins.kulala.loader").setup()
 
 -- Lazy load file-buffer tooling on first file buffer read/create
 vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile" }, {

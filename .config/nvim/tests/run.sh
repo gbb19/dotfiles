@@ -18,6 +18,11 @@ for script in \
   tests/dadbod_runtime.lua \
   tests/dadbod_immediate_load.lua \
   tests/lsp_config.lua \
+  tests/kulala_config.lua \
+  tests/kulala_progress.lua \
+  tests/kulala_schema.lua \
+  tests/kulala_statusline.lua \
+  tests/kulala_lsp.lua \
   tests/plugin_entrypoints.lua \
   tests/module_cycles.lua
 do

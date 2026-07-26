@@ -1,0 +1,66 @@
+local failures = {}
+local assertions = 0
+
+local function check(condition, message)
+  assertions = assertions + 1
+  if not condition then failures[#failures + 1] = message end
+end
+
+local original_buf = vim.api.nvim_get_current_buf()
+local original_selected_env = vim.g.kulala_selected_env
+local statusline = require("plugins.kulala.statusline")
+
+local request_buf = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_set_current_buf(request_buf)
+vim.bo[request_buf].filetype = "http"
+
+local loaded, load_error = pcall(require, "plugins.kulala")
+check(loaded, "Kulala configuration failed to load: " .. tostring(load_error))
+
+if loaded then
+  require("kulala").set_selected_env("Penstock-Dev")
+  check(statusline.environment() == "Penstock-Dev", "statusline should read the selected Kulala environment")
+  check(statusline.status() == "ENV Penstock-Dev", "statusline should label the active environment")
+  check(statusline.color() == "DiagnosticInfo", "non-production environments should use the info highlight")
+
+  local lualine_config = require("lualine").get_config()
+  local configured = vim.iter(lualine_config.sections.lualine_x):any(function(component)
+    return type(component) == "table"
+      and component[1] == statusline.status
+      and component.color == statusline.color
+  end)
+  check(configured, "lualine_x should contain the lazy-safe Kulala environment component")
+
+  require("lualine").refresh({ place = { "statusline" } })
+  vim.wait(100)
+  local rendered = vim.api.nvim_eval_statusline(vim.o.statusline, {
+    winid = vim.api.nvim_get_current_win(),
+  }).str
+  check(rendered:find("ENV Penstock-Dev", 1, true) ~= nil, "rendered lualine should show the active environment")
+
+  require("kulala").set_selected_env("production")
+  check(statusline.status() == "ENV production", "statusline should update after environment changes")
+  check(statusline.color() == "DiagnosticError", "production-like environments should use the error highlight")
+
+  vim.bo[request_buf].filetype = "rest"
+  check(statusline.status() == "ENV production", "REST buffers should show the Kulala environment")
+
+  vim.bo[request_buf].filetype = "lua"
+  check(statusline.environment() == nil, "non-HTTP buffers should not resolve a Kulala environment")
+  check(statusline.status() == "", "non-HTTP buffers should hide the Kulala component")
+end
+
+vim.g.kulala_selected_env = original_selected_env
+vim.api.nvim_set_current_buf(original_buf)
+vim.api.nvim_buf_delete(request_buf, { force = true })
+
+if #failures > 0 then
+  io.stderr:write(("Kulala statusline test failed (%d/%d):\n- %s\n"):format(
+    #failures,
+    assertions,
+    table.concat(failures, "\n- ")
+  ))
+  vim.cmd("cquit 1")
+end
+
+print(("Kulala statusline test passed: %d assertions"):format(assertions))

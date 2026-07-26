@@ -21,12 +21,18 @@ The suite currently covers:
   mappings, and immediate SQL-buffer loading.
 - Native LSP configuration, Mason server-name validity, SQL completion context,
   and cross-buffer completion-cache isolation.
-- Sixteen plugin entrypoints and the full Lua module graph.
+- Kulala options, HTTP-buffer keymaps, public/private environment inheritance,
+  nearest-subdirectory overrides, real `.http` file detection,
+  `kulala-core-lsp` attachment, schema explorer, Fidget request progress, and
+  active-environment lualine rendering.
+- Twenty-one plugin entrypoints and the full Lua module graph.
 
 The tests use the plugins installed in Neovim's data directory. They are useful
 integration and characterization tests, but are not hermetic: they do not prove
 that a fresh machine can download every dependency, that an LSP attaches to a
 real project, or that every interactive picker/session/DAP workflow works.
+They also do not send a real HTTP request or prove that a remote GraphQL server
+allows schema introspection; verify those interactively with `docs/kulala.md`.
 
 ## Performance
 
@@ -36,11 +42,21 @@ benchmark.
 
 On 2026-07-26 with Neovim 0.12.4, three warm headless runs measured:
 
-- Empty startup: 30.2–31.2 ms.
-- Opening `init.lua`: 107.3–108.1 ms.
+- Empty startup: 31.7–32.7 ms.
+- Opening `init.lua`: 108.3–109.7 ms.
 
 Investigate meaningful regressions against this baseline. Do not treat a fixed
 100 ms threshold across different machines as correctness.
+
+The Kulala loader added on the same date is registered at startup but does not
+add the plugin package until an HTTP path or scratchpad is used. Its module
+load measured about 0.12 ms in `--startuptime`; paired runs with a no-op loader
+overlapped within normal run-to-run variance. Re-run the full baseline rather
+than attributing machine-wide timing drift to that isolated number.
+
+The lualine environment wrapper preserves that lazy-loading boundary;
+characterization verifies that neither Kulala module is loaded during normal
+startup.
 
 ## Health checks
 

@@ -20,6 +20,7 @@ if ok then
     { "<leader>f",  group = "Find/Search" },
     { "<leader>g",  group = "Git" },
     { "<leader>go", group = "Git Diff Base" },
+    { "<leader>k",  group = "Kulala / HTTP" },
     { "<leader>r",  group = "Database" },
     { "<leader>s",  group = "Session" },
     { "<leader>t",  group = "Task Runner" },

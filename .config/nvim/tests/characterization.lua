@@ -40,6 +40,7 @@ local expected_keymaps = {
   { "n", " gD", "Open Git Diffview" },
   { "n", " yp", "Copy Relative File Path" },
   { "n", " br", "Rename Buffer/File" },
+  { "n", " kb", "Kulala: Open Scratchpad" },
 }
 
 for _, expected in ipairs(expected_keymaps) do
@@ -70,6 +71,7 @@ for _, group in ipairs({
   "LazyColorizer",
   "LazyDadbod",
   "LazyMarkdown",
+  "LazyKulala",
   "LazyWhichKey",
   "LazySession",
   "AutoReloadFiles",
@@ -81,6 +83,8 @@ check(Snacks ~= nil, "Snacks global is unavailable")
 check(Snacks and Snacks.config.bigfile.enabled == true, "Snacks bigfile is not enabled")
 check(Snacks and Snacks.config.picker.enabled == true, "Snacks picker is not enabled")
 check(Snacks and Snacks.config.input.enabled == true, "Snacks input is not enabled")
+check(package.loaded["plugins.kulala"] == nil, "Kulala should stay unloaded without an HTTP path or scratchpad")
+check(package.loaded["kulala"] == nil, "lualine environment component must not eagerly load Kulala")
 
 local clear_pattern
 local clear_search
@@ -149,6 +153,14 @@ if session_ok then
   check(
     vim.tbl_contains(session_config.close_filetypes_on_save, "snacks_picker"),
     "transient picker buffers should close before session save"
+  )
+  check(
+    vim.tbl_contains(session_config.close_filetypes_on_save, "kulala_ui"),
+    "Kulala response buffers should close before session save"
+  )
+  check(
+    vim.tbl_contains(session_config.close_filetypes_on_save, "kulala_ws_input"),
+    "Kulala websocket input buffers should close before session save"
   )
 end
 

@@ -31,6 +31,8 @@ if ok then
       "oil",
       "overseer_list",
       "dbout",
+      "kulala_ui",
+      "kulala_ws_input",
     },
     pre_save_cmds = {
       function()
@@ -68,4 +70,3 @@ if ok then
   vim.keymap.set("n", "<leader>sr", "<cmd>AutoSession restore<cr>", { desc = "Restore Session (Current Directory)" })
   vim.keymap.set("n", "<leader>ss", "<cmd>AutoSession search<cr>", { desc = "Search / Load Session" })
 end
-

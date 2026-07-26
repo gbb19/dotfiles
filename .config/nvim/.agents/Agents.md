@@ -39,6 +39,7 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
 ├── docs/
 │   ├── dependencies.md
 │   ├── git-performance.md
+│   ├── kulala.md
 │   ├── upstream.md
 │   └── verification.md
 ├── ftplugin/
@@ -64,6 +65,7 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
         ├── lsp/
         │   └── servers/
         ├── dadbod/
+        ├── kulala/
         ├── diffview/
         └── ...
 ```
@@ -97,6 +99,7 @@ Owner ของ notification คือ `lua/core/notify.lua`; `lua/core/utils.lu
 | First file | `BufReadPre`/`BufNewFile`, once | fidget, conform, gitsigns, bufferline, LSP, treesitter-context, surround |
 | Insert | `InsertEnter`, once | autopairs |
 | Filetype | frontend/SQL/Markdown | colorizer, Dadbod, render-markdown |
+| HTTP path/on demand | matching `BufReadPre`/`BufNewFile` or scratchpad key | Kulala |
 | Deferred | `VimEnter` | which-key, auto-session |
 | On demand | command/keymap wrapper | Diffview, Oil, Overseer, DAP |
 
@@ -145,6 +148,8 @@ Language module contract:
 - formatter ใช้ project-local executable หรือ system `PATH` เพื่อให้ version
   ตรงกับ project; นี่เป็น repository policy ไม่ใช่ข้อจำกัดของ Mason
 - GraphQL และ Tailwind เป็น opt-in ผ่าน `vim.g.project_lsp_servers`
+- GraphQL ใน `.graphql` ใช้ project GraphQL LSP; GraphQL ที่ฝังใน `.http`
+  ใช้ Kulala built-in LSP อย่า attach ทั้งสอง client ทับ HTTP buffer
 - PostgreSQL LSP ถูกติดตั้งผ่าน Mason แต่เริ่มแบบ dynamic หลัง Dadbod เชื่อมต่อ
 
 ## 7. Treesitter และ external dependencies
@@ -202,6 +207,11 @@ static caching, live non-caching, cursor restoration และ clear-search beha
 อย่าใช้ชื่อ compatibility เก่า `bypass_session_save_file_types` ในโค้ดใหม่
 terminal buffers รองรับผ่าน `sessionoptions` ของ auto-session; อย่าห้ามแบบ
 เหมารวมโดยไม่มี bug reproduction
+
+Kulala UI session restoration ถูกปิดไว้เพื่อหลีกเลี่ยง ordering ระหว่าง
+filetype lazy loading กับ auto-session และ `kulala_ui`/`kulala_ws_input`
+ถูกปิดก่อน save session ส่วน runtime globals ของ `kulala-core` persist แยกจาก
+editor session
 
 ## 11. Definition of Done
 

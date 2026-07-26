@@ -3,6 +3,7 @@ vim.pack.add({
   "https://github.com/nvim-lualine/lualine.nvim",
 })
 
+local kulala_statusline = require("plugins.kulala.statusline")
 
 -- Custom Git Blame component for statusline (displays quietly at the bottom)
 local function git_blame()
@@ -128,6 +129,10 @@ lualine.setup({
     lualine_b = { "branch", "diff", "diagnostics" },
     lualine_c = {},
     lualine_x = {
+      {
+        kulala_statusline.status,
+        color = kulala_statusline.color,
+      },
       db_status,
       {
         git_blame,
@@ -166,12 +171,12 @@ lualine.setup({
   },
 })
 
--- Force instant lualine status refresh when switching between buffers/windows
+-- Force instant domain-status refresh when switching between buffers/windows.
 vim.api.nvim_create_autocmd({ "BufEnter", "WinEnter", "BufWinEnter" }, {
   pattern = "*",
   callback = function()
     local ft = vim.bo.filetype
-    if ft == "sql" or ft == "dbout" or ft == "explain" then
+    if ft == "sql" or ft == "dbout" or ft == "explain" or ft == "http" or ft == "rest" then
       pcall(function() require("lualine").refresh() end)
     end
   end,

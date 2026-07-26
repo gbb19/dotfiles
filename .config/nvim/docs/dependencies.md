@@ -50,6 +50,21 @@ these tools instead of assuming that all plugins use prebuilt binaries.
 - `postgres-language-server`: optional PostgreSQL LSP, installed as
   `postgres_lsp` through Mason.
 
+## HTTP and GraphQL requests
+
+Kulala requires:
+
+- Neovim 0.12 or newer.
+- `git` to download the `kulala-http` parser and queries.
+- `curl` to download the `kulala-core` backend.
+- `tree-sitter` CLI to generate the HTTP parser.
+- A supported `kulala-core` architecture: x86_64 or arm64 on macOS/Linux, or
+  x86_64 on Windows.
+
+The backend is downloaded on first use unless `kulala_core.path` points to a
+managed binary. Project setup, environment/private files, GraphQL schema
+completion, and request keymaps are documented in `docs/kulala.md`.
+
 Run `:checkhealth` in an interactive Neovim session after provisioning a new
 machine. Headless health output can report expected UI, clipboard, tmux, or
 optional image-tool warnings.

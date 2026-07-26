@@ -14,6 +14,7 @@ or Treesitter behavior:
 - blink.cmp: <https://cmp.saghen.dev/>
 - Snacks picker: <https://github.com/folke/snacks.nvim/blob/main/docs/picker.md>
 - auto-session: <https://github.com/rmagatti/auto-session>
+- Kulala HTTP/GraphQL client: <https://github.com/mistweaverco/kulala.nvim>
 
 Repository policy:
 
@@ -28,3 +29,6 @@ Repository policy:
   support lazy loading.
 - blink.cmp tracks the version 1 range so supported systems can use release
   binaries without a Rust toolchain.
+- Kulala tracks the version 6 range. Read `:help kulala.NEWS` and validate
+  environment, GraphQL schema, and scripting syntax against the locked
+  revision before changing workflows.

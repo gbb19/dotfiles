@@ -1,0 +1,569 @@
+# Kulala HTTP and GraphQL workflow
+
+คู่มือนี้อธิบาย workflow ที่ config ชุดนี้ตั้งไว้ให้
+[kulala.nvim](https://github.com/mistweaverco/kulala.nvim) โดยอ้างอิง revision
+ที่บันทึกใน `nvim-pack-lock.json` เป็นหลัก หากตัวอย่างจากอินเทอร์เน็ตขัดกับ
+`:help kulala` ให้ยึด help และ source ของ revision ที่ติดตั้งอยู่
+
+## Quick start
+
+ต้องมี:
+
+- Neovim 0.12 ขึ้นไป
+- `git`, `curl` และ `tree-sitter` CLI
+- network access ในครั้งแรก เพื่อให้ `vim.pack` ติดตั้ง plugin และให้ Kulala
+  ดาวน์โหลด `kulala-core` กับ HTTP parser
+
+สร้าง project ขั้นต่ำ:
+
+```text
+my-api/
+├── .gitignore
+├── http-client.env.json
+├── http-client.private.env.example.json
+├── http-client.private.env.json
+└── http/
+    └── health.http
+```
+
+เพิ่ม private file ลง `.gitignore`:
+
+```gitignore
+http-client.private.env.json
+```
+
+ชื่อ pattern ที่ไม่มี `/` ครอบคลุมไฟล์ชื่อนี้ใน subdirectory ด้วย
+
+สร้าง `http-client.env.json`:
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/mistweaverco/kulala.nvim/main/schemas/http-client.env.schema.json",
+  "$kulalaShared": {
+    "$kulalaDefaultHeaders": {
+      "Accept": "application/json"
+    }
+  },
+  "local": {
+    "API_URL": "http://localhost:3000"
+  },
+  "dev": {
+    "API_URL": "https://api.dev.example.com"
+  }
+}
+```
+
+สร้าง template ที่ commit ได้ชื่อ `http-client.private.env.example.json`:
+
+```json
+{
+  "local": {
+    "API_TOKEN": ""
+  },
+  "dev": {
+    "API_TOKEN": ""
+  }
+}
+```
+
+จากนั้น copy และใส่ค่าจริง:
+
+```sh
+cp http-client.private.env.example.json http-client.private.env.json
+```
+
+ตัวอย่าง `http/health.http`:
+
+```http
+### Health
+GET {{API_URL}}/health HTTP/1.1
+Authorization: Bearer {{API_TOKEN}}
+```
+
+เปิดไฟล์ เลือก environment ด้วย `<leader>ke` แล้วส่ง request ด้วย
+`<leader>kr` ค่าเริ่มต้นของ config คือ `local` และการเลือก environment
+ถูกเก็บแยกต่อ buffer เพื่อป้องกันการสลับ environment ของไฟล์อื่นโดยไม่ตั้งใจ
+เมื่ออยู่ใน `.http`/`.rest` lualine จะแสดง `ENV <name>` ของ environment ที่
+active อยู่; ชื่อที่มีคำว่า `prod` จะแสดงด้วยสี error เพื่อเตือนก่อนส่ง request
+
+Response UI เปิด body แบบขยายทั้งหมด แม้ Kulala จะใช้ indent folds ภายใน
+window นั้น หากต้องการเปิด/ปิด folding ชั่วคราวให้กด `zi` ใน response window
+
+เมื่อเริ่มส่ง request Fidget จะแสดง spinner พร้อม method, environment และชื่อ
+request (ถ้ามี) เมื่อเสร็จแล้วจะแสดง HTTP status กับเวลาที่ใช้
+
+## Keymaps
+
+`<leader>k` เป็น namespace ของ Kulala ส่วน Dadbod ยังคงใช้ `<leader>r`
+
+| Keymap | Scope | การทำงาน |
+|---|---|---|
+| `<leader>kb` | global | เปิด HTTP scratchpad |
+| `<leader>kr` | HTTP buffer | ส่ง request ใต้ cursor หรือ visual selection |
+| `<leader>ka` | HTTP buffer | ส่งทุก request ใน buffer |
+| `<leader>kl` | HTTP buffer | ส่ง request ล่าสุดซ้ำ |
+| `<leader>kf` | HTTP buffer | ค้นหา named request |
+| `<leader>ke` | HTTP buffer | เลือก environment |
+| `<leader>kg` | HTTP buffer | ดาวน์โหลด GraphQL schema |
+| `<leader>ks` | HTTP buffer | ค้น Query/Mutation พร้อม preview docs และแทรก field |
+| `<leader>ki` | HTTP buffer | ดู request หลัง resolve variables แล้ว |
+| `<leader>ko` | HTTP buffer | เปิด response UI |
+| `<leader>kc` | HTTP buffer | copy request เป็น cURL |
+| `<leader>kn` | HTTP buffer | ไป request ถัดไป |
+| `<leader>kp` | HTTP buffer | ไป request ก่อนหน้า |
+
+ภายใน response UI ใช้:
+
+- `H`, `B`, `A`, `V`, `O`, `S`, `R` เพื่อเปลี่ยน pane
+- `[` และ `]` เพื่อดู response ก่อนหน้า/ถัดไป
+- `<CR>` เพื่อกลับไป request
+- `<C-c>` เพื่อหยุด request
+- `q` เพื่อปิด
+- `?` เพื่อเปิด help ของ UI
+
+## REST requests
+
+แบ่ง request ด้วย `###` และตั้งชื่อทุก request ที่ต้องค้นหา, import, อ้าง
+response หรือเก็บ example:
+
+```http
+### GetUser
+GET {{API_URL}}/users/{{USER_ID}} HTTP/1.1
+Authorization: Bearer {{API_TOKEN}}
+
+###
+
+### UpdateUser
+PATCH {{API_URL}}/users/{{USER_ID}} HTTP/1.1
+Authorization: Bearer {{API_TOKEN}}
+Content-Type: application/json
+
+{
+  "displayName": "New name"
+}
+```
+
+ตัวแปรที่ขึ้นต้นด้วย `@` อยู่ใน document:
+
+```http
+@USER_ID = 42
+```
+
+ค่าคงที่ของ project และ environment ควรอยู่ใน `http-client.env.json`
+ส่วน secret ควรอยู่ใน `http-client.private.env.json`
+
+## GraphQL requests และ completion
+
+ใช้ `.http` เมื่อต้องส่ง request และใช้ `.graphql`/`.gql` สำหรับ schema,
+fragments หรือ operation source ที่ GraphQL LSP ของ project ดูแล
+
+```http
+### GetUser
+GRAPHQL {{GRAPHQL_URL}} HTTP/1.1
+Authorization: Bearer {{API_TOKEN}}
+Content-Type: application/json
+
+query GetUser($id: ID!) {
+  user(id: $id) {
+    id
+    displayName
+  }
+}
+
+{
+  "id": "42"
+}
+```
+
+Kulala จะให้ HTTP และ embedded GraphQL completion ผ่าน built-in LSP ส่วน
+`blink.cmp` ใช้ LSP source ที่ config มีอยู่แล้ว
+
+ก่อนใช้ GraphQL completion:
+
+1. ใช้ method `GRAPHQL` ห้ามใช้ `POST` แทน
+2. วาง cursor ภายใน request
+3. กด `<leader>kg`
+4. รอข้อความว่า schema ถูกดาวน์โหลดเข้า cache ของ `kulala-core`
+5. กด `<leader>ks` เพื่อค้น root fields ของทั้ง Query และ Mutation
+6. ดู arguments/type/description ใน preview และกด Enter เพื่อแทรกชื่อ field
+7. หรือกลับเข้า insert mode แล้วเรียก completion ภายใน selection set
+
+Schema cache ของ revision นี้อยู่ใน persistent store ของ `kulala-core` และ
+ใช้ `host[:port]` เป็น key ไม่ได้สร้าง `*.graphql-schema.json` ข้าง `.http`
+ดังนั้น endpoint หลายตัวที่ใช้ host และ port เดียวกันแต่คนละ path จะใช้ cache
+ร่วมกัน
+
+หาก endpoint ปิด introspection ให้จัดเตรียม schema ผ่าน workflow ของ project
+GraphQL LSP แทนการพยายามดาวน์โหลดจาก production
+
+GraphQL LSP เดิมไม่ถูก attach กับ `.http` เพราะไม่เข้าใจ URL, headers,
+environment และ HTTP request delimiters:
+
+```text
+*.graphql / *.gql  -> project GraphQL LSP
+*.http / *.rest    -> Kulala LSP, รวม embedded GraphQL
+```
+
+## Environment และ private secrets
+
+public และ private file ใช้ environment name กับ variable name ชุดเดียวกันได้:
+
+`http-client.env.json`:
+
+```json
+{
+  "local": {
+    "GRAPHQL_URL": "http://localhost:4100/graphql"
+  },
+  "dev": {
+    "GRAPHQL_URL": "https://identity.dev.example.com/graphql"
+  }
+}
+```
+
+`http-client.private.env.json`:
+
+```json
+{
+  "local": {
+    "API_TOKEN": "local-token"
+  },
+  "dev": {
+    "API_TOKEN": "dev-token"
+  }
+}
+```
+
+request ใช้ชื่อเดียวโดยไม่ต้องมีเงื่อนไข:
+
+```http
+Authorization: Bearer {{API_TOKEN}}
+```
+
+เมื่อเลือก `local` จะได้ local token และเมื่อเลือก `dev` จะได้ dev token
+
+Kulala ค้นทั้ง `http-client.env.json` และ
+`http-client.private.env.json` ย้อนขึ้นไปตาม parent directories ภายใน
+repository แล้ว merge จากระดับบนลงมาระดับใกล้ `.http`:
+
+```text
+repository public/private
+        ↓ override
+service public/private
+        ↓ override
+request subdirectory public/private
+```
+
+private file ถูก merge หลัง public file จึงสามารถ override key เดียวกันได้
+แต่ควรประกาศ secret เฉพาะใน private file เพื่อลดโอกาส commit ค่าจริง
+
+## หลาย independent projects
+
+ให้แต่ละ repository เป็น security boundary ของตัวเอง:
+
+```text
+Projects/
+├── ecommerce/
+│   ├── http-client.env.json
+│   ├── http-client.private.env.json
+│   └── http/
+├── internal-tools/
+│   ├── http-client.env.json
+│   ├── http-client.private.env.json
+│   └── http/
+└── payment-platform/
+    ├── http-client.env.json
+    ├── http-client.private.env.json
+    └── http/
+```
+
+ไม่ควรวาง private env ไว้ที่ `Projects/` เพื่อแชร์ทุก repository เพราะชื่อ
+environment และ token อาจถูกนำไปใช้ผิด project สำหรับค่าที่ต้องแชร์ทุก
+project จริง ๆ ให้ใช้ system environment อย่างระมัดระวัง
+
+## หนึ่ง project ที่มีหลาย backend services
+
+วางค่าร่วมที่ root และ override endpoint/secret ในแต่ละ service:
+
+```text
+ecommerce/
+├── .gitignore
+├── http-client.env.json
+├── http-client.private.env.example.json
+└── services/
+    ├── gateway/
+    │   ├── schema.graphql
+    │   └── http/
+    │       ├── http-client.env.json
+    │       ├── http-client.private.env.example.json
+    │       ├── http-client.private.env.json
+    │       └── gateway.http
+    ├── identity/
+    │   ├── schema.graphql
+    │   └── http/
+    │       ├── http-client.env.json
+    │       ├── http-client.private.env.example.json
+    │       ├── http-client.private.env.json
+    │       ├── auth.http
+    │       └── users.http
+    └── billing/
+        ├── schema.graphql
+        └── http/
+            ├── http-client.env.json
+            ├── http-client.private.env.example.json
+            ├── http-client.private.env.json
+            └── invoices.http
+```
+
+root public env:
+
+```json
+{
+  "$kulalaShared": {
+    "ORGANIZATION": "example",
+    "$kulalaDefaultHeaders": {
+      "Accept": "application/json"
+    }
+  },
+  "local": {
+    "ENV_NAME": "local"
+  },
+  "dev": {
+    "ENV_NAME": "dev"
+  }
+}
+```
+
+`services/identity/http/http-client.env.json`:
+
+```json
+{
+  "local": {
+    "GRAPHQL_URL": "http://localhost:4100/graphql"
+  },
+  "dev": {
+    "GRAPHQL_URL": "https://identity.dev.example.com/graphql"
+  }
+}
+```
+
+`services/identity/http/http-client.private.env.json`:
+
+```json
+{
+  "local": {
+    "API_TOKEN": "identity-local-token"
+  },
+  "dev": {
+    "API_TOKEN": "identity-dev-token"
+  }
+}
+```
+
+ไฟล์ใน identity จะได้รับ `ORGANIZATION` กับ `ENV_NAME` จาก root และ
+`GRAPHQL_URL`/`API_TOKEN` จาก identity โดยอัตโนมัติ
+
+## การส่งค่าระหว่าง requests และ files
+
+เลือกกลไกให้ตรงอายุของข้อมูล:
+
+| ข้อมูล | กลไก |
+|---|---|
+| endpoint และค่าคงที่ | public environment file |
+| API key/client secret | private environment file |
+| ค่าร่วมใน document | `@VARIABLE` หรือ `### Shared` |
+| response ของ named request | request reference |
+| flow จากอีก `.http` | `import` และ `run` |
+| ค่าชั่วคราวใน request เดียว | `request.variables` |
+| runtime value ข้ามไฟล์/restart | `client.global` |
+
+อ้าง response ของ named request:
+
+```http
+### Login
+POST {{API_URL}}/login HTTP/1.1
+Content-Type: application/json
+
+{
+  "username": "{{USERNAME}}",
+  "password": "{{PASSWORD}}"
+}
+
+###
+
+### Profile
+GET {{API_URL}}/me HTTP/1.1
+Authorization: Bearer {{Login.response.body.$.token}}
+```
+
+ต้องรัน `Login` ก่อน มิฉะนั้น reference ที่ resolve ไม่ได้อาจถูกส่งเป็น
+ข้อความเดิม ใช้ `run #Login` เมื่อต้องการสร้าง flow ที่สั่งครั้งเดียว
+
+นำ request จากไฟล์อื่นและสั่ง dependency ก่อน request หลัก:
+
+```http
+import ./shared/auth.http
+
+### ProfileFlow
+run #Login
+
+GET {{API_URL}}/me HTTP/1.1
+```
+
+ถ้าต้องส่งค่าที่สร้างตอน runtime ข้ามไฟล์ ให้ auth request เก็บค่า:
+
+```http
+### Login
+POST {{API_URL}}/login HTTP/1.1
+Content-Type: application/json
+
+{
+  "username": "{{USERNAME}}",
+  "password": "{{PASSWORD}}"
+}
+
+> {%
+  const key = "ecommerce." + request.environment.get("ENV_NAME") + ".auth-token";
+  client.global.set(key, response.body.json.token);
+%}
+```
+
+และ request ในอีกไฟล์ดึงมาเป็น request-scoped variable:
+
+```http
+### Profile
+< {%
+  const key = "ecommerce." + request.environment.get("ENV_NAME") + ".auth-token";
+  request.variables.set("AUTH_TOKEN", client.global.get(key));
+%}
+
+GET {{API_URL}}/me HTTP/1.1
+Authorization: Bearer {{AUTH_TOKEN}}
+```
+
+`client.global.set/get` persist ข้าม request และ Neovim restarts ผ่าน
+`kulala-core` จึงต้อง namespace ด้วย project และ environment เช่นตัวอย่าง
+ห้ามใช้ชื่อกว้างอย่าง `TOKEN` สำหรับหลาย project และควรล้างเมื่อหมดอายุ
+
+## Named response examples
+
+ใช้ `>>` เพื่อเขียน response โดยไม่ overwrite:
+
+```http
+### GetUser
+GET {{API_URL}}/users/42 HTTP/1.1
+
+>> ./examples/get-user/success.json
+```
+
+ตั้งชื่อ example ผ่าน path:
+
+```text
+examples/
+└── get-user/
+    ├── success.json
+    ├── not-found.json
+    └── unauthorized.json
+```
+
+ใช้ `>>!` เฉพาะเมื่อตั้งใจ overwrite:
+
+```http
+>>! ./examples/get-user/success.json
+```
+
+อย่า auto-save ทุก response และตรวจ token, cookie, email, PII หรือข้อมูลจริง
+ก่อน commit example
+
+## Assertions และ report
+
+เพิ่ม post-request script:
+
+```http
+### Health
+GET {{API_URL}}/health HTTP/1.1
+
+> {%
+  client.test("health endpoint", function() {
+    assert.responseHas("status", 200, "health should return 200");
+    assert.bodyHas("ok", "health response should contain ok");
+  });
+%}
+```
+
+หลังรัน request เปิด response UI แล้วกด `R` เพื่อดู report การใช้ JavaScript
+หรือ TypeScript scripts อาจต้องมี runtime/tooling เพิ่มตาม revision ของ
+`kulala-core`; inline Lua เป็นทางเลือกเมื่อ project ไม่ต้องการ JS tooling
+
+## Safety
+
+- `local` เป็น default environment ของ config นี้
+- ตรวจ environment ด้วย `<leader>ke` ก่อน mutation
+- ใช้ `<leader>ki` ตรวจ URL, headers และ substituted variables ก่อนยิง
+  production
+- อย่า commit `http-client.private.env.json`
+- อย่าใส่ secret ลง public env, `.http`, response examples หรือ assertions
+- ระวัง `client.global` เพราะ persist และมี scope กว้างกว่า buffer
+- ตั้งชื่อ request ให้ชัด เช่น `CreateUser` หรือ `DeleteInvoice`
+- อย่าใช้ `<leader>ka` กับ collection ที่มี mutation โดยไม่ได้อ่านทุก block
+
+## Troubleshooting
+
+### ไม่มี syntax highlighting หรือ Kulala ไม่โหลด
+
+ตรวจ:
+
+```vim
+:set filetype?
+:checkhealth vim.pack
+:lua require("kulala").version()
+```
+
+filetype ต้องเป็น `http` หรือ `rest` และ `tree-sitter` ต้องอยู่ใน `PATH`
+
+### ไม่มี completion ใน `.http`
+
+ตรวจ:
+
+```vim
+:LspInfo
+```
+
+ควรเห็น client ชื่อ `kulala-core-lsp` หลัง backend/parser พร้อมแล้ว ถ้าเป็น
+GraphQL ให้ตรวจว่าใช้ method `GRAPHQL` และดาวน์โหลด schema ด้วย
+`<leader>kg`
+
+### Environment ไม่ตรง
+
+1. กด `<leader>ke` แล้วตรวจ environment ที่เลือก
+2. ใช้ `<leader>ki` ดู resolved request
+3. ค้นหา public/private env ทุกระดับจาก directory ของ `.http` ย้อนถึง
+   repository root
+4. ตรวจว่า subdirectory file override key เดียวกับ root หรือไม่
+
+### แก้ env file แล้ว picker ยังเห็นค่าเก่า
+
+ปิดแล้วเปิด Environment Manager ใหม่ หากยังไม่เปลี่ยนให้ reopen buffer หรือ
+restart Neovim และตรวจว่าแก้ไฟล์ใน hierarchy ของ request ปัจจุบันจริง
+
+### Response UI ไม่ควรอยู่ใน session
+
+config ปิด Kulala session restoration และให้ auto-session ปิด
+`kulala_ui`/`kulala_ws_input` ก่อน save session ส่วน runtime globals ของ
+`kulala-core` persist แยกจาก editor session
+
+## Upstream help
+
+หลัง Kulala โหลดแล้ว ใช้:
+
+```vim
+:help kulala
+:help kulala.graphql
+:help kulala.dotenv-and-http-client.env.json-support
+:help kulala.request-variables
+:help kulala.import-and-run-http
+:help kulala.testing-and-reporting
+```
+
+revision ที่ใช้งานจริงดูจาก `nvim-pack-lock.json`; อัปเดต plugin ด้วย
+`:PackUpdate` แล้วอ่าน `:help kulala.NEWS` ก่อนปรับ workflow
