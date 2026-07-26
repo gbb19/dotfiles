@@ -1,6 +1,7 @@
 -- Compatibility boundary for Kulala public APIs and the few internal APIs this workflow needs.
 
 local M = {}
+local INSPECTION_BUFFER = "kulala://inspect"
 
 local function module(name)
   local ok, value = pcall(require, name)
@@ -30,6 +31,31 @@ function M.close_response_ui()
   local ui = module("kulala.ui")
   if ui and type(ui.close_kulala_buffer) == "function" then return pcall(ui.close_kulala_buffer) end
   return false
+end
+
+function M.inspection_buffer()
+  local bufnr = vim.fn.bufnr(INSPECTION_BUFFER)
+  return bufnr >= 0 and vim.api.nvim_buf_is_valid(bufnr) and bufnr or nil
+end
+
+function M.close_inspection(expected_buf)
+  local bufnr = M.inspection_buffer()
+  if not bufnr or (expected_buf and expected_buf ~= bufnr) then return false end
+  for _, win in ipairs(vim.fn.win_findbuf(bufnr)) do
+    if vim.api.nvim_win_is_valid(win) then pcall(vim.api.nvim_win_close, win, true) end
+  end
+  if vim.api.nvim_buf_is_valid(bufnr) then pcall(vim.api.nvim_buf_delete, bufnr, { force = true }) end
+  return true
+end
+
+function M.inspect_request_lines(bufnr)
+  local bridge = module("kulala.cmd.kulala_core_bridge")
+  if not bridge or type(bridge.inspect_request_at_cursor) ~= "function" then
+    return nil, "Kulala inspect API unavailable"
+  end
+  local ok, lines, error = pcall(bridge.inspect_request_at_cursor, bufnr)
+  if not ok then return nil, tostring(lines) end
+  return lines, error
 end
 
 function M.refresh_environment_catalog(bufnr, force, callback)

@@ -149,7 +149,7 @@ re-assert เฉพาะ managed result ของ B จึงไม่เข้
 | `<leader>kg` | HTTP buffer | ดาวน์โหลด GraphQL schema |
 | `<leader>ks` | HTTP buffer | ค้น Query/Mutation พร้อม preview type, arguments, child fields และ docs |
 | `<leader>kh` | HTTP/result buffer | เลือก response จาก history ของ source ปัจจุบัน |
-| `<leader>ki` | HTTP buffer | ดู request หลัง resolve variables แล้ว |
+| `<leader>ki` | HTTP buffer | ดู request หลัง resolve variables แบบ preview |
 | `<leader>ko` | HTTP buffer | เปิด result ล่าสุดของ source ปัจจุบัน |
 | `<leader>kc` | HTTP buffer | copy request เป็น cURL |
 | `<leader>kn` | HTTP buffer | ไป request ถัดไป |
@@ -169,6 +169,11 @@ re-assert เฉพาะ managed result ของ B จึงไม่เข้
 managed result ไม่ทำ shortcut `V` สำหรับ resolved-request verbose โดยตั้งใจ
 เพราะ view นั้นอาจมี authentication headers; หากต้องตรวจจริงให้กลับ source
 buffer แล้วใช้ `<leader>ki` อย่างชัดเจน
+
+resolved-request inspect เป็น non-focusable preview จึงไม่ดึง cursor ออกจาก
+source buffer และไม่ต้องเข้า float ไปกดปิด Preview จะปิดเมื่อขยับ cursor,
+เริ่ม insert, ออกจาก buffer/window หรือครบ 15 วินาที เพื่อลดเวลาที่ resolved
+headers และ secret ค้างบนหน้าจอ
 
 History นี้แยกตาม source buffer และอยู่ตลอดอายุ Neovim process เท่านั้น
 upstream global response store ยังเก็บไว้ภายในเพื่อไม่ให้ response variables,

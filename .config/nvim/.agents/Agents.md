@@ -186,6 +186,9 @@ Language module contract:
   transient response UI) ต้องถูกเรียกผ่าน `plugins.kulala.upstream` เท่านั้น
   เพื่อให้ upgrade compatibility มี boundary เดียว; feature modules ใช้ public
   API โดยตรงได้เมื่อเป็น documented contract
+- `plugins.kulala.inspect` ต้องแสดง resolved request เป็น non-focusable preview,
+  ปิดเมื่อ source cursor ขยับ/เข้า insert/ออกจาก buffer หรือ window และ timeout
+  ภายใน 15 วินาที เพราะ content อาจมี resolved secrets
 - PostgreSQL LSP ถูกติดตั้งผ่าน Mason แต่เริ่มแบบ dynamic หลัง Dadbod เชื่อมต่อ
 
 ## 7. Treesitter และ external dependencies

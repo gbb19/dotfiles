@@ -20,6 +20,7 @@ end
 function M.setup_buffer(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
   if not vim.api.nvim_buf_is_valid(bufnr) or vim.b[bufnr].kulala_configured then return end
+  if vim.api.nvim_buf_get_name(bufnr):match("^kulala://") then return end
 
   vim.b[bufnr].kulala_configured = true
   local opts = { buffer = bufnr, silent = true }
@@ -47,7 +48,14 @@ function M.setup_buffer(bufnr)
   end, vim.tbl_extend("force", opts, {
     desc = "Kulala: Search GraphQL Schema",
   }))
-  map("n", "<leader>ki", "inspect", "Inspect Resolved Request", true)
+  vim.keymap.set("n", "<leader>ki", function()
+    local source_buf = vim.api.nvim_get_current_buf()
+    require("plugins.kulala.environment").with_active(source_buf, function()
+      require("plugins.kulala.inspect").toggle()
+    end)
+  end, vim.tbl_extend("force", opts, {
+    desc = "Kulala: Inspect Resolved Request",
+  }))
   vim.keymap.set("n", "<leader>ko", function()
     require("plugins.kulala.results").open_latest()
   end, vim.tbl_extend("force", opts, {

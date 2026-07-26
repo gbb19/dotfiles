@@ -23,6 +23,13 @@ local function source_path(bufnr)
   return normalize(name)
 end
 
+local function is_request_buffer(bufnr)
+  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return false end
+  local filetype = vim.bo[bufnr].filetype
+  if filetype ~= "http" and filetype ~= "rest" then return false end
+  return not vim.api.nvim_buf_get_name(bufnr):match("^kulala://")
+end
+
 local function project_key(bufnr)
   local path = source_path(bufnr)
   if not path then
@@ -162,7 +169,8 @@ end
 
 function M.refresh(bufnr, force, callback)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  if not vim.api.nvim_buf_is_valid(bufnr) then
+  if not is_request_buffer(bufnr) then
+    if callback then callback(nil, bufnr) end
     return
   end
 
@@ -190,7 +198,7 @@ end
 
 function M.get(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  if not vim.api.nvim_buf_is_valid(bufnr) then
+  if not is_request_buffer(bufnr) then
     return nil
   end
 
@@ -286,7 +294,7 @@ function M.setup()
   vim.api.nvim_create_autocmd({ "BufEnter", "FileType" }, {
     group = group,
     callback = function(args)
-      if vim.bo[args.buf].filetype == "http" or vim.bo[args.buf].filetype == "rest" then
+      if is_request_buffer(args.buf) then
         M.refresh(args.buf, false)
       end
     end,
@@ -299,8 +307,7 @@ function M.setup()
       upstream.invalidate_environment_catalog()
       for bufnr, state in pairs(states) do
         if
-          vim.api.nvim_buf_is_valid(bufnr)
-          and (vim.bo[bufnr].filetype == "http" or vim.bo[bufnr].filetype == "rest")
+          is_request_buffer(bufnr)
         then
           state.loaded = false
           M.refresh(bufnr, true)
@@ -317,13 +324,14 @@ function M.setup()
   })
 
   local current = vim.api.nvim_get_current_buf()
-  if vim.bo[current].filetype == "http" or vim.bo[current].filetype == "rest" then
+  if is_request_buffer(current) then
     M.refresh(current, false)
   end
 end
 
 M._test = {
   choose = choose,
+  is_request_buffer = is_request_buffer,
   project_key = project_key,
   states = states,
 }

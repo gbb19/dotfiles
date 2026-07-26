@@ -9,6 +9,7 @@ end
 local dependencies = {
   "kulala",
   "kulala.api",
+  "kulala.cmd.kulala_core_bridge",
   "kulala.config",
   "kulala.db",
   "kulala.ui",
@@ -28,10 +29,17 @@ local selected = "dev"
 local manager_buf
 local db = { selected_env = "dev" }
 local markdown = { format_body_view = function() end }
+local inspected_buf
 
 package.loaded["kulala"] = {
   get_selected_env = function() return selected end,
   set_selected_env = function(environment) selected = environment end,
+}
+package.loaded["kulala.cmd.kulala_core_bridge"] = {
+  inspect_request_at_cursor = function(bufnr)
+    inspected_buf = bufnr
+    return { "GET https://example.test" }
+  end,
 }
 package.loaded["kulala.api"] = {
   on = function(event, callback) subscribed = { event = event, callback = callback } end,
@@ -68,8 +76,19 @@ check(upstream.highlight_request(request), "adapter should invoke request highli
 check(highlighted == request, "adapter should preserve the highlighted request")
 check(upstream.close_response_ui(), "adapter should close the transient response UI when available")
 check(closed == 1, "adapter should invoke the transient response close exactly once")
-
 local source = vim.api.nvim_create_buf(false, true)
+local inspected_lines = upstream.inspect_request_lines(source)
+check(inspected_buf == source, "adapter should inspect the requested source buffer")
+check(
+  inspected_lines and inspected_lines[1] == "GET https://example.test",
+  "adapter should return resolved request lines"
+)
+local inspect_buf = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_name(inspect_buf, "kulala://inspect")
+check(upstream.inspection_buffer() == inspect_buf, "adapter should resolve the inspection scratch buffer")
+check(upstream.close_inspection(inspect_buf), "adapter should close the matching inspection buffer")
+check(not vim.api.nvim_buf_is_valid(inspect_buf), "closing inspection should delete its scratch buffer")
+
 local catalog
 check(
   upstream.refresh_environment_catalog(source, true, function(value) catalog = value end),

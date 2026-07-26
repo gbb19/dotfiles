@@ -55,6 +55,14 @@ package.loaded["plugins.kulala.upstream"] = {
 package.loaded["plugins.kulala.environment"] = nil
 
 local environment = require("plugins.kulala.environment")
+local inspect_buffer = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_name(inspect_buffer, "kulala://inspect")
+vim.bo[inspect_buffer].filetype = "http"
+check(
+  not environment._test.is_request_buffer(inspect_buffer),
+  "Kulala-generated HTTP floats should not trigger project environment loading"
+)
+vim.api.nvim_buf_delete(inspect_buffer, { force = true })
 local source_a = vim.api.nvim_create_buf(true, false)
 local source_a_nested = vim.api.nvim_create_buf(true, false)
 local source_b = vim.api.nvim_create_buf(true, false)

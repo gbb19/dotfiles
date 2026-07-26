@@ -11,6 +11,7 @@ local modules = {
   "plugins.lsp.diagnostics",
   "plugins.kulala.loader",
   "plugins.kulala.buffers",
+  "plugins.kulala.inspect",
   "plugins.kulala.progress",
   "plugins.kulala.results",
   "plugins.kulala.schema",
