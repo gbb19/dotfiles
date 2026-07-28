@@ -155,6 +155,9 @@ for _, command in ipairs({
 end
 
 for _, group in ipairs({
+  "WorkspaceSecurityBuffer",
+  "WorkspaceSecurityDirectory",
+  "WorkspaceSecurityPrompt",
   "LazyFileTooling",
   "LazyInsertTooling",
   "LazyColorizer",

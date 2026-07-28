@@ -255,7 +255,7 @@ function M.review(path, opts)
     end
     finish(false)
     notify_user("project_config_trusted", display_path)
-    vim.schedule(opts.restart or function() vim.cmd("restart") end)
+    vim.schedule(opts.restart or function() require("core.workspace_security").restart() end)
   end
 
   local function deny()

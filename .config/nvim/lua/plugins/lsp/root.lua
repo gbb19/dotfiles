@@ -14,6 +14,7 @@ function M.guard(config)
   local root_markers = config.root_markers
 
   return function(bufnr, on_dir)
+    if not require("core.workspace_security").is_buffer_allowed(bufnr) then return end
     -- Diffview index buffers can be writable with buftype="", so Neovim's
     -- built-in buftype check alone cannot distinguish them from real files.
     if M.is_virtual(bufnr) then return end

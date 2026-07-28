@@ -67,8 +67,8 @@ vim.api.nvim_create_autocmd("InsertEnter", {
 vim.api.nvim_create_autocmd("FileType", {
   group = vim.api.nvim_create_augroup("LazyColorizer", { clear = true }),
   pattern = { "css", "scss", "sass", "html", "javascriptreact", "typescriptreact", "vue", "svelte", "less" },
-  callback = function()
-    if workspace_security.is_safe() then return end
+  callback = function(args)
+    if not workspace_security.is_buffer_allowed(args.buf) then return end
     require("plugins.colorizer")
   end,
   once = true,
@@ -78,8 +78,8 @@ vim.api.nvim_create_autocmd("FileType", {
 vim.api.nvim_create_autocmd("FileType", {
   group = vim.api.nvim_create_augroup("LazyDadbod", { clear = true }),
   pattern = "sql",
-  callback = function()
-    if workspace_security.is_safe() then return end
+  callback = function(args)
+    if not workspace_security.is_buffer_allowed(args.buf) then return end
     require("plugins.dadbod")
   end,
   once = true,
@@ -89,8 +89,8 @@ vim.api.nvim_create_autocmd("FileType", {
 vim.api.nvim_create_autocmd("FileType", {
   group = vim.api.nvim_create_augroup("LazyMarkdown", { clear = true }),
   pattern = "markdown",
-  callback = function()
-    if workspace_security.is_safe() then return end
+  callback = function(args)
+    if not workspace_security.is_buffer_allowed(args.buf) then return end
     require("plugins.render-markdown")
   end,
   once = true,

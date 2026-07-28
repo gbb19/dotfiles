@@ -12,7 +12,7 @@ vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "CursorHold", "TermClos
   group = vim.api.nvim_create_augroup("AutoReloadFiles", { clear = true }),
   callback = function()
     if vim.o.buftype == "" then vim.cmd("checktime") end
-    if package.loaded["gitsigns"] then
+    if package.loaded["gitsigns"] and require("core.workspace_security").is_buffer_allowed(0) then
       pcall(function() require("gitsigns").refresh() end)
     end
     if package.loaded["lualine"] then

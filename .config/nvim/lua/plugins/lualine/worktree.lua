@@ -39,6 +39,10 @@ end
 
 ---Resolve worktree state asynchronously and refresh lualine when it changes.
 function M.refresh()
+  if require("core.workspace_security").is_safe() then
+    label = ""
+    return
+  end
   generation = generation + 1
   local current_generation = generation
   local cwd = vim.fn.getcwd()

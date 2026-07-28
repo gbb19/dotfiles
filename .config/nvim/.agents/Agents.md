@@ -239,6 +239,13 @@ nvim-treesitter main ต้องใช้:
 - การเปลี่ยน workspace ต้องผ่าน restart boundary เพื่อไม่ให้ tooling ของ
   workspace เดิม attach กับ workspace ใหม่ ส่วน file search/grep และการแก้ไข
   ไฟล์พื้นฐานต้องยังใช้ได้ใน Safe Mode
+- การเปิด file ที่ resolve ไปคนละ workspace ต้อง quarantine ตั้งแต่
+  `BufReadPre` ก่อน tooling autocmd แล้ว reopen หลัง restart โดยห้าม throw
+  Lua error ให้ผู้ใช้เห็น stack trace; `DirChangedPre` ต้อง save
+  source session ก่อนเปลี่ยน cwd และ modified buffers ต้อง block transition
+- persistent trust update ต้อง lock, re-read และ atomic replace เพื่อไม่ให้
+  Neovim หลาย instance ทำ lost update; session-only trust ต้องใช้ single-use
+  grant ที่ consume และล้างจาก environment ก่อน plugin setup
 - workspace trust เป็น path-based policy ไม่ใช่ content hash และไม่ใช่ OS
   sandbox; `.nvim.lua` ยังคงใช้ native content-hash trust แยกอีกชั้น
 

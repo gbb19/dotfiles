@@ -58,8 +58,8 @@ function M.setup()
       "*.http.ts",
       "*.http.lua",
     },
-    callback = function()
-      if require("core.workspace_security").is_safe() then return end
+    callback = function(args)
+      if not require("core.workspace_security").is_buffer_allowed(args.buf) then return end
       M.ensure_loaded()
     end,
   })

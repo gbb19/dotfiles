@@ -60,6 +60,7 @@ if ts_ok then
   vim.api.nvim_create_autocmd("FileType", {
     group = vim.api.nvim_create_augroup("TreesitterCore", { clear = true }),
     callback = function(args)
+      if not require("core.workspace_security").is_buffer_allowed(args.buf) then return end
       local lang = vim.treesitter.language.get_lang(vim.bo[args.buf].filetype)
       if lang and pcall(vim.treesitter.start, args.buf, lang) then
         vim.bo[args.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"

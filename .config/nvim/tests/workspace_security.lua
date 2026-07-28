@@ -12,18 +12,29 @@ check(vim.fn.exists(":WorkspaceTrustOnce") == 2, "session trust command should b
 check(vim.fn.exists(":WorkspaceTrust") == 2, "persistent trust command should be registered")
 check(vim.fn.exists(":WorkspaceSafe") == 2, "safe-mode command should be registered")
 check(vim.fn.exists(":WorkspaceForget") == 2, "forget-trust command should be registered")
+check(vim.fn.exists(":WorkspaceTrustList") == 2, "trust-list command should be registered")
+local quarantined_buf = vim.api.nvim_create_buf(false, true)
+vim.b[quarantined_buf].workspace_security_quarantined = true
+check(not security.is_buffer_allowed(quarantined_buf), "quarantined buffers must reject project tooling")
+vim.b[quarantined_buf].workspace_security_quarantined = nil
+check(security.is_buffer_allowed(quarantined_buf), "ordinary buffers in a trusted workspace should allow tooling")
+vim.api.nvim_buf_delete(quarantined_buf, { force = true })
 
 local temp_root = vim.fn.tempname()
 local primary = vim.fs.joinpath(temp_root, "project")
 local nested = vim.fs.joinpath(primary, "src", "module")
 local worktree = vim.fs.joinpath(primary, ".worktrees", "willow38")
 local worktree_child = vim.fs.joinpath(worktree, "src")
+local plain_project = vim.fs.joinpath(temp_root, "plain")
+local plain_child = vim.fs.joinpath(plain_project, "src", "module.lua")
 local database = vim.fs.joinpath(temp_root, "state", "workspace-trust.json")
 
 vim.fn.mkdir(vim.fs.joinpath(primary, ".git"), "p")
 vim.fn.mkdir(vim.fs.joinpath(primary, ".git", "worktrees", "willow38"), "p")
 vim.fn.mkdir(nested, "p")
 vim.fn.mkdir(worktree_child, "p")
+vim.fn.mkdir(vim.fs.dirname(plain_child), "p")
+vim.fn.writefile({ "return true" }, plain_child)
 vim.fn.writefile(
   { "gitdir: " .. vim.fs.joinpath(primary, ".git", "worktrees", "willow38") },
   vim.fs.joinpath(worktree, ".git")
@@ -34,6 +45,14 @@ local worktree_root = security.resolve_root(worktree_child)
 check(primary_root == vim.uv.fs_realpath(primary), "nested paths should resolve to the primary Git workspace")
 check(worktree_root == vim.uv.fs_realpath(worktree), "a linked worktree should resolve as its own workspace")
 check(primary_root ~= worktree_root, "primary and linked worktrees must have separate trust identities")
+check(
+  security.workspace_for_path(plain_child, plain_project) == vim.uv.fs_realpath(plain_project),
+  "nested files should remain inside their non-Git launch workspace"
+)
+check(
+  security.workspace_for_path(worktree_child, primary_root) == worktree_root,
+  "a nested Git checkout should retain its own buffer boundary"
+)
 local safe_primary, safe_primary_error = require("core.git.worktrees").safe_primary(worktree)
 check(
   safe_primary == primary_root,
@@ -54,6 +73,68 @@ check(
   not security.is_persistently_trusted(worktree_root, database),
   "trusting the primary checkout must not trust a linked worktree"
 )
+local second_trusted, second_error = security.set_persistent_trust(worktree_root, true, database)
+check(second_trusted, "a second trust update should merge safely: " .. tostring(second_error))
+local trusted_paths = security.list_persistent_trust(database)
+check(
+  vim.tbl_contains(trusted_paths, primary_root) and vim.tbl_contains(trusted_paths, worktree_root),
+  "persistent trust updates should retain entries written before the lock was acquired"
+)
+check(
+  vim.uv.fs_stat(database .. ".lock") == nil,
+  "the trust database lock should be released after a successful update"
+)
+
+local selections = 0
+local removed_notification = false
+security.open_trust_list({
+  database = database,
+  select = function(items, _, callback)
+    selections = selections + 1
+    callback(selections == 1 and worktree_root or "Forget")
+  end,
+  notify = function(key) removed_notification = removed_notification or key == "workspace_trust_removed" end,
+})
+check(selections == 2, "trust manager should confirm before forgetting a workspace")
+check(removed_notification, "trust manager should report the removed workspace")
+check(
+  not security.is_persistently_trusted(worktree_root, database)
+    and security.is_persistently_trusted(primary_root, database),
+  "trust manager should remove only the selected workspace"
+)
+
+check(security.set_persistent_trust(security.root, true, database), "current workspace should be trustable in test storage")
+local restarted_current = false
+selections = 0
+security.open_trust_list({
+  database = database,
+  select = function(_, _, callback)
+    selections = selections + 1
+    callback(selections == 1 and security.root or "Forget")
+  end,
+  notify = function() end,
+  restart = function() restarted_current = true end,
+})
+check(restarted_current, "forgetting the current workspace should restart it safely")
+check(
+  not security.is_persistently_trusted(security.root, database),
+  "trust manager should remove the current workspace before restarting"
+)
+
+local session = require("core.workspace_security.session")
+local token, token_error = session.issue(primary_root)
+check(token ~= nil, "session trust should issue a random grant: " .. tostring(token_error))
+check(
+  type(vim.env.NVIM_WORKSPACE_TRUST_TOKEN) == "string",
+  "session grant should be exposed only for the restart handoff"
+)
+check(session.consume(primary_root), "the restarted process should consume a matching session grant")
+check(vim.env.NVIM_WORKSPACE_TRUST_TOKEN == nil, "session trust must be removed from the child environment")
+check(not session.consume(primary_root), "a session trust grant must be single-use")
+
+token = session.issue(primary_root)
+check(token ~= nil and not session.consume(worktree_root), "a session grant must not trust another worktree")
+check(vim.env.NVIM_WORKSPACE_TRUST_TOKEN == nil, "a rejected session grant must still clear the environment")
 
 local forgotten, forget_error = security.set_persistent_trust(primary_root, false, database)
 check(forgotten, "persistent trust should be removable: " .. tostring(forget_error))

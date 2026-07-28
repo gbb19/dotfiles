@@ -83,6 +83,16 @@ require("plugins.lsp.root").guard({
 })(real_buf, function(root) delegated_root = root end)
 check(delegated_buf == real_buf, "LSP root guard should delegate real files to the server resolver")
 check(delegated_root == "/project", "LSP root guard should preserve the resolved root for real files")
+vim.b[real_buf].workspace_security_quarantined = true
+delegated_buf = nil
+delegated_root = nil
+require("plugins.lsp.root").guard({
+  root_dir = function(bufnr, on_dir)
+    delegated_buf = bufnr
+    on_dir("/unsafe")
+  end,
+})(real_buf, function(root) delegated_root = root end)
+check(delegated_buf == nil and delegated_root == nil, "LSP root guard must reject quarantined buffers")
 vim.api.nvim_buf_delete(real_buf, { force = true })
 
 local mason_map = require("mason-lspconfig.mappings").get_mason_map()
