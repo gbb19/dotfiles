@@ -4,7 +4,10 @@ local project = require("core.project")
 -- Restrict oxlint LSP startup to projects with explicit oxlint configuration files
 M.root_dir = function(bufnr, on_dir)
   local fname = vim.api.nvim_buf_get_name(bufnr)
-  if not fname or fname == "" then return end
+  -- Diffview index buffers are writable and retain the source filetype, so
+  -- native LSP activation considers them regular files. Never resolve their
+  -- virtual URI as a workspace: vim.fs.find() turns a miss into "." here.
+  if not fname or fname == "" or fname:match("^%a[%w+.-]*://") then return end
 
   -- If oxlint is explicitly requested in project_lsp_servers, bypass config check and launch at project root
   if project.is_lsp_explicitly_enabled("oxlint") then

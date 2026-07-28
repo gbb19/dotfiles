@@ -66,6 +66,10 @@ vim.api.nvim_buf_set_name(diff_buf, "diffview:///project/revision/src/app.tsx")
 local diff_root
 tailwind.root_dir(diff_buf, function(root) diff_root = root end)
 check(diff_root == nil, "Tailwind LSP must ignore Diffview virtual buffers")
+
+local oxlint = require("plugins.lsp.servers.oxlint")
+oxlint.root_dir(diff_buf, function(root) diff_root = root end)
+check(diff_root == nil, "Oxlint LSP must ignore writable Diffview index buffers")
 vim.api.nvim_buf_delete(diff_buf, { force = true })
 
 local real_buf = vim.api.nvim_create_buf(false, true)
