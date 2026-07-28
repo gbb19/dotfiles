@@ -20,6 +20,7 @@ for script in \
   tests/project_config.lua \
   tests/snacks_resume.lua \
   tests/snacks_terminal.lua \
+  tests/auto_session.lua \
   tests/worktrees.lua \
   tests/overseer_workspace.lua \
   tests/dap_config.lua \

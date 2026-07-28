@@ -63,7 +63,10 @@ vim.opt.pumheight = 10    -- Limit completion menu to 10 items max
 -- Native exrc prompting is replaced by core.project_config's review popup.
 vim.opt.exrc = false
 vim.opt.undofile = true   -- Persist undo history across sessions (stored in ~/.local/state/nvim/undo/)
-vim.opt.sessionoptions = "blank,buffers,curdir,folds,help,tabpages,winsize,winpos,terminal,localoptions,globals"
+-- Terminals are transient processes. Serializing them can leave a session with
+-- `setlocal buftype=terminal`, which fails when the original shell cannot be
+-- recreated (commonly after resuming a worktree in another container).
+vim.opt.sessionoptions = "blank,buffers,curdir,folds,help,tabpages,winsize,winpos,localoptions,globals"
 vim.opt.autoread = true   -- Automatically reload files changed on disk
 -- vim.opt.spell     = true
 -- vim.opt.spelllang = { "en" }

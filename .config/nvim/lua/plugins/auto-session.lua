@@ -10,6 +10,24 @@ if ok then
     enabled = true,
     auto_save = true,
     auto_restore = false, -- Disable auto-restore so Dashboard/Splash screen shows first
+    continue_restore_on_error = true,
+    restore_error_handler = function(error_msg)
+      -- Sessions written before terminals were excluded can contain an
+      -- unrestorable `setlocal buftype=terminal` line. The retry with
+      -- `silent!` restores the remaining windows; keeping autosave enabled
+      -- rewrites the session without that stale terminal on the next save.
+      if type(error_msg) == "string"
+        and error_msg:find("E474: Invalid argument: buftype=terminal", 1, true)
+      then
+        vim.notify_once(
+          "Skipped a stale terminal while restoring this session; it will be repaired on the next save",
+          vim.log.levels.WARN,
+          { title = "Auto Session" }
+        )
+        return true
+      end
+      return auto_session.default_restore_error_handler(error_msg)
+    end,
     -- Save sessions in Neovim's standard data directory (keeps project clean)
     root_dir = vim.fn.stdpath("data") .. "/sessions/",
     auto_create = vim.fn.argc() == 0, -- Don't create/overwrite session when opening specific files
