@@ -53,6 +53,12 @@ Lualine shows `WT primary` for the primary checkout and `WT <branch>` for a
 linked worktree. The value is resolved asynchronously, cached, and refreshed
 after a cwd change rather than spawning Git on every statusline render.
 
+The `<leader>gc` branch picker marks attached branches with `[primary]` or
+`[WT]`. Pressing `<CR>` on a branch attached to another worktree restarts
+Neovim there instead of attempting `git checkout` and surfacing Git's
+"already checked out" error. Unattached branches keep the normal checkout
+behavior.
+
 Before changing cwd, the manager asks auto-session to save the source session
 and temporarily disables its exit autosave. This prevents source buffers from
 being written into the target worktree's session after cwd changes. The new

@@ -10,13 +10,19 @@ function M.setup(opts)
     if not opts.ensure_unfixed_window() then return end
     picker_opts = picker_opts or {}
     local git_branches = require("core.git.branches")
+    local worktrees = require("core.git.worktrees")
+    local worktree_context = worktrees.context()
 
     Snacks.picker(vim.tbl_deep_extend("force", {
       source = "git_branches",
-      title = "Git Branches",
+      title = "Git Branches  [WT] Enter switches worktree",
       finder = function(_, ctx)
         local root = ctx:git_root()
-        return ctx.filter:filter(git_branches.list(root))
+        local branches = git_branches.list(root)
+        if worktree_context then
+          git_branches.attach_worktrees(branches, worktree_context.worktrees)
+        end
+        return ctx.filter:filter(branches)
       end,
       format = function(item)
         local align = Snacks.picker.util.align
@@ -39,6 +45,11 @@ function M.setup(opts)
           end
           if item.gone then
             table.insert(status, { "[gone]", "SnacksPickerGitGone" })
+          end
+          if item.worktree then
+            if #status > 0 then table.insert(status, { " " }) end
+            local kind = item.worktree.primary and "primary" or "WT"
+            table.insert(status, { "[" .. kind .. "]", "Special" })
           end
           if #status > 0 then
             table.insert(formatted, { " " })
@@ -64,12 +75,26 @@ function M.setup(opts)
           end
         end, 80)
       end,
+      confirm = function(picker, item)
+        if item and item.worktree and not item.worktree.current and worktree_context then
+          picker:close()
+          vim.schedule(function()
+            local target = worktrees.workspace_path(item.worktree, worktree_context)
+            local ok, err = worktrees.jump(target)
+            if not ok then
+              require("core.notify").notify("git_worktree_jump_failed", err, { title = "Git Branches" })
+            end
+          end)
+          return
+        end
+        require("snacks.picker.actions").git_checkout(picker, item)
+      end,
     }, picker_opts))
   end
 
   vim.keymap.set("n", "<leader>gc", function()
     open_branches()
-  end, { desc = "Git Checkout Branch (Local First + MRU)" })
+  end, { desc = "Git Branches (Checkout or Switch Worktree)" })
 end
 
 return M

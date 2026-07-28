@@ -10,6 +10,7 @@ local M = {}
 ---@field ahead integer|nil
 ---@field behind integer|nil
 ---@field gone boolean|nil
+---@field worktree? CoreGitWorktree
 
 ---Parse `git branch -vv` output without changing its input order.
 ---@param lines string[]
@@ -63,6 +64,23 @@ function M.parse_remote(lines, root)
     end
   end
   return items
+end
+
+---Annotate local branches that are already attached to a worktree.
+---@param branches CoreGitBranch[]
+---@param worktrees CoreGitWorktree[]
+---@return CoreGitBranch[]
+function M.attach_worktrees(branches, worktrees)
+  local attached = {}
+  for _, worktree in ipairs(worktrees) do
+    if worktree.branch then attached[worktree.branch] = worktree end
+  end
+
+  for _, branch in ipairs(branches) do
+    branch.worktree = not branch.is_remote and attached[branch.branch] or nil
+    if branch.worktree then branch.text = branch.text .. " " .. branch.worktree.path end
+  end
+  return branches
 end
 
 ---List local branches followed by remote branches in Git's committer-date order.

@@ -34,7 +34,7 @@ local expected_keymaps = {
   { "n", " ft", "Select Colorscheme / Themes" },
   { "n", " fr", "Recent Files" },
   { "n", " fh", "Help Tags" },
-  { "n", " gc", "Git Checkout Branch (Local First + MRU)" },
+  { "n", " gc", "Git Branches (Checkout or Switch Worktree)" },
   { "n", " gw", "Git Worktrees" },
   { "n", " cd", "Search Diagnostics (Current File)" },
   { "n", " cD", "Search Diagnostics (Workspace)" },
@@ -283,6 +283,16 @@ local remote_branches = git_branches.parse_remote({
 check(#remote_branches == 2, "remote Git branch parsing changed")
 check(remote_branches[1].branch == "origin/main", "remote Git branch order changed")
 check(remote_branches[1].is_remote == true, "remote Git branch marker changed")
+
+git_branches.attach_worktrees(local_branches, {
+  { branch = "main", path = "/repo", primary = true, current = false },
+})
+git_branches.attach_worktrees(remote_branches, {
+  { branch = "main", path = "/repo", primary = true, current = false },
+})
+check(local_branches[1].worktree and local_branches[1].worktree.path == "/repo", "local branch should link to worktree")
+check(local_branches[1].text:find("/repo", 1, true) ~= nil, "worktree path should be searchable in branch picker")
+check(remote_branches[1].worktree == nil, "remote refs must not be treated as attached worktree branches")
 
 if #failures > 0 then
   io.stderr:write(("characterization failed (%d/%d):\n- %s\n"):format(
