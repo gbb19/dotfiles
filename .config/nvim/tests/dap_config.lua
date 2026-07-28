@@ -15,6 +15,24 @@ check(
   adapter.executable and adapter.executable.detached == false,
   "the local adapter should remain attached to Neovim"
 )
+check(
+  vim.fs.basename(adapter.executable.command):match("^js%-debug%-adapter") ~= nil,
+  "the adapter should use the public js-debug-adapter executable"
+)
+check(
+  not adapter.executable.command:find(vim.fs.joinpath("mason", "packages"), 1, true),
+  "the adapter must not depend on Mason's internal package layout"
+)
+check(type(adapter.enrich_config) == "function", "the adapter should validate its executable before launch")
+
+local enriched
+adapter.enrich_config({ name = "test" }, function(config) enriched = config end)
+if vim.fn.executable(adapter.executable.command) == 1 then
+  check(enriched and enriched.name == "test", "an installed adapter should pass configuration through")
+else
+  check(enriched == nil, "a missing adapter should abort safely")
+end
+
 check(dap.adapters.node == adapter, "the legacy node adapter should share the safe pwa-node definition")
 
 for _, module in ipairs({
@@ -26,20 +44,54 @@ for _, module in ipairs({
   check(package.loaded[module] ~= nil, module .. " should be loaded by the DAP entrypoint")
 end
 
-local configurations = dap.configurations.typescript
+check(package.loaded["plugins.overseer"] ~= nil, "DAP should load its Overseer integration deterministically")
+check(package.loaded.overseer ~= nil, "Overseer should be available when DAP integration is enabled")
+
+local node = require("plugins.dap.node")
+local temp_root = vim.fn.tempname()
+vim.fn.mkdir(temp_root, "p")
+
+local configurations = node.fallback_configurations("typescript", temp_root)
 check(#configurations == 3, "Node debugging should retain all launch and attach configurations")
 check(
   configurations[1].request == "launch"
-    and configurations[2].autoAttachChildProcesses == nil
+    and configurations[2].autoAttachChildProcesses == true
     and configurations[3].autoAttachChildProcesses == false,
-  "Node configurations should preserve launch and child-process attach behavior"
+  "Node configurations should define child-process attach behavior explicitly"
 )
 check(
-  dap.configurations.javascript == configurations
-    and dap.configurations.javascriptreact == configurations
-    and dap.configurations.typescriptreact == configurations,
-  "all JavaScript and TypeScript filetypes should share one configuration source"
+  vim.deep_equal(configurations[1].outFiles, {
+    "${workspaceFolder}/dist/**/*.js",
+    "${workspaceFolder}/build/**/*.js",
+  }),
+  "the existing outFiles behavior should remain unchanged"
 )
+for _, configuration in ipairs(configurations) do
+  check(configuration.protocol == nil, "Node configurations should not use the obsolete protocol option")
+end
+
+check(
+  #node.fallback_configurations("lua", temp_root) == 0,
+  "the Node fallback should ignore unrelated filetypes"
+)
+
+local vscode_dir = vim.fs.joinpath(temp_root, ".vscode")
+vim.fn.mkdir(vscode_dir, "p")
+vim.fn.writefile({ [[{"version":"0.2.0","configurations":[]}]] }, vim.fs.joinpath(vscode_dir, "launch.json"))
+check(
+  #node.fallback_configurations("typescript", temp_root) == 0,
+  "project launch.json configurations should replace the built-in fallback"
+)
+check(
+  type(dap.providers.configs["dotfiles.node"]) == "function",
+  "Node fallbacks should be registered through the public provider API"
+)
+check(
+  dap.configurations.typescript == nil,
+  "fallback configurations should not be duplicated in the global provider"
+)
+
+vim.fn.delete(temp_root, "rf")
 
 check(
   dap.listeners.after.event_terminated["dap_cleanup"] == nil,

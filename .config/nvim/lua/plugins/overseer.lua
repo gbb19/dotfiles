@@ -9,6 +9,8 @@ vim.pack.add({ "https://github.com/stevearc/overseer.nvim" })
 local ok, overseer = pcall(require, "overseer")
 if ok then
   overseer.setup({
+    -- DAP enables this explicitly after both plugins are loaded.
+    dap = false,
     -- Scan only vscode tasks and general shell scripts, excluding heavy autodetected npm scripts
     templates = { "vscode", "shell" },
     -- Explicitly disable auto-detected templates to prevent clutter

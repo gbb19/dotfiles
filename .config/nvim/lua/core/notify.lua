@@ -95,6 +95,7 @@ M.messages = {
   lsp_install_all_already        = { "All LSP servers are already installed", levels.INFO },
   lsp_install_starting           = { "Installing LSP servers", levels.INFO },
   dap_install_starting           = { "Installing DAP packages", levels.INFO },
+  dap_adapter_missing            = { "JavaScript debug adapter is not installed", levels.ERROR },
   dap_no_breakpoints             = { "No breakpoints set", levels.INFO },
   -- Database/Dadbod messages
   db_no_connection               = { "No database connection bound to this buffer", levels.WARN },
