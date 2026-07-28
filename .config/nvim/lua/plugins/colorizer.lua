@@ -1,4 +1,6 @@
 -- lua/plugins/colorizer.lua
+if not require("core.workspace_security").require_trusted("Color parsing") then return end
+
 -- Add nvim-colorizer.lua using built-in vim.pack (NvChad fork is highly maintained)
 vim.pack.add({ "https://github.com/NvChad/nvim-colorizer.lua" })
 

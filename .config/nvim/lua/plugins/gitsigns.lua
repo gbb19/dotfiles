@@ -1,4 +1,6 @@
 -- Add gitsigns using built-in vim.pack
+if not require("core.workspace_security").require_trusted("Gitsigns") then return end
+
 vim.pack.add({
   "https://github.com/lewis6991/gitsigns.nvim",
 })

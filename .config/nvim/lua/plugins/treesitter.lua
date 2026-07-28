@@ -1,3 +1,5 @@
+if not require("core.workspace_security").require_trusted("Tree-sitter") then return end
+
 vim.pack.add({
   "https://github.com/nvim-treesitter/nvim-treesitter",
   "https://github.com/nvim-treesitter/nvim-treesitter-textobjects",

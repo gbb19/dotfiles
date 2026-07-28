@@ -1,6 +1,7 @@
 -- Lazy load overseer on task runner keymaps
 local function run_overseer_normal(cmd)
   return function()
+    if not require("core.workspace_security").require_trusted("Project tasks") then return end
     -- Normal mode: clear previous selection to prevent stale values
     vim.g.overseer_selected_text = nil
     -- Ensure we are in a normal window before splitting or toggling Overseer
@@ -12,6 +13,7 @@ end
 
 local function run_overseer_visual(cmd)
   return function()
+    if not require("core.workspace_security").require_trusted("Project tasks") then return end
     -- Visual mode: yank selection to register 'v', store it, and restore register
     local s_reg = vim.fn.getreg("v")
     local s_type = vim.fn.getregtype("v")
@@ -40,6 +42,5 @@ vim.keymap.set("n", "<leader>tc", run_overseer_normal("OverseerClose"),       { 
 vim.keymap.set("v", "<leader>tc", run_overseer_visual("OverseerClose"),       { desc = "Close Task List (Visual)" })
 vim.keymap.set("n", "<leader>ta", run_overseer_normal("OverseerTaskAction"), { desc = "Task Action" })
 vim.keymap.set("v", "<leader>ta", run_overseer_visual("OverseerTaskAction"), { desc = "Task Action (Visual)" })
-
 
 

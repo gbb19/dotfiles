@@ -1,6 +1,8 @@
 -- lua/plugins/treesitter-context.lua
 -- Highlight/sticky code structure context at the top of the screen when scrolling.
 
+if not require("core.workspace_security").require_trusted("Tree-sitter context") then return end
+
 -- Add nvim-treesitter-context using built-in vim.pack
 vim.pack.add({ "https://github.com/nvim-treesitter/nvim-treesitter-context" })
 

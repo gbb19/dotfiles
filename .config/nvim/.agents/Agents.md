@@ -232,6 +232,15 @@ nvim-treesitter main ต้องใช้:
   ด้วย path; action allow ต้องใช้ `vim.secure.trust({ bufnr = ... })` กับ bytes
   ที่แสดงจริงแล้ว restart ส่วน deny/remove/manual `:trust` ต้องยังใช้ database
   มาตรฐานร่วมกัน
+- `core.workspace_security` ต้อง classify canonical workspace ก่อน
+  project-triggered tooling ทุกชนิด; linked worktree ต้องมี trust แยกจาก
+  primary checkout และ unknown workspace ต้องไม่เริ่ม LSP, Tree-sitter,
+  Gitsigns, formatter, terminal, DAP/task, HTTP/DB หรือ Git tooling
+- การเปลี่ยน workspace ต้องผ่าน restart boundary เพื่อไม่ให้ tooling ของ
+  workspace เดิม attach กับ workspace ใหม่ ส่วน file search/grep และการแก้ไข
+  ไฟล์พื้นฐานต้องยังใช้ได้ใน Safe Mode
+- workspace trust เป็น path-based policy ไม่ใช่ content hash และไม่ใช่ OS
+  sandbox; `.nvim.lua` ยังคงใช้ native content-hash trust แยกอีกชั้น
 
 อย่าตั้งเป้าให้ `:checkhealth` ไม่มี warning 100% เพราะ optional UI/image/tmux
 checks และ lazy-loaded pluginsขึ้นกับ environment ให้แยก core failure ออกจาก

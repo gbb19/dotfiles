@@ -1,6 +1,8 @@
 -- lua/plugins/dap.lua
 -- Configure Debug Adapter Protocol (DAP) for Neovim
 
+if not require("core.workspace_security").require_trusted("Debugging") then return end
+
 -- Add dap, dap-ui, nio, and virtual-text using Neovim's built-in vim.pack
 vim.pack.add({
   "https://github.com/mfussenegger/nvim-dap",

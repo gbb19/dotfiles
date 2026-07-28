@@ -1,4 +1,6 @@
 -- Add overseer.nvim using built-in vim.pack
+if not require("core.workspace_security").require_trusted("Project tasks") then return end
+
 vim.pack.add({ "https://github.com/stevearc/overseer.nvim" })
 
 
@@ -49,4 +51,3 @@ end
 
 -- Keymaps are registered as lazy-loaders in lua/core/keymaps.lua
 -- and replaced by direct commands once this module is loaded.
-

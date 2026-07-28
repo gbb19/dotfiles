@@ -17,6 +17,7 @@ end
 
 ---Toggle a terminal whose shell starts in Neovim's current workspace.
 function M.toggle()
+  if not require("core.workspace_security").require_trusted("Workspace terminal") then return end
   if ensure_unfixed_window and vim.bo.buftype ~= "terminal" and not ensure_unfixed_window() then return end
   Snacks.terminal(nil, {
     cwd = vim.fn.getcwd(),

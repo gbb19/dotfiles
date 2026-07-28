@@ -3,44 +3,53 @@ local function actions()
   return require("plugins.diffview.actions")
 end
 
+local function with_actions(callback)
+  if not require("core.workspace_security").require_trusted("Git diff and history") then return end
+  callback(actions())
+end
+
 vim.api.nvim_create_user_command("DiffviewOpen", function(opts)
-  vim.api.nvim_del_user_command("DiffviewOpen")
-  actions().open_command("DiffviewOpen " .. opts.args)
+  with_actions(function(module)
+    vim.api.nvim_del_user_command("DiffviewOpen")
+    module.open_command("DiffviewOpen " .. opts.args)
+  end)
 end, { nargs = "*" })
 
 vim.api.nvim_create_user_command("DiffviewFileHistory", function(opts)
-  vim.api.nvim_del_user_command("DiffviewFileHistory")
-  actions().open_command("DiffviewFileHistory " .. opts.args)
+  with_actions(function(module)
+    vim.api.nvim_del_user_command("DiffviewFileHistory")
+    module.open_command("DiffviewFileHistory " .. opts.args)
+  end)
 end, { nargs = "*" })
 
 vim.api.nvim_create_user_command("DiffviewResetBase", function()
-  actions().reset_base()
+  with_actions(function(module) module.reset_base() end)
 end, {})
 
 vim.keymap.set("n", "<leader>gD", function()
-  actions().open_command("DiffviewOpen")
+  with_actions(function(module) module.open_command("DiffviewOpen") end)
 end, { desc = "Open Git Diffview" })
 
 vim.keymap.set("n", "<leader>gx", function()
-  actions().close()
+  with_actions(function(module) module.close() end)
 end, { desc = "Close Git Diffview" })
 
 vim.keymap.set("n", "<leader>gh", function()
-  actions().open_command("DiffviewFileHistory --first-parent %")
+  with_actions(function(module) module.open_command("DiffviewFileHistory --first-parent %") end)
 end, { desc = "List File History (current file, clean)" })
 
 vim.keymap.set("n", "<leader>gH", function()
-  actions().open_command("DiffviewFileHistory --first-parent")
+  with_actions(function(module) module.open_command("DiffviewFileHistory --first-parent") end)
 end, { desc = "List Project History (clean)" })
 
 vim.keymap.set("n", "<leader>gov", function()
-  actions().open_branch_diff()
+  with_actions(function(module) module.open_branch_diff() end)
 end, { desc = "View PR / Branch Diff (Diffview)" })
 
 vim.keymap.set("n", "<leader>goh", function()
-  actions().open_branch_history()
+  with_actions(function(module) module.open_branch_history() end)
 end, { desc = "View File PR History" })
 
 vim.keymap.set("n", "<leader>gm", function()
-  actions().open_line_feature_diff()
+  with_actions(function(module) module.open_line_feature_diff() end)
 end, { desc = "View Merge/Feature Diff for Current Line" })

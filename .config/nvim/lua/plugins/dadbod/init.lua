@@ -2,6 +2,8 @@
 -- Entry point for Neovim's dadbod configuration.
 -- Configures autocommands, auto-connections, and routes buffer-local keymaps.
 
+if not require("core.workspace_security").require_trusted("Database tooling") then return end
+
 -- Add plugins using vim.pack
 vim.pack.add({
   "https://github.com/tpope/vim-dadbod",

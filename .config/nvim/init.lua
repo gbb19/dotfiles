@@ -3,8 +3,12 @@ _G.startup_start_time = vim.uv.hrtime()
 
 -- Load core configurations
 require("core.options")
+local workspace_security = require("core.workspace_security")
+workspace_security.initialize({
+  test_trusted = vim.g.workspace_security_test_trusted == true,
+})
 local project_config = require("core.project_config")
-project_config.load_trusted()
+if workspace_security.is_trusted() then project_config.load_trusted() end
 require("core.keymaps")
 require("core.commands")
 require("core.autocmds")
@@ -15,9 +19,10 @@ require("core.layout").setup()
 require("plugins.theme")
 require("plugins.snacks")
 require("plugins.lualine")
+workspace_security.setup()
 project_config.setup()
 -- nvim-treesitter's current rewrite does not support lazy loading.
-require("plugins.treesitter")
+if workspace_security.is_trusted() then require("plugins.treesitter") end
 -- Register HTTP file detection and the on-demand Kulala loader before
 -- BufReadPre so its LSP hooks exist by the time FileType fires.
 require("plugins.kulala.loader").setup()
@@ -28,13 +33,17 @@ vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile" }, {
   callback = function()
     local modules = {
       "plugins.fidget",
-      "plugins.conform",
-      "plugins.gitsigns",
       "plugins.bufferline",
-      "plugins.lsp",
-      "plugins.treesitter-context",
       "plugins.surround",
     }
+    if workspace_security.is_trusted() then
+      vim.list_extend(modules, {
+        "plugins.conform",
+        "plugins.gitsigns",
+        "plugins.lsp",
+        "plugins.treesitter-context",
+      })
+    end
     for _, module in ipairs(modules) do
       local ok, err = pcall(require, module)
       if not ok then
@@ -59,6 +68,7 @@ vim.api.nvim_create_autocmd("FileType", {
   group = vim.api.nvim_create_augroup("LazyColorizer", { clear = true }),
   pattern = { "css", "scss", "sass", "html", "javascriptreact", "typescriptreact", "vue", "svelte", "less" },
   callback = function()
+    if workspace_security.is_safe() then return end
     require("plugins.colorizer")
   end,
   once = true,
@@ -69,6 +79,7 @@ vim.api.nvim_create_autocmd("FileType", {
   group = vim.api.nvim_create_augroup("LazyDadbod", { clear = true }),
   pattern = "sql",
   callback = function()
+    if workspace_security.is_safe() then return end
     require("plugins.dadbod")
   end,
   once = true,
@@ -79,6 +90,7 @@ vim.api.nvim_create_autocmd("FileType", {
   group = vim.api.nvim_create_augroup("LazyMarkdown", { clear = true }),
   pattern = "markdown",
   callback = function()
+    if workspace_security.is_safe() then return end
     require("plugins.render-markdown")
   end,
   once = true,
@@ -98,7 +110,7 @@ vim.api.nvim_create_autocmd("VimEnter", {
 vim.api.nvim_create_autocmd("VimEnter", {
   group = vim.api.nvim_create_augroup("LazySession", { clear = true }),
   callback = function()
-    require("plugins.auto-session")
+    if workspace_security.is_trusted() then require("plugins.auto-session") end
   end,
   once = true,
 })

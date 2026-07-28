@@ -6,6 +6,7 @@
 local function load_dap(fn_name, ...)
   local args = { ... }
   return function()
+    if not require("core.workspace_security").require_trusted("Debugging") then return end
     require("plugins.dap")
     local dap = require("dap")
     if dap[fn_name] then
@@ -17,6 +18,7 @@ end
 local function load_dapui(fn_name, ...)
   local args = { ... }
   return function()
+    if not require("core.workspace_security").require_trusted("Debugging") then return end
     require("plugins.dap")
     local dapui = require("dapui")
     if dapui[fn_name] then
@@ -35,6 +37,7 @@ vim.keymap.set("n", "<leader>dr", load_dap("restart"),           { desc = "DAP: 
 vim.keymap.set("n", "<leader>dq", load_dap("terminate"),         { desc = "DAP: Terminate Session" })
 vim.keymap.set("n", "<leader>dC", load_dap("clear_breakpoints"),  { desc = "DAP: Clear All Breakpoints" })
 vim.keymap.set("n", "<leader>dl", function()
+  if not require("core.workspace_security").require_trusted("Debugging") then return end
   -- Check if there are any active breakpoints set to prevent opening empty picker
   local has_breakpoints = false
   if package.loaded["dap"] then

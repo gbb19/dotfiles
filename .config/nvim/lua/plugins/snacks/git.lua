@@ -7,6 +7,7 @@ local preview_timer = nil
 --- @param opts { ensure_unfixed_window: function }
 function M.setup(opts)
   local function open_branches(picker_opts)
+    if not require("core.workspace_security").require_trusted("Git branches") then return end
     if not opts.ensure_unfixed_window() then return end
     picker_opts = picker_opts or {}
     local git_branches = require("core.git.branches")

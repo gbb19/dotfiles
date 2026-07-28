@@ -128,6 +128,24 @@ end
 
 ---Register and open the Git worktree picker.
 function M.open()
+  local security = require("core.workspace_security")
+  if security.is_safe() then
+    local core = require("core.git.worktrees")
+    local primary, err = core.safe_primary()
+    if not primary or primary == security.root then
+      notify("workspace_action_blocked", err or "Git worktree management is disabled in Safe Mode")
+      return
+    end
+    vim.ui.select({ primary }, {
+      prompt = "Safe Mode · return to primary worktree?",
+      format_item = function(path) return vim.fn.fnamemodify(path, ":~") end,
+    }, function(path)
+      if not path then return end
+      local ok, jump_error = core.jump(path)
+      if not ok then notify("git_worktree_jump_failed", jump_error) end
+    end)
+    return
+  end
   if ensure_unfixed_window and not ensure_unfixed_window() then return end
   local core = require("core.git.worktrees")
   local context, err = core.context()

@@ -20,7 +20,15 @@ snacks.setup({
       { icon = " ", key = "f", desc = "Find File", action = ":lua Snacks.dashboard.pick('files')" },
       { icon = " ", key = "r", desc = "Recent Files", action = ":lua Snacks.dashboard.pick('recent')" },
       { icon = " ", key = "g", desc = "Find Text", action = ":lua Snacks.dashboard.pick('live_grep')" },
-      { icon = " ", key = "s", desc = "Restore Session", action = ":AutoSession restore" },
+      {
+        icon = " ",
+        key = "s",
+        desc = "Restore Session",
+        action = function()
+          if not require("core.workspace_security").require_trusted("Project sessions") then return end
+          vim.cmd("AutoSession restore")
+        end,
+      },
       { icon = " ", key = "c", desc = "Config", action = ":lua Snacks.dashboard.pick('files', {cwd = vim.fn.stdpath('config')})" },
       { icon = " ", key = "q", desc = "Quit", action = ":qa" },
     } },

@@ -1,6 +1,7 @@
 local utils = require("core.utils")
 
 vim.api.nvim_create_user_command("LoadEnv", function(opts)
+  if not require("core.workspace_security").require_trusted("Loading environment variables") then return end
   local filename = opts.args ~= "" and opts.args or ".env"
   local file = io.open(filename, "r")
   if not file then

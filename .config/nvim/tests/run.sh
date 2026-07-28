@@ -3,7 +3,7 @@ set -eu
 
 run_test() {
   script=$1
-  nvim --headless -n -i NONE \
+  nvim --headless -n -i NONE --cmd "let g:workspace_security_test_trusted = v:true" \
     "+lua local ok, err = pcall(dofile, '$script'); if not ok then io.stderr:write(tostring(err) .. '\\n'); vim.cmd('cquit 1') end" \
     +qa
   printf '\n'
@@ -11,6 +11,7 @@ run_test() {
 
 for script in \
   tests/characterization.lua \
+  tests/workspace_security.lua \
   tests/project_config.lua \
   tests/snacks_resume.lua \
   tests/snacks_terminal.lua \

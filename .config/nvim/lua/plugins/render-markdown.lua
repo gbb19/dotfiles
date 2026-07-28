@@ -1,6 +1,8 @@
 -- lua/plugins/render-markdown.lua
 -- Beautify markdown documents directly inside the Neovim buffer.
 
+if not require("core.workspace_security").require_trusted("Markdown rendering") then return end
+
 -- Add render-markdown.nvim using built-in vim.pack
 vim.pack.add({ "https://github.com/MeanderingProgrammer/render-markdown.nvim" })
 

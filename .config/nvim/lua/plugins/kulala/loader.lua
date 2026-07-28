@@ -13,6 +13,7 @@ end
 ---Load the configured Kulala package.
 ---@return table|nil module
 function M.ensure_loaded()
+  if not require("core.workspace_security").require_trusted("HTTP tooling") then return nil end
   local ok, module = pcall(require, "plugins.kulala")
   if not ok then
     notify_load_error(module)
@@ -22,6 +23,7 @@ function M.ensure_loaded()
 end
 
 local function open_scratchpad()
+  if not require("core.workspace_security").require_trusted("HTTP tooling") then return end
   if not M.ensure_loaded() then return end
 
   -- Scratchpad buffers are created programmatically, so the normal
@@ -57,6 +59,7 @@ function M.setup()
       "*.http.lua",
     },
     callback = function()
+      if require("core.workspace_security").is_safe() then return end
       M.ensure_loaded()
     end,
   })

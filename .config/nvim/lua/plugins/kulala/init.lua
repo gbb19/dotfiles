@@ -1,5 +1,7 @@
 -- Kulala HTTP/GraphQL client configuration.
 
+if not require("core.workspace_security").require_trusted("HTTP tooling") then return end
+
 vim.pack.add({
   {
     src = "https://github.com/mistweaverco/kulala.nvim",

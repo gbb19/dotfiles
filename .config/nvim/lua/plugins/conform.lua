@@ -1,4 +1,6 @@
 -- lua/plugins/conform.lua
+if not require("core.workspace_security").require_trusted("formatting") then return end
+
 -- Load conform.nvim formatter package using built-in vim.pack
 vim.pack.add({ "https://github.com/stevearc/conform.nvim" })
 
@@ -11,7 +13,10 @@ if ok then
     formatters_by_ft = languages.formatters,
     -- Automatically format when writing the buffer (saving the file)
     format_on_save = function(bufnr)
-      if vim.g.disable_autoformat or vim.b[bufnr].disable_autoformat then
+      if require("core.workspace_security").is_safe()
+        or vim.g.disable_autoformat
+        or vim.b[bufnr].disable_autoformat
+      then
         return
       end
       return {
@@ -60,6 +65,7 @@ if ok then
 
   -- Manual formatting keymap (under <leader>c)
   vim.keymap.set("n", "<leader>cf", function()
+    if not require("core.workspace_security").require_trusted("Formatting") then return end
     conform.format({ async = true, lsp_format = "fallback" })
   end, { desc = "Format Buffer" })
 end

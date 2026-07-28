@@ -1,3 +1,5 @@
+if not require("core.workspace_security").require_trusted("Project sessions") then return end
+
 -- Add auto-session using built-in vim.pack
 vim.pack.add({ "https://github.com/rmagatti/auto-session" })
 

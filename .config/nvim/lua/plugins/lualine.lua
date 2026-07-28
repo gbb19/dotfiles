@@ -5,6 +5,7 @@ vim.pack.add({
 
 local kulala_statusline = require("plugins.kulala.statusline")
 local worktree_statusline = require("plugins.lualine.worktree")
+local workspace_security = require("core.workspace_security")
 
 -- Custom Git Blame component for statusline (displays quietly at the bottom)
 local function git_blame()
@@ -136,15 +137,18 @@ lualine.setup({
       {
         "branch",
         icon = "",
+        cond = workspace_security.is_trusted,
         fmt = function(branch) return worktree_statusline.compact_branch(branch) end,
       },
       {
         worktree_statusline.status,
         icon = "󰉋",
         color = "LualineWorktree",
+        cond = workspace_security.is_trusted,
       },
       {
         "diff",
+        cond = workspace_security.is_trusted,
         symbols = { added = "+", modified = "~", removed = "-" },
       },
       {
@@ -155,7 +159,12 @@ lualine.setup({
     lualine_c = {},
     lualine_x = {
       {
+        workspace_security.status,
+        color = "DiagnosticWarn",
+      },
+      {
         kulala_statusline.status,
+        cond = workspace_security.is_trusted,
         color = kulala_statusline.color,
       },
       db_status,
@@ -196,7 +205,7 @@ lualine.setup({
   },
 })
 
-worktree_statusline.setup()
+if workspace_security.is_trusted() then worktree_statusline.setup() end
 
 -- Force instant domain-status refresh when switching between buffers/windows.
 vim.api.nvim_create_autocmd({ "BufEnter", "WinEnter", "BufWinEnter" }, {

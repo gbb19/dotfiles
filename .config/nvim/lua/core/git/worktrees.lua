@@ -56,6 +56,45 @@ local function normalize(path)
   return vim.uv.fs_realpath(absolute) or absolute
 end
 
+---Resolve the primary checkout of a linked worktree without invoking Git.
+---Only the standard `<common>/.git/worktrees/<name>` layout is accepted.
+---@param cwd? string
+---@return string|nil
+---@return string|nil
+function M.safe_primary(cwd)
+  local root = require("core.workspace_security").resolve_root(cwd or vim.fn.getcwd())
+  local dotgit = vim.fs.joinpath(root, ".git")
+  local stat = vim.uv.fs_stat(dotgit)
+  if not stat then return nil, "workspace has no .git metadata" end
+  if stat.type == "directory" then return root, nil end
+  if stat.type ~= "file" then return nil, "unsupported .git metadata" end
+
+  local file = io.open(dotgit, "rb")
+  if not file then return nil, "could not read .git metadata" end
+  local line = file:read("*l")
+  file:close()
+  local gitdir = line and line:match("^gitdir:%s*(.+)%s*$")
+  if not gitdir then return nil, "invalid linked-worktree metadata" end
+  local absolute = gitdir:sub(1, 1) == "/"
+    or gitdir:match("^%a:[/\\]") ~= nil
+    or gitdir:sub(1, 2) == "\\\\"
+  if not absolute then gitdir = vim.fs.joinpath(root, gitdir) end
+  gitdir = normalize(gitdir)
+
+  local worktrees_dir = vim.fs.dirname(gitdir)
+  local common_dir = vim.fs.dirname(worktrees_dir)
+  if vim.fs.basename(worktrees_dir) ~= "worktrees" or vim.fs.basename(common_dir) ~= ".git" then
+    return nil, "linked-worktree metadata points outside the standard Git layout"
+  end
+
+  local primary = normalize(vim.fs.dirname(common_dir))
+  local primary_git = normalize(vim.fs.joinpath(primary, ".git"))
+  if primary_git ~= common_dir or not vim.uv.fs_stat(primary_git) then
+    return nil, "could not validate the primary checkout"
+  end
+  return primary, nil
+end
+
 ---Parse the NUL-delimited output from `git worktree list --porcelain -z`.
 ---@param output string
 ---@return CoreGitWorktree[]
@@ -381,7 +420,7 @@ function M.jump(target)
   if not restore_auto_save then return false, session_error end
 
   local previous_cwd = vim.fn.getcwd()
-  local cwd_ok, cwd_error = pcall(vim.api.nvim_set_current_dir, normalize(target))
+  local cwd_ok, cwd_error = require("core.workspace_security").set_current_dir_for_restart(normalize(target))
   if not cwd_ok then
     restore_auto_save()
     return false, tostring(cwd_error)

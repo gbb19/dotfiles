@@ -1,4 +1,6 @@
 -- LSP entry point: package registration and native server orchestration.
+if not require("core.workspace_security").require_trusted("LSP") then return end
+
 local languages = require("languages")
 local utils = require("core.utils")
 local lsp_root = require("plugins.lsp.root")

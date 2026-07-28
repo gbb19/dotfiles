@@ -1,3 +1,5 @@
+if not require("core.workspace_security").require_trusted("Git diff and history") then return end
+
 -- Add diffview.nvim using built-in vim.pack
 vim.pack.add({ "https://github.com/sindrets/diffview.nvim" })
 
