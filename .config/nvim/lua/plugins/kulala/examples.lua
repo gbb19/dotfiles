@@ -9,6 +9,8 @@ local registered = false
 local armed = {}
 local pending = {}
 local storage_root_override
+local indicator_namespace = vim.api.nvim_create_namespace("kulala_examples")
+local refresh_project
 
 local function notify(key, detail)
   require("core.notify").notify(key, detail, { title = "Kulala Examples" })
@@ -79,7 +81,8 @@ end
 
 local function request_block(bufnr)
   if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return nil end
-  local win = vim.fn.bufwinid(bufnr)
+  local current_win = vim.api.nvim_get_current_win()
+  local win = vim.api.nvim_win_get_buf(current_win) == bufnr and current_win or vim.fn.bufwinid(bufnr)
   local cursor = win ~= -1 and vim.api.nvim_win_get_cursor(win)[1] or 1
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, cursor, false)
   for index = #lines, 1, -1 do
@@ -205,6 +208,7 @@ local function save(arm, response)
   end
 
   notify("kulala_example_saved", ("%s · %s"):format(arm.request_name, arm.name))
+  if refresh_project then refresh_project(metadata.project_root) end
   return metadata
 end
 
@@ -246,6 +250,79 @@ function M.list(root)
     return tostring(a.metadata.saved_at or "") > tostring(b.metadata.saved_at or "")
   end)
   return items
+end
+
+local function metadata_for_source(root, source)
+  local requests = {}
+  local bucket = project_bucket(root)
+  if vim.fn.isdirectory(bucket) == 0 then return requests end
+
+  for _, path in ipairs(vim.fn.globpath(bucket, "**/metadata.json", false, true)) do
+    local metadata = decode_json(read_file(path) or "")
+    if
+      type(metadata) == "table"
+      and metadata.version == SCHEMA_VERSION
+      and normalize(metadata.project_root) == root
+      and vim.fs.normalize(tostring(metadata.source or "")) == source
+      and type(metadata.body_file) == "string"
+      and vim.uv.fs_stat(vim.fs.joinpath(vim.fs.dirname(path), metadata.body_file)) ~= nil
+    then
+      local request_name = vim.trim(tostring(metadata.request_name or ""))
+      local example_name = vim.trim(tostring(metadata.name or ""))
+      if request_name ~= "" and example_name ~= "" then
+        requests[request_name] = requests[request_name] or {}
+        requests[request_name][#requests[request_name] + 1] = example_name
+      end
+    end
+  end
+
+  for _, names in pairs(requests) do table.sort(names) end
+  return requests
+end
+
+---@param bufnr? integer
+function M.refresh(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  if not vim.api.nvim_buf_is_valid(bufnr) then return end
+
+  vim.api.nvim_buf_clear_namespace(bufnr, indicator_namespace, 0, -1)
+  local filetype = vim.bo[bufnr].filetype
+  if (filetype ~= "http" and filetype ~= "rest") or vim.b[bufnr].kulala_synthetic then
+    return
+  end
+
+  local root = normalize(project_root(bufnr))
+  local source_path = normalize(vim.api.nvim_buf_get_name(bufnr))
+  if root == "" or source_path == "" then return end
+
+  local source = vim.fs.normalize(relative_source(root, source_path))
+  local requests = metadata_for_source(root, source)
+
+  for index, line in ipairs(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)) do
+    local request_name = vim.trim(line:match("^%s*###%s*(.-)%s*$") or "")
+    local names = request_name ~= "" and requests[request_name] or nil
+    if names and #names > 0 then
+      vim.api.nvim_buf_set_extmark(bufnr, indicator_namespace, index - 1, 0, {
+        virt_text = { { ("  Examples: %d"):format(#names), "DiagnosticInfo" } },
+        virt_text_pos = "eol",
+        priority = 80,
+      })
+    end
+  end
+end
+
+refresh_project = function(root)
+  root = normalize(root)
+  if root == "" then return end
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    if
+      vim.api.nvim_buf_is_valid(bufnr)
+      and (vim.bo[bufnr].filetype == "http" or vim.bo[bufnr].filetype == "rest")
+      and normalize(project_root(bufnr)) == root
+    then
+      M.refresh(bufnr)
+    end
+  end
 end
 
 local function remove_arm(arm)
@@ -434,12 +511,15 @@ function M.rename_item(item, name)
   metadata.name = name
   local written, write_error = atomic_write(target.metadata, vim.json.encode(metadata))
   if not written then return nil, write_error end
+  refresh_project(metadata.project_root)
   return load_item(target.metadata)
 end
 
 function M.delete_item(item)
   if not item then return false end
-  return vim.fn.delete(vim.fs.dirname(item.metadata_path), "rf") == 0
+  local deleted = vim.fn.delete(vim.fs.dirname(item.metadata_path), "rf") == 0
+  if deleted then refresh_project(item.metadata and item.metadata.project_root) end
+  return deleted
 end
 
 local function preview(ctx)
@@ -631,6 +711,29 @@ function M.setup()
   upstream.on_after_request(function(data)
     local response = type(data) == "table" and data.response or nil
     if response then M.capture(response) end
+  end)
+
+  local group = vim.api.nvim_create_augroup("KulalaExampleIndicators", { clear = true })
+  vim.api.nvim_create_autocmd({ "BufEnter", "BufWritePost" }, {
+    group = group,
+    pattern = { "*.http", "*.rest" },
+    callback = function(args) M.refresh(args.buf) end,
+  })
+  vim.api.nvim_create_autocmd("FocusGained", {
+    group = group,
+    callback = function()
+      local bufnr = vim.api.nvim_get_current_buf()
+      if vim.bo[bufnr].filetype == "http" or vim.bo[bufnr].filetype == "rest" then M.refresh(bufnr) end
+    end,
+  })
+  vim.schedule(function()
+    local bufnr = vim.api.nvim_get_current_buf()
+    if
+      vim.api.nvim_buf_is_valid(bufnr)
+      and (vim.bo[bufnr].filetype == "http" or vim.bo[bufnr].filetype == "rest")
+    then
+      M.refresh(bufnr)
+    end
   end)
 end
 

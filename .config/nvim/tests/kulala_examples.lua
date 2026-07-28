@@ -274,6 +274,32 @@ check(
   "deleted examples should no longer exist on disk"
 )
 
+vim.api.nvim_set_current_buf(source_a)
+vim.api.nvim_buf_set_lines(source_a, -1, -1, false, {
+  "",
+  "### NoSavedExamples",
+  "GET {{URL}}/empty",
+})
+examples.refresh(source_a)
+local indicator_marks = vim.api.nvim_buf_get_extmarks(
+  source_a,
+  vim.api.nvim_get_namespaces().kulala_examples,
+  0,
+  -1,
+  { details = true }
+)
+check(#indicator_marks == 1, "only request blocks with saved examples should receive an indicator")
+check(
+  indicator_marks[1]
+    and indicator_marks[1][4]
+    and indicator_marks[1][4].virt_text[1][1] == "  Examples: 3",
+  "request indicator should show the saved example count"
+)
+check(
+  indicator_marks[1] and indicator_marks[1][4] and indicator_marks[1][4].virt_text_pos == "eol",
+  "request indicator should appear beside the block header instead of at the far right"
+)
+
 vim.ui.input = original_input
 vim.ui.select = original_select
 for _, bufnr in ipairs({ source_a, source_b, unnamed }) do
