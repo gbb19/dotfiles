@@ -12,6 +12,7 @@ run_test() {
 for script in \
   tests/characterization.lua \
   tests/snacks_resume.lua \
+  tests/snacks_terminal.lua \
   tests/worktrees.lua \
   tests/dadbod_state.lua \
   tests/dadbod_dependencies.lua \

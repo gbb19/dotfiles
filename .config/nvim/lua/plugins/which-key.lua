@@ -23,7 +23,7 @@ if ok then
     { "<leader>k",  group = "Kulala / HTTP" },
     { "<leader>r",  group = "Database" },
     { "<leader>s",  group = "Session" },
-    { "<leader>t",  group = "Task Runner" },
+    { "<leader>t",  group = "Tasks / Terminal" },
     -- nvim-surround mappings documentation
     { "ys",         group = "Add Surround" },
     { "yss",        desc = "Add Surround Line" },

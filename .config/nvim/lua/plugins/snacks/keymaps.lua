@@ -19,6 +19,9 @@ function M.setup(opts)
   require("plugins.snacks.worktrees").setup({
     ensure_unfixed_window = opts.ensure_unfixed_window,
   })
+  require("plugins.snacks.terminal").setup({
+    ensure_unfixed_window = opts.ensure_unfixed_window,
+  })
   require("plugins.snacks.misc").setup(opts.ensure_unfixed_window)
 end
 
