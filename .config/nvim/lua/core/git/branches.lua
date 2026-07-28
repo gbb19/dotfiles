@@ -70,8 +70,10 @@ end
 ---@return CoreGitBranch[]
 function M.list(root)
   local items = {}
-  local local_out = vim.fn.systemlist({
-    "git",
+  local prefix = { "git" }
+  if root then vim.list_extend(prefix, { "-C", root }) end
+
+  local local_command = vim.list_extend(vim.deepcopy(prefix), {
     "-c",
     "core.quotepath=false",
     "branch",
@@ -79,12 +81,12 @@ function M.list(root)
     "-vv",
     "--sort=-committerdate",
   })
+  local local_out = vim.fn.systemlist(local_command)
   if vim.v.shell_error == 0 then
     vim.list_extend(items, M.parse_local(local_out, root))
   end
 
-  local remote_out = vim.fn.systemlist({
-    "git",
+  local remote_command = vim.list_extend(vim.deepcopy(prefix), {
     "-c",
     "core.quotepath=false",
     "branch",
@@ -92,6 +94,7 @@ function M.list(root)
     "-r",
     "--sort=-committerdate",
   })
+  local remote_out = vim.fn.systemlist(remote_command)
   if vim.v.shell_error == 0 then
     vim.list_extend(items, M.parse_remote(remote_out, root))
   end

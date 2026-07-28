@@ -149,22 +149,30 @@ local function ref_exists(context, ref)
   return git({ "show-ref", "--verify", "--quiet", ref }, context.primary).code == 0
 end
 
----Create or resolve a worktree for a local, remote, or new branch.
+---Create or resolve a worktree according to an explicit branch mode.
 ---@param branch string
 ---@param context CoreGitWorktreeContext
+---@param opts? { mode?: "auto"|"existing"|"new" }
 ---@return CoreGitWorktree|nil
 ---@return string|nil
----@return boolean|nil created
-function M.add(branch, context)
+---@return boolean|nil created_worktree
+function M.add(branch, context, opts)
   branch = vim.trim(branch or "")
   if branch == "" then return nil, "branch name is empty" end
+  local mode = opts and opts.mode or "auto"
+  if mode ~= "auto" and mode ~= "existing" and mode ~= "new" then
+    return nil, ("invalid worktree branch mode: %s"):format(mode)
+  end
 
   local refreshed, refresh_error = M.context(context.cwd)
   if not refreshed then return nil, refresh_error end
   context = refreshed
 
   local existing = find_branch(context, branch)
-  if existing then return existing, nil, false end
+  if existing then
+    if mode == "new" then return nil, ("branch already exists: %s"):format(branch) end
+    return existing, nil, false
+  end
 
   local remote_ref = "refs/remotes/" .. branch
   local is_remote = ref_exists(context, remote_ref)
@@ -172,11 +180,22 @@ function M.add(branch, context)
   if is_remote then
     local_branch = branch:match("^[^/]+/(.+)$") or branch
     existing = find_branch(context, local_branch)
-    if existing then return existing, nil, false end
+    if existing then
+      if mode == "new" then return nil, ("branch already exists: %s"):format(local_branch) end
+      return existing, nil, false
+    end
   end
 
   local check = git({ "check-ref-format", "--branch", local_branch }, context.primary)
   if check.code ~= 0 then return nil, result_error(check) end
+  local is_local = ref_exists(context, "refs/heads/" .. local_branch)
+
+  if mode == "new" and (is_local or is_remote) then
+    return nil, ("branch already exists: %s"):format(local_branch)
+  end
+  if mode == "existing" and not is_local and not is_remote then
+    return nil, ("branch does not exist: %s"):format(branch)
+  end
 
   local excluded, exclude_error = ensure_local_exclude(context)
   if not excluded then return nil, exclude_error end
@@ -188,7 +207,7 @@ function M.add(branch, context)
   vim.fn.mkdir(vim.fs.dirname(path), "p")
 
   local args = { "worktree", "add" }
-  if ref_exists(context, "refs/heads/" .. local_branch) then
+  if is_local then
     vim.list_extend(args, { path, local_branch })
   elseif is_remote then
     vim.list_extend(args, { "--track", "-b", local_branch, path, branch })

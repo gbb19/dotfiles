@@ -4,6 +4,7 @@ local modules = {
   "plugins.snacks.grep",
   "plugins.snacks.git",
   "plugins.snacks.worktrees",
+  "plugins.lualine.worktree",
   "plugins.snacks.buffers",
   "plugins.snacks.keymaps",
   "plugins.lsp",

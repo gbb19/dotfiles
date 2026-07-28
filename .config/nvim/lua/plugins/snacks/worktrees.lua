@@ -17,11 +17,42 @@ local function jump(worktree, context)
   if not ok then notify("git_worktree_jump_failed", err) end
 end
 
-local function create(context)
-  vim.ui.input({ prompt = "New or existing branch: " }, function(branch)
+local function create_new(context)
+  vim.ui.input({ prompt = "New branch from HEAD: " }, function(branch)
     if not branch or vim.trim(branch) == "" then return end
     local core = require("core.git.worktrees")
-    local worktree, err, created = core.add(branch, context)
+    local worktree, err = core.add(branch, context, { mode = "new" })
+    if not worktree then
+      notify("git_worktree_create_failed", err)
+      return
+    end
+    notify("git_worktree_created", item_label(worktree))
+    jump(worktree, context)
+  end)
+end
+
+local function use_existing(context)
+  local branches = require("core.git.branches").list(context.primary)
+  if #branches == 0 then
+    notify("git_worktree_create_failed", "no local or remote branches found")
+    return
+  end
+
+  local attached = {}
+  for _, worktree in ipairs(context.worktrees) do
+    if worktree.branch then attached[worktree.branch] = true end
+  end
+
+  vim.ui.select(branches, {
+    prompt = "Create worktree from existing branch: ",
+    format_item = function(item)
+      local status = attached[item.branch] and " [open]" or (item.is_remote and " [remote]" or "")
+      return item.branch .. status
+    end,
+  }, function(branch)
+    if not branch then return end
+    local core = require("core.git.worktrees")
+    local worktree, err, created = core.add(branch.branch, context, { mode = "existing" })
     if not worktree then
       notify("git_worktree_create_failed", err)
       return
@@ -70,7 +101,7 @@ function M.open()
 
   Snacks.picker({
     source = "git_worktrees",
-    title = "Git Worktrees  <M-a> add · <M-d> remove · <M-p> primary",
+    title = "Git Worktrees  <M-a> branch · <M-n> new · <M-d> remove · <M-p> primary",
     finder = function()
       local items = {}
       for _, worktree in ipairs(context.worktrees) do
@@ -110,10 +141,17 @@ function M.open()
     end,
     actions = {
       worktree_add = {
-        desc = "Add worktree",
+        desc = "Add worktree from existing branch",
         action = function(picker)
           picker:close()
-          vim.schedule(function() create(context) end)
+          vim.schedule(function() use_existing(context) end)
+        end,
+      },
+      worktree_new = {
+        desc = "Create new branch and worktree",
+        action = function(picker)
+          picker:close()
+          vim.schedule(function() create_new(context) end)
         end,
       },
       worktree_primary = {
@@ -138,6 +176,7 @@ function M.open()
         keys = {
           ["<M-a>"] = { "worktree_add", mode = { "i", "n" } },
           ["<M-d>"] = { "worktree_remove", mode = { "i", "n" } },
+          ["<M-n>"] = { "worktree_new", mode = { "i", "n" } },
           ["<M-p>"] = { "worktree_primary", mode = { "i", "n" } },
         },
       },

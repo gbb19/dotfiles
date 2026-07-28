@@ -1,4 +1,5 @@
 local worktrees = require("core.git.worktrees")
+local worktree_statusline = require("plugins.lualine.worktree")
 local assertions = 0
 
 local function check(condition, message)
@@ -29,6 +30,19 @@ check(#parsed == 2, "porcelain parser should return both worktrees")
 check(parsed[1].branch == "main", "porcelain parser should shorten local branch refs")
 check(parsed[2].detached, "porcelain parser should preserve detached state")
 check(parsed[2].locked == "maintenance", "porcelain parser should preserve locked reason")
+check(
+  worktree_statusline.format("/repo", "/repo/.git", "main") == "WT primary",
+  "primary checkout should have a compact lualine badge"
+)
+check(
+  worktree_statusline.format("/repo/.worktrees/feature/picker", "/repo/.git", "feature/picker")
+    == "WT feature/picker",
+  "linked checkout should show its branch in lualine"
+)
+check(
+  worktree_statusline.format("/repo/.worktrees/review", "/repo/.git", "HEAD") == "WT detached",
+  "detached worktree should have an explicit lualine badge"
+)
 
 local original_cwd = vim.fn.getcwd()
 local temp_root = vim.fn.tempname()
@@ -55,9 +69,14 @@ local ok, err = xpcall(function()
   check(context.relative_cwd == vim.fs.joinpath(".config", "nvim"), "context should preserve subproject cwd")
   check(context.worktrees[1].primary and context.worktrees[1].current, "primary/current flags should be set")
 
-  local created, create_error, was_created = worktrees.add("feature/picker", context)
+  local missing, missing_error = worktrees.add("feature/missing", context, { mode = "existing" })
+  check(not missing, "existing mode must not create a missing branch")
+  check(missing_error == "branch does not exist: feature/missing", "missing existing branch should be actionable")
+
+  run({ "git", "branch", "feature/picker" }, temp_root)
+  local created, create_error, was_created = worktrees.add("feature/picker", context, { mode = "existing" })
   check(created ~= nil, "worktree creation failed: " .. tostring(create_error))
-  check(was_created == true, "new branch should report a newly created worktree")
+  check(was_created == true, "existing branch should report a newly created worktree")
   check(created.branch == "feature/picker", "created worktree should retain its branch")
   check(
     created.path == vim.fs.joinpath(temp_root, ".worktrees", "feature", "picker"),
@@ -73,7 +92,7 @@ local ok, err = xpcall(function()
   local exclude = vim.fs.joinpath(temp_root, ".git", "info", "exclude")
   check(vim.tbl_contains(vim.fn.readfile(exclude), ".worktrees/"), "local Git exclude should hide nested worktrees")
 
-  local same, same_error, same_created = worktrees.add("feature/picker", context)
+  local same, same_error, same_created = worktrees.add("feature/picker", context, { mode = "existing" })
   check(same ~= nil, "existing attached branch lookup failed: " .. tostring(same_error))
   check(same.path == created.path and same_created == false, "existing worktree should be reused")
 
@@ -87,6 +106,16 @@ local ok, err = xpcall(function()
   local removed, remove_error = worktrees.remove(created, context)
   check(removed, "clean worktree removal failed: " .. tostring(remove_error))
   check(vim.fn.isdirectory(created.path) == 0, "removed worktree directory should no longer exist")
+
+  local duplicate, duplicate_error = worktrees.add("feature/picker", context, { mode = "new" })
+  check(not duplicate, "new mode must not reuse an existing branch")
+  check(duplicate_error == "branch already exists: feature/picker", "duplicate new branch should be actionable")
+
+  local new_worktree, new_error, new_created = worktrees.add("feature/new", context, { mode = "new" })
+  check(new_worktree ~= nil, "explicit new branch creation failed: " .. tostring(new_error))
+  check(new_created == true and new_worktree.branch == "feature/new", "new mode should create branch and worktree")
+  local removed_new, removed_new_error = worktrees.remove(new_worktree, context)
+  check(removed_new, "new branch worktree cleanup failed: " .. tostring(removed_new_error))
 
   check(worktrees.restart_available(), "Neovim 0.12 native :restart should be available")
 end, debug.traceback)

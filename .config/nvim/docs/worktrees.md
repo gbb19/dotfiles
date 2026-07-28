@@ -20,7 +20,8 @@ Inside Neovim, use `<leader>gw` or `:GitWorktrees`.
 | Key | Action |
 |---|---|
 | `<CR>` | Restart Neovim in the selected worktree |
-| `<M-a>` | Create a worktree from a local, remote, or new branch |
+| `<M-a>` | Select an existing local/remote branch for a worktree |
+| `<M-n>` | Create a new branch from `HEAD` and its worktree |
 | `<M-p>` | Restart in the primary worktree |
 | `<M-d>` | Remove a clean, inactive worktree; keep its branch |
 
@@ -47,6 +48,10 @@ project's committed `.gitignore`.
 
 The jump action refuses to restart while any loaded buffer is modified. Save or
 discard those changes and select the worktree again.
+
+Lualine shows `WT primary` for the primary checkout and `WT <branch>` for a
+linked worktree. The value is resolved asynchronously, cached, and refreshed
+after a cwd change rather than spawning Git on every statusline render.
 
 Before changing cwd, the manager asks auto-session to save the source session
 and temporarily disables its exit autosave. This prevents source buffers from
