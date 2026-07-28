@@ -58,6 +58,7 @@ local onedark_highlights = {
 
   -- 5. Lualine custom components
   LualineGitBlame = { fg = "#5c6370" },
+  LualineWorktree = { fg = onedark_colors.cyan, bold = true },
 
   -- 6. LSP Inlay Hints
   LspInlayHint = { fg = onedark_colors.hint, bg = onedark_colors.bg_hint },

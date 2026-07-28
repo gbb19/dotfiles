@@ -107,8 +107,8 @@ lualine.setup({
   options = {
     theme = "onedark",
     globalstatus = true,   -- Force global statusline
-    icons_enabled = false, -- Disable all file type and section icons
-    component_separators = { left = "|", right = "|" },
+    icons_enabled = true,
+    component_separators = { left = "", right = "" },
     section_separators = { left = "", right = "" },
     disabled_filetypes = {
       statusline = { "DiffviewFiles", "DiffviewFileHistory", "qf" },
@@ -126,12 +126,31 @@ lualine.setup({
     },
   },
   sections = {
-    lualine_a = { "mode" },
+    lualine_a = {
+      {
+        "mode",
+        fmt = function(mode) return mode:sub(1, 3) end,
+      },
+    },
     lualine_b = {
-      "branch",
-      worktree_statusline.status,
-      "diff",
-      "diagnostics",
+      {
+        "branch",
+        icon = "",
+        fmt = function(branch) return worktree_statusline.compact_branch(branch) end,
+      },
+      {
+        worktree_statusline.status,
+        icon = "󰉋",
+        color = "LualineWorktree",
+      },
+      {
+        "diff",
+        symbols = { added = "+", modified = "~", removed = "-" },
+      },
+      {
+        "diagnostics",
+        symbols = { error = "E ", warn = "W ", info = "I ", hint = "H " },
+      },
     },
     lualine_c = {},
     lualine_x = {

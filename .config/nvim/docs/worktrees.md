@@ -61,13 +61,14 @@ project's committed `.gitignore`.
 The jump action refuses to restart while any loaded buffer is modified. Save or
 discard those changes and select the worktree again.
 
-Lualine shows `WT primary` for the primary checkout and the independent
-worktree name, such as `WT willow38`, for a linked checkout. The Git branch
-component remains separate, avoiding a duplicated `branch | WT branch`.
-`<leader>gw` likewise shows the worktree name first and its attached branch as
-secondary information. The statusline value is resolved asynchronously,
-cached, and refreshed after a cwd change rather than spawning Git on every
-render.
+Lualine keeps the primary checkout implicit and only adds a compact folder
+badge such as `󰉋 willow38` for a linked worktree. It sits next to the separate
+` branch` component without pipe separators; long branch names are shortened
+in the middle. This keeps the common case quiet and makes the exceptional
+worktree context easy to spot. `<leader>gw` likewise shows the worktree name
+first and its attached branch as secondary information. The statusline value
+is resolved asynchronously, cached, and refreshed after a cwd change rather
+than spawning Git on every render.
 
 The `<leader>gc` branch picker marks attached branches with `[primary]` or
 `[WT]`. Pressing `<CR>` on a branch attached to another worktree restarts

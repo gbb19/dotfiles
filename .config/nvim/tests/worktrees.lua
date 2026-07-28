@@ -31,18 +31,35 @@ check(parsed[1].branch == "main", "porcelain parser should shorten local branch 
 check(parsed[2].detached, "porcelain parser should preserve detached state")
 check(parsed[2].locked == "maintenance", "porcelain parser should preserve locked reason")
 check(
-  worktree_statusline.format("/repo", "/repo/.git", "main") == "WT primary",
-  "primary checkout should have a compact lualine badge"
+  worktree_statusline.format("/repo", "/repo/.git", "main") == "",
+  "primary checkout should not spend statusline space on a redundant badge"
 )
 check(
   worktree_statusline.format("/repo/.worktrees/feature/picker", "/repo/.git", "feature/picker")
-    == "WT picker",
+    == "picker",
   "linked checkout should show its directory name in lualine"
 )
 check(
-  worktree_statusline.format("/repo/.worktrees/review", "/repo/.git", "HEAD") == "WT review",
+  worktree_statusline.format("/repo/.worktrees/review", "/repo/.git", "HEAD") == "review",
   "detached worktree should retain its directory name in lualine"
 )
+local long_branch = "gibb/vnd-5998/add-daily-ai-cleanliness-score-query"
+local compact_branch = worktree_statusline.compact_branch(long_branch)
+check(vim.fn.strdisplaywidth(compact_branch) <= 36, "long branch names should have a bounded display width")
+check(compact_branch:find("…", 1, true) ~= nil, "compacted branch names should make truncation explicit")
+check(
+  worktree_statusline.compact_branch("main") == "main",
+  "short branch names should remain unchanged"
+)
+
+local lualine_config = require("lualine").get_config()
+check(lualine_config.options.icons_enabled, "minimal lualine should retain semantic icons")
+check(
+  lualine_config.options.component_separators.left == "" and lualine_config.options.component_separators.right == "",
+  "minimal lualine should not draw pipe separators"
+)
+local rendered_statusline = require("lualine").statusline(true)
+check(type(rendered_statusline) == "string", "configured lualine should render without formatter errors")
 
 local original_cwd = vim.fn.getcwd()
 local temp_root = vim.fn.tempname()
@@ -101,6 +118,20 @@ local ok, err = xpcall(function()
   check(
     child_workspace == vim.fs.joinpath(created.path, ".config", "nvim"),
     "target worktree should preserve the current subproject path"
+  )
+  vim.cmd.cd(vim.fn.fnameescape(child_workspace))
+  check(
+    vim.wait(3000, function() return worktree_statusline.status() == "picker01" end, 20),
+    "lualine should refresh to the linked worktree name after cwd changes"
+  )
+  check(
+    require("lualine").statusline(true):find("󰉋 picker01", 1, true) ~= nil,
+    "linked worktree should render as a distinct folder component"
+  )
+  vim.cmd.cd(vim.fn.fnameescape(workspace))
+  check(
+    vim.wait(3000, function() return worktree_statusline.status() == "" end, 20),
+    "returning to primary should remove the redundant worktree component"
   )
 
   local exclude = vim.fs.joinpath(temp_root, ".git", "info", "exclude")
