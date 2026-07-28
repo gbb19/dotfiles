@@ -17,17 +17,36 @@ local function jump(worktree, context)
   if not ok then notify("git_worktree_jump_failed", err) end
 end
 
-local function create_new(context)
-  vim.ui.input({ prompt = "New branch from HEAD: " }, function(branch)
-    if not branch or vim.trim(branch) == "" then return end
-    local core = require("core.git.worktrees")
-    local worktree, err = core.add(branch, context, { mode = "new" })
-    if not worktree then
+local function with_worktree_name(context, callback)
+  local core = require("core.git.worktrees")
+  vim.ui.input({
+    prompt = "Worktree name: ",
+    default = core.suggest_name(context),
+  }, function(name)
+    if name == nil then return end
+    name = vim.trim(name)
+    local valid_name, err = core.validate_name(name)
+    if not valid_name then
       notify("git_worktree_create_failed", err)
       return
     end
-    notify("git_worktree_created", item_label(worktree))
-    jump(worktree, context)
+    callback(valid_name)
+  end)
+end
+
+local function create_new(context)
+  vim.ui.input({ prompt = "New branch from HEAD: " }, function(branch)
+    if not branch or vim.trim(branch) == "" then return end
+    with_worktree_name(context, function(name)
+      local core = require("core.git.worktrees")
+      local worktree, err = core.add(branch, context, { mode = "new", name = name })
+      if not worktree then
+        notify("git_worktree_create_failed", err)
+        return
+      end
+      notify("git_worktree_created", item_label(worktree))
+      jump(worktree, context)
+    end)
   end)
 end
 
@@ -51,14 +70,26 @@ local function use_existing(context)
     end,
   }, function(branch)
     if not branch then return end
-    local core = require("core.git.worktrees")
-    local worktree, err, created = core.add(branch.branch, context, { mode = "existing" })
-    if not worktree then
-      notify("git_worktree_create_failed", err)
+    if attached[branch.branch] then
+      local worktree, err = require("core.git.worktrees").add(branch.branch, context, { mode = "existing" })
+      if not worktree then
+        notify("git_worktree_create_failed", err)
+        return
+      end
+      jump(worktree, context)
       return
     end
-    if created then notify("git_worktree_created", item_label(worktree)) end
-    jump(worktree, context)
+
+    with_worktree_name(context, function(name)
+      local core = require("core.git.worktrees")
+      local worktree, err, created = core.add(branch.branch, context, { mode = "existing", name = name })
+      if not worktree then
+        notify("git_worktree_create_failed", err)
+        return
+      end
+      if created then notify("git_worktree_created", item_label(worktree)) end
+      jump(worktree, context)
+    end)
   end)
 end
 

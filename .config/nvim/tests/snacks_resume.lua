@@ -36,4 +36,18 @@ if not restored or resumed.closed or resumed.list.cursor ~= expected_cursor then
 end
 
 resumed:close()
+resume.state.files = { marker = "files" }
+resume.state.grep = { marker = "grep" }
+resume.state.keep = { marker = "keep" }
+resume.clear({ "files", "grep" })
+if resume.has("files") or resume.has("grep") or not resume.has("keep") then
+  io.stderr:write("Snacks resume did not selectively clear stale file search state\n")
+  vim.cmd("cquit 1")
+end
+resume.clear()
+if resume.has("files_test") or resume.has("keep") then
+  io.stderr:write("Snacks resume did not clear all picker state\n")
+  vim.cmd("cquit 1")
+end
+
 print(("Snacks resume integration passed: %d cached items"):format(item_count))

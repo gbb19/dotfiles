@@ -20,10 +20,16 @@ Inside Neovim, use `<leader>gw` or `:GitWorktrees`.
 | Key | Action |
 |---|---|
 | `<CR>` | Restart Neovim in the selected worktree |
-| `<M-a>` | Select an existing local/remote branch for a worktree |
-| `<M-n>` | Create a new branch from `HEAD` and its worktree |
+| `<M-a>` | Select an existing local/remote branch, then name its worktree |
+| `<M-n>` | Create a new branch from `HEAD`, then name its worktree |
 | `<M-p>` | Restart in the primary worktree |
 | `<M-d>` | Remove a clean, inactive worktree; keep its branch |
+
+When creating a worktree, the name prompt proposes a branch-independent short
+name such as `shrike02` or `otter47`. Press Enter to accept it, or replace it
+with a custom name. Custom names may contain letters, numbers, dots,
+underscores, and hyphens, are limited to 32 characters, and always represent
+exactly one directory below `.worktrees/`.
 
 The manager preserves the current directory relative to the active Git root.
 For example, switching from:
@@ -32,10 +38,10 @@ For example, switching from:
 /repo/.config/nvim
 ```
 
-to branch `feature/picker` opens:
+to a worktree named `shrike02` opens:
 
 ```text
-/repo/.worktrees/feature/picker/.config/nvim
+/repo/.worktrees/shrike02/.config/nvim
 ```
 
 If that relative directory does not exist in the target branch, Neovim opens at
@@ -57,7 +63,8 @@ The `<leader>gc` branch picker marks attached branches with `[primary]` or
 `[WT]`. Pressing `<CR>` on a branch attached to another worktree restarts
 Neovim there instead of attempting `git checkout` and surfacing Git's
 "already checked out" error. Unattached branches keep the normal checkout
-behavior.
+behavior. After a checkout, cached `<leader>ff` and `<leader>fg` results are
+discarded so the next search reflects the files in the new branch.
 
 Before changing cwd, the manager asks auto-session to save the source session
 and temporarily disables its exit autosave. This prevents source buffers from
@@ -74,6 +81,7 @@ and plugin process state do not leak across worktrees.
 - [x] Distinguish the primary checkout from the currently active worktree.
 - [x] Preserve a subproject cwd across worktrees.
 - [x] Create local, remote-tracking, and new branch worktrees.
+- [x] Generate branch-independent directory names with a custom-name prompt.
 - [x] Keep `.worktrees/` in the repository-local Git exclude file.
 - [x] Restart through Neovim 0.12's native `:restart`.
 - [x] Preserve auto-session ownership across the cwd change.

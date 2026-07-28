@@ -1,6 +1,24 @@
 local M = {}
 
 local worktree_dir = ".worktrees"
+local auto_name_words = {
+  "badger",
+  "birch",
+  "coral",
+  "falcon",
+  "gecko",
+  "heron",
+  "juniper",
+  "kestrel",
+  "lotus",
+  "maple",
+  "otter",
+  "panda",
+  "raven",
+  "shrike",
+  "tiger",
+  "willow",
+}
 
 ---@class CoreGitWorktree
 ---@field path string
@@ -149,10 +167,54 @@ local function ref_exists(context, ref)
   return git({ "show-ref", "--verify", "--quiet", ref }, context.primary).code == 0
 end
 
+local function name_path(context, name)
+  return vim.fs.joinpath(context.primary, worktree_dir, name)
+end
+
+local function path_is_taken(context, path)
+  local candidate = normalize(path)
+  for _, worktree in ipairs(context.worktrees) do
+    if normalize(worktree.path) == candidate then return true end
+  end
+  return vim.uv.fs_stat(path) ~= nil
+end
+
+---Validate a user-facing worktree directory name.
+---@param name string
+---@return string|nil
+---@return string|nil
+function M.validate_name(name)
+  name = vim.trim(name or "")
+  if name == "" then return nil, "worktree name is empty" end
+  if #name > 32 then return nil, "worktree name must be 32 characters or fewer" end
+  if not name:match("^[%a%d][%a%d._-]*$") then
+    return nil, "worktree name may only contain letters, numbers, dots, underscores, and hyphens"
+  end
+  return name, nil
+end
+
+---Suggest a short branch-independent name that is unused in this repository.
+---@param context CoreGitWorktreeContext
+---@return string
+function M.suggest_name(context)
+  for _ = 1, 512 do
+    local word = auto_name_words[(vim.fn.rand() % #auto_name_words) + 1]
+    local name = ("%s%02d"):format(word, vim.fn.rand() % 100)
+    if not path_is_taken(context, name_path(context, name)) then return name end
+  end
+
+  local index = 1
+  while true do
+    local name = ("worktree%02d"):format(index)
+    if not path_is_taken(context, name_path(context, name)) then return name end
+    index = index + 1
+  end
+end
+
 ---Create or resolve a worktree according to an explicit branch mode.
 ---@param branch string
 ---@param context CoreGitWorktreeContext
----@param opts? { mode?: "auto"|"existing"|"new" }
+---@param opts? { mode?: "auto"|"existing"|"new", name?: string }
 ---@return CoreGitWorktree|nil
 ---@return string|nil
 ---@return boolean|nil created_worktree
@@ -200,10 +262,17 @@ function M.add(branch, context, opts)
   local excluded, exclude_error = ensure_local_exclude(context)
   if not excluded then return nil, exclude_error end
 
-  local path = vim.fs.joinpath(context.primary, worktree_dir, local_branch)
-  if vim.uv.fs_stat(path) then
-    return nil, ("worktree path already exists: %s"):format(path)
+  local requested_name = opts and opts.name
+  local name, name_error
+  if requested_name == nil then
+    name = M.suggest_name(context)
+  else
+    name, name_error = M.validate_name(requested_name)
+    if not name then return nil, name_error end
   end
+
+  local path = name_path(context, name)
+  if path_is_taken(context, path) then return nil, ("worktree name already exists: %s"):format(name) end
   vim.fn.mkdir(vim.fs.dirname(path), "p")
 
   local args = { "worktree", "add" }

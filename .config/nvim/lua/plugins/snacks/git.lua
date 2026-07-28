@@ -87,6 +87,10 @@ function M.setup(opts)
           end)
           return
         end
+        -- A checkout can replace the repository's entire file set. Cached
+        -- static picker items would otherwise point at paths from the branch
+        -- we just left.
+        require("plugins.snacks.resume").clear({ "files", "grep" })
         require("snacks.picker.actions").git_checkout(picker, item)
       end,
     }, picker_opts))

@@ -68,20 +68,32 @@ local ok, err = xpcall(function()
   check(context.root == context.primary, "current root should initially be the primary worktree")
   check(context.relative_cwd == vim.fs.joinpath(".config", "nvim"), "context should preserve subproject cwd")
   check(context.worktrees[1].primary and context.worktrees[1].current, "primary/current flags should be set")
+  local suggested_name = worktrees.suggest_name(context)
+  check(suggested_name:match("^%a+%d%d$") ~= nil, "suggested worktree names should be short and branch-independent")
+  local invalid_name, invalid_name_error = worktrees.validate_name("../outside")
+  check(not invalid_name, "worktree names must not escape the managed directory")
+  check(invalid_name_error:find("may only contain", 1, true) ~= nil, "invalid worktree names should be actionable")
 
   local missing, missing_error = worktrees.add("feature/missing", context, { mode = "existing" })
   check(not missing, "existing mode must not create a missing branch")
   check(missing_error == "branch does not exist: feature/missing", "missing existing branch should be actionable")
 
   run({ "git", "branch", "feature/picker" }, temp_root)
-  local created, create_error, was_created = worktrees.add("feature/picker", context, { mode = "existing" })
+  local created, create_error, was_created =
+    worktrees.add("feature/picker", context, { mode = "existing", name = "picker01" })
   check(created ~= nil, "worktree creation failed: " .. tostring(create_error))
   check(was_created == true, "existing branch should report a newly created worktree")
   check(created.branch == "feature/picker", "created worktree should retain its branch")
   check(
-    created.path == vim.fs.joinpath(temp_root, ".worktrees", "feature", "picker"),
-    "worktree should live below the primary checkout"
+    created.path == vim.fs.joinpath(temp_root, ".worktrees", "picker01"),
+    "custom worktree name should be independent from its branch"
   )
+
+  run({ "git", "branch", "feature/other" }, temp_root)
+  local collision, collision_error =
+    worktrees.add("feature/other", context, { mode = "existing", name = "picker01" })
+  check(not collision, "duplicate worktree directory names must be rejected")
+  check(collision_error == "worktree name already exists: picker01", "name collisions should be actionable")
 
   local child_workspace = worktrees.workspace_path(created, context)
   check(
@@ -114,6 +126,10 @@ local ok, err = xpcall(function()
   local new_worktree, new_error, new_created = worktrees.add("feature/new", context, { mode = "new" })
   check(new_worktree ~= nil, "explicit new branch creation failed: " .. tostring(new_error))
   check(new_created == true and new_worktree.branch == "feature/new", "new mode should create branch and worktree")
+  check(
+    vim.fs.basename(new_worktree.path):match("^%a+%d%d$") ~= nil,
+    "core worktree creation should auto-name the directory when no name is supplied"
+  )
   local removed_new, removed_new_error = worktrees.remove(new_worktree, context)
   check(removed_new, "new branch worktree cleanup failed: " .. tostring(removed_new_error))
 

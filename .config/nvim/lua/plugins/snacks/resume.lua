@@ -41,6 +41,22 @@ function M.has(source)
   return M.state[source] ~= nil
 end
 
+---Discard cached picker state whose results may no longer be valid.
+---@param sources? string|string[]
+function M.clear(sources)
+  if sources == nil then
+    for source in pairs(M.state) do
+      M.state[source] = nil
+    end
+    return
+  end
+
+  if type(sources) == "string" then sources = { sources } end
+  for _, source in ipairs(sources) do
+    M.state[source] = nil
+  end
+end
+
 ---Resume a captured picker with its cached items and viewport.
 ---@param source string
 ---@return snacks.Picker|nil
