@@ -57,8 +57,8 @@ if dap_ok and dapui_ok then
       },
       {
         elements = {
-          { id = "repl", size = 0.45 },
-          { id = "console", size = 0.35 },
+          { id = "repl",        size = 0.45 },
+          { id = "console",     size = 0.35 },
           { id = "breakpoints", size = 0.20 }
         },
         position = "bottom",
@@ -153,10 +153,26 @@ if dap_ok and dapui_ok then
     {
       type = "pwa-node",
       request = "attach",
-      name = "Attach to Port 9229",
+      name = "Attach to Port 9229 with child process",
       port = 9229,
       cwd = "${workspaceFolder}",
       sourceMaps = true,
+      smartStep = smart_step,
+      protocol = "inspector",
+      skipFiles = skip_files,
+      resolveSourceMapLocations = {
+        "${workspaceFolder}/**",
+        "!**/node_modules/**",
+      },
+    },
+    {
+      type = "pwa-node",
+      request = "attach",
+      name = "Attach to Port 9229 without child process",
+      port = 9229,
+      cwd = "${workspaceFolder}",
+      sourceMaps = true,
+      autoAttachChildProcesses = false,
       smartStep = smart_step,
       protocol = "inspector",
       skipFiles = skip_files,
