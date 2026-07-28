@@ -16,6 +16,9 @@ nvim --headless -n -i NONE '+lua print("startup-ok")' +qa
 The suite currently covers:
 
 - Core commands, keymaps, autocmd groups, and Snacks configuration.
+- Portable worktree context, primary/current detection, subproject cwd
+  preservation, local exclude policy, create/remove guards, and native restart
+  availability.
 - Static and live Snacks resume-state behavior plus clear-search arguments.
 - Dadbod state, dependency cycles, SQL parsing/export behavior, runtime
   mappings, immediate SQL-buffer loading, and buffer-local keymap contracts

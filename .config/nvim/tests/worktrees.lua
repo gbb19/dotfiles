@@ -1,0 +1,98 @@
+local worktrees = require("core.git.worktrees")
+local assertions = 0
+
+local function check(condition, message)
+  assertions = assertions + 1
+  if not condition then error(message, 2) end
+end
+
+local function run(command, cwd)
+  local result = vim.system(command, { cwd = cwd, text = true }):wait()
+  if result.code ~= 0 then
+    error(vim.trim(result.stderr or result.stdout or "command failed"), 2)
+  end
+  return result
+end
+
+local parsed = worktrees.parse_porcelain(table.concat({
+  "worktree /repo",
+  "HEAD 1111111111111111111111111111111111111111",
+  "branch refs/heads/main",
+  "",
+  "worktree /repo/.worktrees/topic",
+  "HEAD 2222222222222222222222222222222222222222",
+  "detached",
+  "locked maintenance",
+  "",
+}, "\0"))
+check(#parsed == 2, "porcelain parser should return both worktrees")
+check(parsed[1].branch == "main", "porcelain parser should shorten local branch refs")
+check(parsed[2].detached, "porcelain parser should preserve detached state")
+check(parsed[2].locked == "maintenance", "porcelain parser should preserve locked reason")
+
+local original_cwd = vim.fn.getcwd()
+local temp_root = vim.fn.tempname()
+vim.fn.mkdir(vim.fs.joinpath(temp_root, ".config", "nvim"), "p")
+temp_root = vim.uv.fs_realpath(temp_root)
+
+local ok, err = xpcall(function()
+  run({ "git", "init", "-q", "-b", "main" }, temp_root)
+  run({ "git", "config", "user.email", "worktrees@example.invalid" }, temp_root)
+  run({ "git", "config", "user.name", "Worktree Test" }, temp_root)
+  run({ "git", "config", "commit.gpgsign", "false" }, temp_root)
+
+  local source_file = vim.fs.joinpath(temp_root, ".config", "nvim", "init.lua")
+  vim.fn.writefile({ "return true" }, source_file)
+  run({ "git", "add", "." }, temp_root)
+  run({ "git", "commit", "-q", "-m", "initial" }, temp_root)
+
+  local workspace = vim.fs.joinpath(temp_root, ".config", "nvim")
+  vim.cmd.cd(vim.fn.fnameescape(workspace))
+  local context, context_error = worktrees.context()
+  check(context ~= nil, "worktree context failed: " .. tostring(context_error))
+  check(context.primary == vim.uv.fs_realpath(temp_root), "primary worktree should be the original checkout")
+  check(context.root == context.primary, "current root should initially be the primary worktree")
+  check(context.relative_cwd == vim.fs.joinpath(".config", "nvim"), "context should preserve subproject cwd")
+  check(context.worktrees[1].primary and context.worktrees[1].current, "primary/current flags should be set")
+
+  local created, create_error, was_created = worktrees.add("feature/picker", context)
+  check(created ~= nil, "worktree creation failed: " .. tostring(create_error))
+  check(was_created == true, "new branch should report a newly created worktree")
+  check(created.branch == "feature/picker", "created worktree should retain its branch")
+  check(
+    created.path == vim.fs.joinpath(temp_root, ".worktrees", "feature", "picker"),
+    "worktree should live below the primary checkout"
+  )
+
+  local child_workspace = worktrees.workspace_path(created, context)
+  check(
+    child_workspace == vim.fs.joinpath(created.path, ".config", "nvim"),
+    "target worktree should preserve the current subproject path"
+  )
+
+  local exclude = vim.fs.joinpath(temp_root, ".git", "info", "exclude")
+  check(vim.tbl_contains(vim.fn.readfile(exclude), ".worktrees/"), "local Git exclude should hide nested worktrees")
+
+  local same, same_error, same_created = worktrees.add("feature/picker", context)
+  check(same ~= nil, "existing attached branch lookup failed: " .. tostring(same_error))
+  check(same.path == created.path and same_created == false, "existing worktree should be reused")
+
+  local child_file = vim.fs.joinpath(created.path, ".config", "nvim", "init.lua")
+  vim.fn.writefile({ "return false" }, child_file)
+  local removed_dirty, dirty_error = worktrees.remove(created, context)
+  check(not removed_dirty, "dirty worktree removal must be refused")
+  check(dirty_error == "worktree has uncommitted changes", "dirty removal should return an actionable error")
+
+  vim.fn.writefile({ "return true" }, child_file)
+  local removed, remove_error = worktrees.remove(created, context)
+  check(removed, "clean worktree removal failed: " .. tostring(remove_error))
+  check(vim.fn.isdirectory(created.path) == 0, "removed worktree directory should no longer exist")
+
+  check(worktrees.restart_available(), "Neovim 0.12 native :restart should be available")
+end, debug.traceback)
+
+vim.cmd.cd(vim.fn.fnameescape(original_cwd))
+vim.fn.delete(temp_root, "rf")
+if not ok then error(err) end
+
+print(("Worktree tests passed: %d assertions"):format(assertions))

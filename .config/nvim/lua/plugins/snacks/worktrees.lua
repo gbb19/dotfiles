@@ -1,0 +1,146 @@
+local M = {}
+local ensure_unfixed_window = nil
+
+local function notify(key, detail)
+  require("core.notify").notify(key, detail, { title = "Git Worktrees" })
+end
+
+local function item_label(item)
+  if item.branch then return item.branch end
+  return item.head and ("detached@" .. item.head:sub(1, 8)) or "detached"
+end
+
+local function jump(worktree, context)
+  if not worktree then return end
+  local core = require("core.git.worktrees")
+  local ok, err = core.jump(core.workspace_path(worktree, context))
+  if not ok then notify("git_worktree_jump_failed", err) end
+end
+
+local function create(context)
+  vim.ui.input({ prompt = "New or existing branch: " }, function(branch)
+    if not branch or vim.trim(branch) == "" then return end
+    local core = require("core.git.worktrees")
+    local worktree, err, created = core.add(branch, context)
+    if not worktree then
+      notify("git_worktree_create_failed", err)
+      return
+    end
+    if created then notify("git_worktree_created", item_label(worktree)) end
+    jump(worktree, context)
+  end)
+end
+
+local function remove(worktree, context, reopen)
+  if not worktree then return end
+  if worktree.primary or worktree.current then
+    notify("git_worktree_remove_failed", worktree.primary
+      and "the primary worktree cannot be removed"
+      or "cannot remove the active worktree")
+    return
+  end
+
+  vim.ui.select({ "Remove", "Cancel" }, {
+    prompt = ("Remove worktree %s? The branch will be kept."):format(item_label(worktree)),
+  }, function(choice)
+    if choice ~= "Remove" then return end
+    local ok, err = require("core.git.worktrees").remove(worktree, context)
+    if not ok then
+      notify("git_worktree_remove_failed", err)
+      return
+    end
+    notify("git_worktree_removed", item_label(worktree))
+    reopen()
+  end)
+end
+
+---Register and open the Git worktree picker.
+function M.open()
+  if ensure_unfixed_window and not ensure_unfixed_window() then return end
+  local core = require("core.git.worktrees")
+  local context, err = core.context()
+  if not context then
+    notify("git_not_repo", err)
+    return
+  end
+
+  local function reopen()
+    vim.schedule(M.open)
+  end
+
+  Snacks.picker({
+    source = "git_worktrees",
+    title = "Git Worktrees",
+    finder = function()
+      local items = {}
+      for _, worktree in ipairs(context.worktrees) do
+        items[#items + 1] = {
+          text = table.concat({
+            item_label(worktree),
+            worktree.path,
+            worktree.primary and "primary" or "",
+            worktree.current and "current" or "",
+          }, " "),
+          worktree = worktree,
+        }
+      end
+      return items
+    end,
+    format = function(item)
+      local worktree = item.worktree
+      local prefix = worktree.current and "● " or "  "
+      local status = {}
+      if worktree.primary then status[#status + 1] = "primary" end
+      if worktree.locked then status[#status + 1] = "locked" end
+      if worktree.prunable then status[#status + 1] = "prunable" end
+      local relative = vim.fs.relpath(context.primary, worktree.path) or worktree.path
+      local formatted = {
+        { prefix, worktree.current and "SnacksPickerGitBranchCurrent" or nil },
+        { item_label(worktree), "SnacksPickerGitBranch" },
+        { "  " .. relative, "Comment" },
+      }
+      if #status > 0 then formatted[#formatted + 1] = { "  [" .. table.concat(status, ", ") .. "]", "Special" } end
+      return formatted
+    end,
+    confirm = function(picker, item)
+      picker:close()
+      vim.schedule(function()
+        jump(item and item.worktree, context)
+      end)
+    end,
+    actions = {
+      worktree_add = function(picker)
+        picker:close()
+        vim.schedule(function() create(context) end)
+      end,
+      worktree_primary = function(picker)
+        picker:close()
+        vim.schedule(function() jump(context.worktrees[1], context) end)
+      end,
+      worktree_remove = function(picker, item)
+        picker:close()
+        vim.schedule(function()
+          remove(item and item.worktree, context, reopen)
+        end)
+      end,
+    },
+    win = {
+      input = {
+        keys = {
+          ["<C-a>"] = { "worktree_add", mode = { "i", "n" } },
+          ["<C-p>"] = { "worktree_primary", mode = { "i", "n" } },
+          ["<C-x>"] = { "worktree_remove", mode = { "i", "n" } },
+        },
+      },
+    },
+  })
+end
+
+---@param opts? { ensure_unfixed_window?: function }
+function M.setup(opts)
+  ensure_unfixed_window = opts and opts.ensure_unfixed_window or nil
+  vim.keymap.set("n", "<leader>gw", M.open, { desc = "Git Worktrees" })
+  vim.api.nvim_create_user_command("GitWorktrees", M.open, { desc = "Open Git worktree manager" })
+end
+
+return M

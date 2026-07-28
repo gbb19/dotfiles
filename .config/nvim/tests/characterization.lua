@@ -35,6 +35,7 @@ local expected_keymaps = {
   { "n", " fr", "Recent Files" },
   { "n", " fh", "Help Tags" },
   { "n", " gc", "Git Checkout Branch (Local First + MRU)" },
+  { "n", " gw", "Git Worktrees" },
   { "n", " cd", "Search Diagnostics (Current File)" },
   { "n", " cD", "Search Diagnostics (Workspace)" },
   { "n", " gD", "Open Git Diffview" },
@@ -148,6 +149,7 @@ for _, command in ipairs({
   "LoadEnv",
   "DiffviewOpen",
   "DiffviewFileHistory",
+  "GitWorktrees",
 }) do
   check(commands[command] ~= nil, ("missing command :%s"):format(command))
 end

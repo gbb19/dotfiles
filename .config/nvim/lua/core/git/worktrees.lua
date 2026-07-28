@@ -1,0 +1,303 @@
+local M = {}
+
+local worktree_dir = ".worktrees"
+
+---@class CoreGitWorktree
+---@field path string
+---@field head string|nil
+---@field branch string|nil
+---@field detached boolean
+---@field bare boolean
+---@field locked string|boolean|nil
+---@field prunable string|boolean|nil
+---@field primary boolean
+---@field current boolean
+
+---@class CoreGitWorktreeContext
+---@field root string
+---@field primary string
+---@field common_dir string
+---@field cwd string
+---@field relative_cwd string
+---@field worktrees CoreGitWorktree[]
+
+local function git(args, cwd)
+  local command = { "git" }
+  vim.list_extend(command, args)
+  return vim.system(command, { cwd = cwd, text = true }):wait()
+end
+
+local function result_error(result)
+  local detail = vim.trim(result.stderr or "")
+  if detail == "" then detail = vim.trim(result.stdout or "") end
+  return detail ~= "" and detail or ("git exited with status %d"):format(result.code)
+end
+
+local function normalize(path)
+  local absolute = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
+  return vim.uv.fs_realpath(absolute) or absolute
+end
+
+---Parse the NUL-delimited output from `git worktree list --porcelain -z`.
+---@param output string
+---@return CoreGitWorktree[]
+function M.parse_porcelain(output)
+  local items = {}
+  local item = nil
+
+  local function finish()
+    if not item then return end
+    item.detached = item.detached or false
+    item.bare = item.bare or false
+    items[#items + 1] = item
+    item = nil
+  end
+
+  for _, field in ipairs(vim.split(output, "\0", { plain = true })) do
+    if field == "" then
+      finish()
+    else
+      local key, value = field:match("^(%S+)%s?(.*)$")
+      if key == "worktree" then
+        finish()
+        item = { path = normalize(value) }
+      elseif item and key == "HEAD" then
+        item.head = value
+      elseif item and key == "branch" then
+        item.branch = value:gsub("^refs/heads/", "")
+      elseif item and key == "detached" then
+        item.detached = true
+      elseif item and key == "bare" then
+        item.bare = true
+      elseif item and (key == "locked" or key == "prunable") then
+        item[key] = value ~= "" and value or true
+      end
+    end
+  end
+  finish()
+  return items
+end
+
+---Resolve the current worktree, primary worktree, and cwd relative to its root.
+---@param cwd? string
+---@return CoreGitWorktreeContext|nil
+---@return string|nil
+function M.context(cwd)
+  cwd = normalize(cwd or vim.fn.getcwd())
+  local root_result = git({ "rev-parse", "--show-toplevel" }, cwd)
+  if root_result.code ~= 0 then return nil, result_error(root_result) end
+  local root = normalize(vim.trim(root_result.stdout))
+
+  local common_result = git({ "rev-parse", "--path-format=absolute", "--git-common-dir" }, root)
+  if common_result.code ~= 0 then return nil, result_error(common_result) end
+
+  local list_result = git({ "worktree", "list", "--porcelain", "-z" }, root)
+  if list_result.code ~= 0 then return nil, result_error(list_result) end
+  local worktrees = M.parse_porcelain(list_result.stdout)
+  if #worktrees == 0 then return nil, "git returned no worktrees" end
+
+  local primary = worktrees[1].path
+  for index, item in ipairs(worktrees) do
+    item.primary = index == 1
+    item.current = item.path == root
+  end
+
+  local relative = vim.fs.relpath(root, cwd)
+  if not relative or relative:match("^%.%.[/\\]") then relative = "." end
+
+  return {
+    root = root,
+    primary = primary,
+    common_dir = normalize(vim.trim(common_result.stdout)),
+    cwd = cwd,
+    relative_cwd = relative == "" and "." or relative,
+    worktrees = worktrees,
+  }
+end
+
+---Return the equivalent workspace directory inside a target worktree.
+---@param worktree CoreGitWorktree
+---@param context CoreGitWorktreeContext
+---@return string
+function M.workspace_path(worktree, context)
+  if context.relative_cwd == "." then return worktree.path end
+  local candidate = vim.fs.joinpath(worktree.path, context.relative_cwd)
+  return vim.fn.isdirectory(candidate) == 1 and candidate or worktree.path
+end
+
+local function ensure_local_exclude(context)
+  local info_dir = vim.fs.joinpath(context.common_dir, "info")
+  local exclude = vim.fs.joinpath(info_dir, "exclude")
+  vim.fn.mkdir(info_dir, "p")
+
+  local lines = vim.fn.filereadable(exclude) == 1 and vim.fn.readfile(exclude) or {}
+  for _, line in ipairs(lines) do
+    if vim.trim(line) == worktree_dir .. "/" then return true end
+  end
+
+  local ok = vim.fn.writefile({ worktree_dir .. "/" }, exclude, "a")
+  return ok == 0, ok == 0 and nil or ("could not update %s"):format(exclude)
+end
+
+local function find_branch(context, branch)
+  for _, item in ipairs(context.worktrees) do
+    if item.branch == branch then return item end
+  end
+end
+
+local function ref_exists(context, ref)
+  return git({ "show-ref", "--verify", "--quiet", ref }, context.primary).code == 0
+end
+
+---Create or resolve a worktree for a local, remote, or new branch.
+---@param branch string
+---@param context CoreGitWorktreeContext
+---@return CoreGitWorktree|nil
+---@return string|nil
+---@return boolean|nil created
+function M.add(branch, context)
+  branch = vim.trim(branch or "")
+  if branch == "" then return nil, "branch name is empty" end
+
+  local refreshed, refresh_error = M.context(context.cwd)
+  if not refreshed then return nil, refresh_error end
+  context = refreshed
+
+  local existing = find_branch(context, branch)
+  if existing then return existing, nil, false end
+
+  local remote_ref = "refs/remotes/" .. branch
+  local is_remote = ref_exists(context, remote_ref)
+  local local_branch = branch
+  if is_remote then
+    local_branch = branch:match("^[^/]+/(.+)$") or branch
+    existing = find_branch(context, local_branch)
+    if existing then return existing, nil, false end
+  end
+
+  local check = git({ "check-ref-format", "--branch", local_branch }, context.primary)
+  if check.code ~= 0 then return nil, result_error(check) end
+
+  local excluded, exclude_error = ensure_local_exclude(context)
+  if not excluded then return nil, exclude_error end
+
+  local path = vim.fs.joinpath(context.primary, worktree_dir, local_branch)
+  if vim.uv.fs_stat(path) then
+    return nil, ("worktree path already exists: %s"):format(path)
+  end
+  vim.fn.mkdir(vim.fs.dirname(path), "p")
+
+  local args = { "worktree", "add" }
+  if ref_exists(context, "refs/heads/" .. local_branch) then
+    vim.list_extend(args, { path, local_branch })
+  elseif is_remote then
+    vim.list_extend(args, { "--track", "-b", local_branch, path, branch })
+  else
+    vim.list_extend(args, { "-b", local_branch, path, "HEAD" })
+  end
+
+  local result = git(args, context.primary)
+  if result.code ~= 0 then return nil, result_error(result) end
+
+  refreshed, refresh_error = M.context(context.cwd)
+  if not refreshed then return nil, refresh_error end
+  return find_branch(refreshed, local_branch), nil, true
+end
+
+---Return whether a worktree contains tracked or untracked changes.
+---@param worktree CoreGitWorktree
+---@return boolean|nil
+---@return string|nil
+function M.is_dirty(worktree)
+  local result = git({ "status", "--porcelain" }, worktree.path)
+  if result.code ~= 0 then return nil, result_error(result) end
+  return vim.trim(result.stdout) ~= "", nil
+end
+
+---Remove a clean, non-primary, inactive worktree. The branch is preserved.
+---@param worktree CoreGitWorktree
+---@param context CoreGitWorktreeContext
+---@return boolean
+---@return string|nil
+function M.remove(worktree, context)
+  if worktree.primary then return false, "the primary worktree cannot be removed" end
+  if worktree.current then return false, "cannot remove the active worktree" end
+
+  local dirty, dirty_error = M.is_dirty(worktree)
+  if dirty == nil then return false, dirty_error end
+  if dirty then return false, "worktree has uncommitted changes" end
+
+  local result = git({ "worktree", "remove", worktree.path }, context.primary)
+  if result.code ~= 0 then return false, result_error(result) end
+  return true, nil
+end
+
+---Return whether this Neovim supports native server restart.
+---@return boolean
+function M.restart_available()
+  return vim.fn.exists(":restart") == 2
+end
+
+local function has_modified_buffers()
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_valid(bufnr) and vim.api.nvim_buf_is_loaded(bufnr) and vim.bo[bufnr].modified then
+      return true
+    end
+  end
+  return false
+end
+
+local function prepare_session_restart()
+  local auto_session = package.loaded["auto-session"]
+  if type(auto_session) ~= "table" or type(auto_session.auto_save_session) ~= "function" then
+    return function() end
+  end
+
+  local config_ok, config = pcall(require, "auto-session.config")
+  if not config_ok or not config.auto_save then return function() end end
+
+  local save_ok, save_error = pcall(auto_session.auto_save_session)
+  if not save_ok then return nil, tostring(save_error) end
+
+  local disable_ok, disable_error = pcall(auto_session.disable_auto_save)
+  if not disable_ok then return nil, tostring(disable_error) end
+
+  return function()
+    pcall(auto_session.disable_auto_save, true)
+  end
+end
+
+---Change cwd and restart the Neovim server while the terminal UI stays attached.
+---@param target string
+---@return boolean
+---@return string|nil
+function M.jump(target)
+  if not M.restart_available() then return false, "native :restart requires Neovim 0.12 or newer" end
+  if vim.fn.isdirectory(target) ~= 1 then return false, "target directory does not exist" end
+  if has_modified_buffers() then
+    return false, "save or discard modified buffers before switching worktrees"
+  end
+
+  -- Save against the source cwd, then suppress VimLeavePre autosave after the
+  -- cwd changes so the source buffers are never written into the target
+  -- worktree's session.
+  local restore_auto_save, session_error = prepare_session_restart()
+  if not restore_auto_save then return false, session_error end
+
+  local previous_cwd = vim.fn.getcwd()
+  local cwd_ok, cwd_error = pcall(vim.api.nvim_set_current_dir, normalize(target))
+  if not cwd_ok then
+    restore_auto_save()
+    return false, tostring(cwd_error)
+  end
+
+  local restart_ok, restart_error = pcall(vim.cmd, "restart")
+  if not restart_ok then
+    pcall(vim.api.nvim_set_current_dir, previous_cwd)
+    restore_auto_save()
+    return false, tostring(restart_error)
+  end
+  return true, nil
+end
+
+return M

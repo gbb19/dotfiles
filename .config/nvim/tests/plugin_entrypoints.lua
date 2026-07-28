@@ -3,6 +3,7 @@ local modules = {
   "plugins.snacks.files",
   "plugins.snacks.grep",
   "plugins.snacks.git",
+  "plugins.snacks.worktrees",
   "plugins.snacks.buffers",
   "plugins.snacks.keymaps",
   "plugins.lsp",
@@ -25,6 +26,7 @@ local modules = {
   "core.files",
   "core.notify",
   "core.git.feature",
+  "core.git.worktrees",
 }
 
 local failures = {}

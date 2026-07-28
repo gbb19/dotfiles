@@ -1,0 +1,94 @@
+# Native Neovim Git Worktrees
+
+This workflow keeps each worktree in a fresh Neovim server without depending on
+tmux, a shell wrapper, or a particular terminal emulator. Neovim 0.12's native
+`:restart` command starts the new server and reattaches the existing terminal
+UI.
+
+## Usage
+
+Start Neovim normally from the directory that should be preserved as the
+workspace:
+
+```sh
+cd /path/to/project/subproject
+nvim
+```
+
+Inside Neovim, use `<leader>gw` or `:GitWorktrees`.
+
+| Key | Action |
+|---|---|
+| `<CR>` | Restart Neovim in the selected worktree |
+| `<C-a>` | Create a worktree from a local, remote, or new branch |
+| `<C-p>` | Restart in the primary worktree |
+| `<C-x>` | Remove a clean, inactive worktree; keep its branch |
+
+The manager preserves the current directory relative to the active Git root.
+For example, switching from:
+
+```text
+/repo/.config/nvim
+```
+
+to branch `feature/picker` opens:
+
+```text
+/repo/.worktrees/feature/picker/.config/nvim
+```
+
+If that relative directory does not exist in the target branch, Neovim opens at
+the target worktree root instead.
+
+Worktrees are stored under the primary checkout's `.worktrees/` directory. The
+manager adds `.worktrees/` to the repository-local `.git/info/exclude` before
+creating the first worktree, so the policy is local and does not modify the
+project's committed `.gitignore`.
+
+The jump action refuses to restart while any loaded buffer is modified. Save or
+discard those changes and select the worktree again.
+
+Before changing cwd, the manager asks auto-session to save the source session
+and temporarily disables its exit autosave. This prevents source buffers from
+being written into the target worktree's session after cwd changes. The new
+Neovim server loads the config from scratch, so LSP clients, buffers, watchers,
+and plugin process state do not leak across worktrees.
+
+## Backlog
+
+### Initial feature
+
+- [x] Parse `git worktree list --porcelain -z`, including detached and locked
+  worktrees.
+- [x] Distinguish the primary checkout from the currently active worktree.
+- [x] Preserve a subproject cwd across worktrees.
+- [x] Create local, remote-tracking, and new branch worktrees.
+- [x] Keep `.worktrees/` in the repository-local Git exclude file.
+- [x] Restart through Neovim 0.12's native `:restart`.
+- [x] Preserve auto-session ownership across the cwd change.
+- [x] Block restart with modified buffers.
+- [x] Refuse removal of primary, active, or dirty worktrees.
+
+### Next
+
+- [ ] Show dirty/ahead/behind status asynchronously in the picker.
+- [ ] Add an explicit fetch action before creating from a remote branch.
+- [ ] Add safe `git worktree prune` support with a preview.
+- [ ] Allow choosing a base revision when creating a new branch.
+- [ ] Surface locked/prunable reasons in a preview pane.
+
+### Later
+
+- [ ] Add per-language recommendations for excluding nested `.worktrees/` from
+  broad LSP and file-watcher configurations.
+- [ ] Restore a worktree-specific session after restart when explicitly
+  requested.
+
+## Safety notes
+
+- The manager never uses `--force` for worktree removal.
+- Removing a worktree does not delete its branch.
+- Avoid `git clean -dffx` in the primary checkout: double force can remove
+  nested repositories, including `.worktrees/`.
+- A nested `.worktrees/` layout is convenient, but language servers that ignore
+  Git excludes may still scan it from the primary checkout.
