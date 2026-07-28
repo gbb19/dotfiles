@@ -11,6 +11,17 @@ local terminal_map = vim.fn.maparg("<leader>tt", "t", false, true)
 check(normal_map.desc == "Toggle Workspace Terminal", "normal mode should expose the workspace terminal mapping")
 check(terminal_map.desc == "Toggle Workspace Terminal", "terminal mode should expose the same toggle mapping")
 check(vim.fn.exists(":WorkspaceTerminal") == 2, "workspace terminal command should be registered")
+check(
+  vim.deep_equal(
+    terminal.resolve_shell(function() return "/usr/local/bin/zsh" end, "/bin/sh"),
+    { "/usr/local/bin/zsh" }
+  ),
+  "workspace terminal should prefer zsh from PATH"
+)
+check(
+  terminal.resolve_shell(function() return "" end, "/bin/sh") == "/bin/sh",
+  "workspace terminal should fall back to Neovim's configured shell"
+)
 
 local original_terminal = Snacks.terminal
 local original_cwd = vim.fn.getcwd()
@@ -29,6 +40,7 @@ local ok, err = xpcall(function()
   check(call ~= nil, "workspace terminal should delegate to Snacks terminal")
   check(call.command == nil, "workspace terminal should open the configured interactive shell")
   check(call.opts.cwd == temp_root, "terminal cwd should follow Neovim's current workspace")
+  check(vim.deep_equal(call.opts.shell, terminal.resolve_shell()), "terminal should receive the resolved shell")
   check(call.opts.win.position == "float", "workspace terminal should open in a float")
   check(call.opts.win.width == 0.9 and call.opts.win.height == 0.85, "terminal float should leave editor context visible")
   check(call.opts.win.border == "rounded", "terminal float should use the configured border")

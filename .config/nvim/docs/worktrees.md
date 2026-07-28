@@ -29,7 +29,9 @@ After switching, use `<leader>tt` or `:WorkspaceTerminal` to open a large
 floating terminal. Its shell starts in Neovim's current workspace inside the
 selected worktree, so project commands such as `pnpm install` do not need a
 manual `cd`. Press `<leader>tt` again from normal or terminal mode to hide it.
-Snacks' terminal also uses a double `<Esc>` to leave terminal-input mode.
+The terminal prefers `zsh` from `PATH`; environments without zsh fall back to
+Neovim's configured `shell`. Snacks' terminal also uses a double `<Esc>` to
+leave terminal-input mode.
 
 When creating a worktree, the name prompt proposes a branch-independent short
 name such as `shrike02` or `otter47`. Press Enter to accept it, or replace it

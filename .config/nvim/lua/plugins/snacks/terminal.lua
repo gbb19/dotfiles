@@ -3,11 +3,24 @@
 local M = {}
 local ensure_unfixed_window = nil
 
+---Prefer zsh when it is installed, otherwise preserve Neovim's configured shell.
+---@param exepath? fun(name: string): string
+---@param configured_shell? string
+---@return string|string[]
+function M.resolve_shell(exepath, configured_shell)
+  exepath = exepath or vim.fn.exepath
+  configured_shell = configured_shell or vim.o.shell
+  local zsh = exepath("zsh")
+  if zsh and zsh ~= "" then return { zsh } end
+  return configured_shell
+end
+
 ---Toggle a terminal whose shell starts in Neovim's current workspace.
 function M.toggle()
   if ensure_unfixed_window and vim.bo.buftype ~= "terminal" and not ensure_unfixed_window() then return end
   Snacks.terminal(nil, {
     cwd = vim.fn.getcwd(),
+    shell = M.resolve_shell(),
     win = {
       position = "float",
       width = 0.9,

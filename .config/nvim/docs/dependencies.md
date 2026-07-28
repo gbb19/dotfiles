@@ -27,6 +27,8 @@ these tools instead of assuming that all plugins use prebuilt binaries.
 - ripgrep (`rg`): Snacks grep and live-grep.
 - fd: Snacks file discovery.
 - A Nerd Font: configured icons.
+- zsh: preferred by the Neovim workspace terminal when available; optional,
+  with automatic fallback to Neovim's configured `shell`.
 - tmux: optional terminal/window integration.
 - OSC 52 support in the terminal: remote clipboard copy and, where supported,
   clipboard paste.
