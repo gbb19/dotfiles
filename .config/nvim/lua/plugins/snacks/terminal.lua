@@ -31,6 +31,39 @@ function M.toggle()
   })
 end
 
+---Open another workspace in an isolated nested Neovim TUI.
+---@param path string
+---@param root string
+---@return table|nil terminal
+function M.open_nvim(path, root)
+  local executable = vim.v.progpath
+  if type(executable) ~= "string" or executable == "" then
+    executable = vim.fn.exepath("nvim")
+  end
+  if executable == "" then
+    require("core.notify").notify("workspace_nested_nvim_failed", "nvim executable was not found", {
+      title = "Workspace Security",
+    })
+    return nil
+  end
+
+  return Snacks.terminal.focus({ executable, path }, {
+    cwd = root,
+    interactive = true,
+    auto_close = true,
+    win = {
+      position = "float",
+      width = 0.96,
+      height = 0.9,
+      border = "rounded",
+      title = " Isolated Neovim · " .. vim.fn.fnamemodify(root, ":~") .. " ",
+      title_pos = "center",
+      footer = " :q closes nested Neovim ",
+      footer_pos = "center",
+    },
+  })
+end
+
 ---@param opts? { ensure_unfixed_window?: function }
 function M.setup(opts)
   ensure_unfixed_window = opts and opts.ensure_unfixed_window or nil

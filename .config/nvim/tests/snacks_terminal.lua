@@ -51,4 +51,38 @@ vim.cmd.cd(vim.fn.fnameescape(original_cwd))
 vim.fn.delete(temp_root, "rf")
 if not ok then error(err) end
 
+local original_focus = Snacks.terminal.focus
+local nested_call = nil
+ok, err = xpcall(function()
+  Snacks.terminal.focus = function(command, opts)
+    nested_call = { command = command, opts = opts }
+    return { nested = true }
+  end
+
+  local nested = terminal.open_nvim("/tmp/another project/file.lua", "/tmp/another project")
+  check(nested and nested.nested == true, "nested Neovim should return the Snacks terminal instance")
+  check(type(nested_call.command) == "table", "nested Neovim should use an argv command")
+  check(nested_call.command[1] == vim.v.progpath, "nested Neovim should reuse the current executable")
+  check(
+    nested_call.command[2] == "/tmp/another project/file.lua",
+    "nested Neovim should pass the exact path without shell interpolation"
+  )
+  check(nested_call.opts.cwd == "/tmp/another project", "nested Neovim should start in the target workspace")
+  check(nested_call.opts.interactive == true, "nested Neovim should remain interactive")
+  check(nested_call.opts.auto_close == true, "the terminal should close after nested Neovim exits")
+  check(nested_call.opts.win.position == "float", "nested Neovim should open in a float")
+  check(
+    nested_call.opts.win.width == 0.96 and nested_call.opts.win.height == 0.9,
+    "nested Neovim should use most of the editor while retaining the outer context"
+  )
+  check(nested_call.opts.win.border == "rounded", "nested Neovim should use a visible boundary")
+  check(
+    nested_call.opts.win.title:find("another project", 1, true) ~= nil,
+    "nested Neovim should identify its workspace in the title"
+  )
+end, debug.traceback)
+
+Snacks.terminal.focus = original_focus
+if not ok then error(err) end
+
 print(("Snacks workspace terminal test passed: %d assertions"):format(assertions))

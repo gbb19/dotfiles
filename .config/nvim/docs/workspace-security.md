@@ -17,16 +17,19 @@ ready:
   `stdpath("state")/workspace-trust.json`.
 - **Quit** exits without trusting the workspace.
 
-Changing to a different workspace restarts Neovim so tooling from the old
-workspace is torn down before the new path is classified. `DirChangedPre`
-preserves the source session before cwd changes. Opening a file whose resolved
-workspace differs from the active workspace is detected at `BufReadPre`, then
-marked as a temporary `nofile` quarantine which LSP, Tree-sitter, Gitsigns and
-filetype tooling must ignore, then reopened only after the new Neovim process
-has classified that workspace. This avoids executing tooling and avoids
-surfacing an autocmd stack trace. If modified buffers prevent an immediate
-restart, the quarantine remains active and Neovim asks the user to save before
-retrying.
+Explicitly changing to a different workspace still restarts Neovim so tooling
+from the old workspace is torn down before the new path is classified.
+`DirChangedPre` preserves the source session before cwd changes.
+
+Opening a file whose resolved workspace differs from the active workspace takes
+an isolated path instead. The outer process detects it at `BufReadPre`, marks
+the temporary buffer as unlisted `nofile` quarantine so LSP, Tree-sitter,
+Gitsigns and filetype tooling ignore it, then removes that buffer and opens the
+path in a nested Neovim process inside a floating terminal. The child starts
+with the target workspace as its cwd and performs its own Safe Mode/trust
+classification. The outer process keeps its cwd, buffers, modified changes and
+auto-session identity unchanged. Exit the nested editor with `:q`; its terminal
+closes automatically.
 
 ## Safe Mode boundary
 
@@ -40,17 +43,21 @@ and live grep available. It disables automatic or configured project tooling:
 - Gitsigns and Git pickers/worktree management
 - Conform and format-on-save
 - Dadbod, Kulala, DAP, Overseer, Diffview, and auto-session
-- configured workspace terminal and `.env` loading
+- configured workspace shell terminal and `.env` loading
+
+The isolated nested-Neovim float is allowed because it starts a separate
+process which classifies the target workspace before loading project tooling.
+It does not grant trust to the target path.
 
 `<leader>gw` remains available in a linked worktree only as a restricted
 "return to primary" action. It parses and validates the standard `.git` pointer
 without starting Git; creating, removing, or listing other worktrees still
 requires trust.
 
-This is a guard around the configured workflow, not an operating-system
-sandbox. Explicit built-in commands such as `:terminal`, `:!`, or arbitrary
-`:lua` still do what the user requests. Inspect hostile repositories in a
-container or VM when an OS-level boundary is required.
+This process separation protects the outer editor state and session; it is not
+an operating-system sandbox. Explicit built-in commands such as `:terminal`,
+`:!`, or arbitrary `:lua` still do what the user requests. Inspect hostile
+repositories in a container or VM when an OS-level boundary is required.
 
 ## Commands
 

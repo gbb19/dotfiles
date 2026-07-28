@@ -9,6 +9,11 @@ run_test() {
   printf '\n'
 }
 
+nvim --headless -n -i NONE lua/core/workspace_security.lua \
+  "+lua local ok, err = pcall(dofile, 'tests/workspace_boundary.lua'); if not ok then io.stderr:write(tostring(err) .. '\\n'); vim.cmd('cquit 1') end" \
+  +qa
+printf '\n'
+
 for script in \
   tests/characterization.lua \
   tests/workspace_security.lua \

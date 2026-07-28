@@ -39,6 +39,7 @@ M.messages = {
   workspace_restart_failed = { "Could not restart Neovim; save changes and run :restart", levels.ERROR },
   workspace_change_blocked = { "Could not change workspace safely", levels.WARN },
   workspace_change_pending = { "Workspace changed in Safe Mode", levels.WARN },
+  workspace_nested_nvim_failed = { "Could not open isolated Neovim", levels.ERROR },
   kulala_schema_lsp_missing = { "kulala-core-lsp is not attached to this buffer", levels.WARN },
   kulala_schema_not_graphql = { "Place the cursor inside a GRAPHQL request", levels.WARN },
   kulala_schema_empty     = { "No GraphQL query or mutation fields found; download the schema first", levels.WARN },

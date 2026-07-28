@@ -185,17 +185,60 @@ local function prepare_session_restart()
   return function() pcall(auto_session.disable_auto_save, true) end
 end
 
-local function edit_after_restart(path)
-  return "lua vim.cmd.edit(" .. string.format("%q", path) .. ")"
-end
-
 local function quarantine_buffer(bufnr)
   if not vim.api.nvim_buf_is_valid(bufnr) then return end
   vim.b[bufnr].workspace_security_quarantined = true
+  vim.bo[bufnr].buflisted = false
   vim.bo[bufnr].buftype = "nofile"
   vim.bo[bufnr].modeline = false
   vim.bo[bufnr].swapfile = false
   vim.bo[bufnr].undofile = false
+end
+
+local function fallback_buffer(target, preferred)
+  if preferred >= 0
+    and preferred ~= target
+    and vim.api.nvim_buf_is_valid(preferred)
+    and vim.api.nvim_buf_is_loaded(preferred)
+    and vim.b[preferred].workspace_security_quarantined ~= true
+  then
+    return preferred
+  end
+
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    if bufnr ~= target
+      and vim.api.nvim_buf_is_valid(bufnr)
+      and vim.api.nvim_buf_is_loaded(bufnr)
+      and vim.bo[bufnr].buflisted
+      and vim.b[bufnr].workspace_security_quarantined ~= true
+    then
+      return bufnr
+    end
+  end
+  return vim.api.nvim_create_buf(true, false)
+end
+
+local function open_nested_nvim(target, source, path, root)
+  vim.schedule(function()
+    local replacement = fallback_buffer(target, source)
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == target then
+        if vim.wo[win].winfixbuf then vim.wo[win].winfixbuf = false end
+        pcall(vim.api.nvim_win_set_buf, win, replacement)
+      end
+    end
+    if vim.api.nvim_buf_is_valid(target) then
+      pcall(vim.api.nvim_buf_delete, target, { force = true })
+    end
+
+    local ok, terminal = pcall(require, "plugins.snacks.terminal")
+    if not ok then
+      notify("workspace_nested_nvim_failed", tostring(terminal))
+      return
+    end
+    local opened, terminal_error = pcall(terminal.open_nvim, path, root)
+    if not opened then notify("workspace_nested_nvim_failed", tostring(terminal_error)) end
+  end)
 end
 
 local function enter_global_quarantine()
@@ -262,12 +305,19 @@ local function register_buffer_boundary()
       local fullpath = normalize(path)
       local target_root = M.workspace_for_path(fullpath)
       if target_root == M.root then return end
+      local source = vim.fn.bufnr("#")
       quarantine_buffer(args.buf)
-      if has_modified_buffers() then
-        notify("workspace_change_blocked", "save or discard modified buffers before opening another workspace")
-        return
+      if args.event == "BufNewFile" then
+        open_nested_nvim(args.buf, source, fullpath, target_root)
+      else
+        vim.api.nvim_create_autocmd("BufReadPost", {
+          buffer = args.buf,
+          once = true,
+          callback = function()
+            open_nested_nvim(args.buf, source, fullpath, target_root)
+          end,
+        })
       end
-      transition_workspace(target_root, edit_after_restart(fullpath))
     end,
   })
 end
