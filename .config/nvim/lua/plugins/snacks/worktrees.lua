@@ -70,7 +70,7 @@ function M.open()
 
   Snacks.picker({
     source = "git_worktrees",
-    title = "Git Worktrees",
+    title = "Git Worktrees  <M-a> add · <M-d> remove · <M-p> primary",
     finder = function()
       local items = {}
       for _, worktree in ipairs(context.worktrees) do
@@ -109,27 +109,36 @@ function M.open()
       end)
     end,
     actions = {
-      worktree_add = function(picker)
-        picker:close()
-        vim.schedule(function() create(context) end)
-      end,
-      worktree_primary = function(picker)
-        picker:close()
-        vim.schedule(function() jump(context.worktrees[1], context) end)
-      end,
-      worktree_remove = function(picker, item)
-        picker:close()
-        vim.schedule(function()
-          remove(item and item.worktree, context, reopen)
-        end)
-      end,
+      worktree_add = {
+        desc = "Add worktree",
+        action = function(picker)
+          picker:close()
+          vim.schedule(function() create(context) end)
+        end,
+      },
+      worktree_primary = {
+        desc = "Go to primary worktree",
+        action = function(picker)
+          picker:close()
+          vim.schedule(function() jump(context.worktrees[1], context) end)
+        end,
+      },
+      worktree_remove = {
+        desc = "Remove worktree",
+        action = function(picker, item)
+          picker:close()
+          vim.schedule(function()
+            remove(item and item.worktree, context, reopen)
+          end)
+        end,
+      },
     },
     win = {
       input = {
         keys = {
-          ["<C-a>"] = { "worktree_add", mode = { "i", "n" } },
-          ["<C-p>"] = { "worktree_primary", mode = { "i", "n" } },
-          ["<C-x>"] = { "worktree_remove", mode = { "i", "n" } },
+          ["<M-a>"] = { "worktree_add", mode = { "i", "n" } },
+          ["<M-d>"] = { "worktree_remove", mode = { "i", "n" } },
+          ["<M-p>"] = { "worktree_primary", mode = { "i", "n" } },
         },
       },
     },

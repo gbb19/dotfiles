@@ -20,9 +20,9 @@ Inside Neovim, use `<leader>gw` or `:GitWorktrees`.
 | Key | Action |
 |---|---|
 | `<CR>` | Restart Neovim in the selected worktree |
-| `<C-a>` | Create a worktree from a local, remote, or new branch |
-| `<C-p>` | Restart in the primary worktree |
-| `<C-x>` | Remove a clean, inactive worktree; keep its branch |
+| `<M-a>` | Create a worktree from a local, remote, or new branch |
+| `<M-p>` | Restart in the primary worktree |
+| `<M-d>` | Remove a clean, inactive worktree; keep its branch |
 
 The manager preserves the current directory relative to the active Git root.
 For example, switching from:
