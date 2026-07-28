@@ -22,6 +22,7 @@ for script in \
   tests/snacks_terminal.lua \
   tests/worktrees.lua \
   tests/overseer_workspace.lua \
+  tests/dap_config.lua \
   tests/dadbod_state.lua \
   tests/dadbod_dependencies.lua \
   tests/dadbod_sql.lua \

@@ -120,9 +120,7 @@ if dap_ok and dapui_ok then
         vim.fn.stdpath("data") .. "/mason/packages/js-debug-adapter/js-debug/src/dapDebugServer.js",
         "${port}",
       },
-      options = {
-        detached = false,
-      },
+      detached = false,
     }
   }
   -- Alias legacy "node" type to "pwa-node" for launch.json compatibility
@@ -181,73 +179,4 @@ if dap_ok and dapui_ok then
     dap_vscode.type_to_filetypes["node"] = { "javascript", "typescript" }
     dap_vscode.type_to_filetypes["pwa-node"] = { "javascript", "typescript", "javascriptreact", "typescriptreact" }
   end
-
-  -- Helper to kill the adapter process by its port (cross-platform: Linux, macOS, Windows)
-  local function cleanup_dap_process(session)
-    if not session or not session.config then return end
-    local adapter = session.adapter
-    if adapter and adapter.type == "server" and adapter.port then
-      -- Verify if the adapter is configured to spawn an executable locally
-      local is_local = false
-      local dap_ok, dap_mod = pcall(require, "dap")
-      if dap_ok then
-        local global_adapter = dap_mod.adapters[session.config.type]
-        if type(global_adapter) == "table" and global_adapter.executable then
-          is_local = true
-        elseif type(global_adapter) == "function" then
-          is_local = true
-        end
-      end
-
-      if is_local then
-        local port = tonumber(adapter.port)
-        if port and port > 0 and port <= 65535 then
-          local port_str = tostring(port)
-          if vim.fn.has("win32") == 1 then
-            pcall(vim.fn.system, {
-              "powershell", "-Command",
-              "Get-NetTCPConnection -LocalPort " .. port_str .. " -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess | ForEach-Object { Stop-Process -Id $_ -Force }",
-            })
-          else
-            if vim.fn.executable("lsof") == 1 then
-              local out = vim.fn.system({ "lsof", "-t", "-i", "tcp:" .. port_str })
-              for pid in out:gmatch("(%d+)") do
-                pcall(vim.fn.system, { "kill", "-15", pid })
-              end
-            elseif vim.fn.executable("fuser") == 1 then
-              pcall(vim.fn.system, { "fuser", "-k", "-TERM", port_str .. "/tcp" })
-            elseif vim.fn.executable("ss") == 1 then
-              local out = vim.fn.system({ "ss", "-lptn", "sport = :" .. port_str })
-              local pid = out:match("pid=(%d+)")
-              if pid then
-                pcall(vim.fn.system, { "kill", "-15", pid })
-              end
-            end
-          end
-        end
-      end
-    end
-  end
-
-  -- Register listeners to clean up the server process on session end
-  dap.listeners.after.event_terminated["dap_cleanup"] = function(session)
-    cleanup_dap_process(session)
-  end
-  dap.listeners.after.event_exited["dap_cleanup"] = function(session)
-    cleanup_dap_process(session)
-  end
-
-  -- Auto-terminate all debug sessions and processes on Neovim exit
-  vim.api.nvim_create_autocmd("VimLeavePre", {
-    group = vim.api.nvim_create_augroup("DAPCleanup", { clear = true }),
-    callback = function()
-      local ok, dap_mod = pcall(require, "dap")
-      if ok then
-        for _, session in pairs(dap_mod.sessions()) do
-          cleanup_dap_process(session)
-          dap_mod.terminate(session)
-        end
-      end
-    end,
-  })
 end
