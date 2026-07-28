@@ -45,7 +45,7 @@ install_packages() {
     fi
 
     # Packages to install: zsh, git, curl, tar, unzip, ripgrep
-    # Neovim and ripgrep will be downloaded as binary releases if missing.
+    # Neovim and ripgrep are handled as binary releases below.
     echo "📦 Installing system packages (zsh, git, curl, tar, unzip, ripgrep)..."
     if command -v apt-get >/dev/null 2>&1; then
         $SUDO apt-get update -y
@@ -96,21 +96,17 @@ fi
 
 # Detect system architecture
 ARCH=$(uname -m)
-NVIM_ARCH=""
 RG_ARCH=""
 
 case "$ARCH" in
     x86_64)
-        NVIM_ARCH="x86_64"
         RG_ARCH="x86_64-unknown-linux-musl"
         ;;
     aarch64|arm64)
-        NVIM_ARCH="arm64"
         RG_ARCH="aarch64-unknown-linux-gnu"
         ;;
     *)
-        echo "⚠️ Warning: Unsupported architecture ($ARCH) for portable binaries. Will default to x86_64."
-        NVIM_ARCH="x86_64"
+        echo "⚠️ Warning: Unsupported architecture ($ARCH) for the portable Ripgrep binary. Will default to x86_64."
         RG_ARCH="x86_64-unknown-linux-musl"
         ;;
 esac
@@ -181,40 +177,9 @@ if ! command -v delta >/dev/null 2>&1; then
     fi
 fi
 
-# 5. Install/Upgrade Neovim (requires v0.12.0+ to support your config)
-NVIM_REQUIRED_MAJOR=0
-NVIM_REQUIRED_MINOR=12
-NVIM_VERSION_TAG="v0.12.4"
-
-INSTALL_NVIM=false
-
-if command -v nvim >/dev/null 2>&1; then
-    CURRENT_VERSION=$(nvim --version | head -n 1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || echo "")
-    if [ -n "$CURRENT_VERSION" ]; then
-        MAJOR=$(echo "$CURRENT_VERSION" | cut -d. -f1)
-        MINOR=$(echo "$CURRENT_VERSION" | cut -d. -f2)
-        if [ "$MAJOR" -lt "$NVIM_REQUIRED_MAJOR" ] || { [ "$MAJOR" -eq "$NVIM_REQUIRED_MAJOR" ] && [ "$MINOR" -lt "$NVIM_REQUIRED_MINOR" ]; }; then
-            echo "⚠️ Installed Neovim ($CURRENT_VERSION) is older than v${NVIM_REQUIRED_MAJOR}.${NVIM_REQUIRED_MINOR}.0. Upgrading to ${NVIM_VERSION_TAG}..."
-            INSTALL_NVIM=true
-        else
-            echo "✅ Neovim ($CURRENT_VERSION) is already installed and compatible."
-        fi
-    else
-        echo "⚠️ Failed to detect Neovim version. Reinstalling to be safe..."
-        INSTALL_NVIM=true
-    fi
-else
-    echo "🔍 Neovim is not installed. Installing ${NVIM_VERSION_TAG}..."
-    INSTALL_NVIM=true
-fi
-
-if [ "$INSTALL_NVIM" = true ]; then
-    echo "📥 Downloading Neovim ${NVIM_VERSION_TAG} pre-built binary release (${NVIM_ARCH})..."
-    mkdir -p "$HOME/.local"
-    # Download the Linux pre-built binary
-    curl -sL "https://github.com/neovim/neovim/releases/download/${NVIM_VERSION_TAG}/nvim-linux-${NVIM_ARCH}.tar.gz" | tar xzf - -C "$HOME/.local" --strip-components=1
-    export PATH="$HOME/.local/bin:$PATH"
-fi
+# 5. Install/Upgrade Neovim (the config requires v0.12.4+)
+bash "$SCRIPT_DIR/install_neovim.sh"
+export PATH="$HOME/.local/bin:$PATH"
 
 # 6. Install Tree-sitter CLI if missing
 if ! command -v tree-sitter >/dev/null 2>&1; then

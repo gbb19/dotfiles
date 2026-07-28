@@ -3,6 +3,9 @@
 # Exit immediately if a command exits with a non-zero status
 set -e
 
+# Determine script directory
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # Helper function to print section titles
 echo_title() {
   echo -e "\n🔷 $1"
@@ -34,7 +37,6 @@ install_packages() {
   local common_packages=(
     git
     git-delta
-    neovim
     zsh
     zoxide
     htop
@@ -45,6 +47,7 @@ install_packages() {
     fzf
     rsync
     curl
+    tar
   )
 
   local os_specific_packages=("${common_packages[@]}") # Start with common packages
@@ -103,4 +106,5 @@ install_devcontainer_cli() {
 # Main execution
 detect_os
 install_packages
+bash "$SCRIPT_DIR/install_neovim.sh"
 install_devcontainer_cli
