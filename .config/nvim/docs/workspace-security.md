@@ -10,9 +10,12 @@ ready:
 
 - **Open safely** keeps the current process restricted.
 - **Trust once & restart** passes a random, single-use grant to the restarted
-  Neovim process. The grant is consumed before plugins load and is removed from
-  the child environment immediately. Config-controlled restarts renew it with a
-  fresh single-use grant; a raw built-in `:restart` intentionally asks again.
+  Neovim process through stable state storage shared across the old and new
+  process at `stdpath("state")/workspace-security/session-grants`. The grant
+  file is mode `0600`, expires after 60 seconds, is consumed atomically before
+  plugins load, and its nonce is removed from the child environment
+  immediately. Config-controlled restarts renew it with a fresh single-use
+  grant; a raw built-in `:restart` intentionally asks again.
 - **Always trust & restart** records the exact canonical path in
   `stdpath("state")/workspace-trust.json`.
 - **Quit** exits without trusting the workspace.

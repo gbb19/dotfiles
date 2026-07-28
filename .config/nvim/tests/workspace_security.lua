@@ -128,9 +128,44 @@ check(
   type(vim.env.NVIM_WORKSPACE_TRUST_TOKEN) == "string",
   "session grant should be exposed only for the restart handoff"
 )
+local function grant_path(current_token)
+  return vim.fs.joinpath(
+    vim.fn.stdpath("state"),
+    "workspace-security",
+    "session-grants",
+    "trust-" .. current_token .. ".json"
+  )
+end
+check(
+  vim.uv.fs_stat(grant_path(token)) ~= nil,
+  "session grant must use stable state storage visible to the restarted process"
+)
 check(session.consume(primary_root), "the restarted process should consume a matching session grant")
 check(vim.env.NVIM_WORKSPACE_TRUST_TOKEN == nil, "session trust must be removed from the child environment")
 check(not session.consume(primary_root), "a session trust grant must be single-use")
+
+token = session.issue(primary_root)
+local child_grant = grant_path(token)
+local child = vim.system({
+  vim.v.progpath,
+  "--headless",
+  "-u",
+  "NONE",
+  "-i",
+  "NONE",
+  "--cmd",
+  "set runtimepath^=" .. vim.fn.fnameescape(vim.fn.stdpath("config")),
+  "+lua if not require('core.workspace_security.session').consume("
+    .. string.format("%q", primary_root)
+    .. ") then vim.cmd('cquit 1') end",
+  "+qa",
+}, {
+  env = { NVIM_WORKSPACE_TRUST_TOKEN = token },
+  text = true,
+}):wait()
+vim.env.NVIM_WORKSPACE_TRUST_TOKEN = nil
+check(child.code == 0, "a fresh Neovim process should consume session trust: " .. tostring(child.stderr))
+check(vim.uv.fs_stat(child_grant) == nil, "consumed session grants should not remain on disk")
 
 token = session.issue(primary_root)
 check(token ~= nil and not session.consume(worktree_root), "a session grant must not trust another worktree")
