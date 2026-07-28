@@ -5,6 +5,7 @@ local modules = {
   "plugins.snacks.git",
   "plugins.snacks.worktrees",
   "plugins.snacks.terminal",
+  "plugins.overseer.workspace",
   "plugins.lualine.worktree",
   "plugins.snacks.buffers",
   "plugins.snacks.keymaps",
