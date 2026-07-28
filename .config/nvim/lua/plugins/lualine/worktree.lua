@@ -6,15 +6,14 @@ local generation = 0
 ---Format a compact worktree badge from Git rev-parse output.
 ---@param root string
 ---@param common_dir string
----@param branch string
+---@param _branch string
 ---@return string
-function M.format(root, common_dir, branch)
+function M.format(root, common_dir, _branch)
   root = vim.fs.normalize(root)
   common_dir = vim.fs.normalize(common_dir)
   local primary = vim.fs.dirname(common_dir)
   if root == primary then return "WT primary" end
-  if branch == "" or branch == "HEAD" then return "WT detached" end
-  return "WT " .. branch
+  return "WT " .. vim.fs.basename(root)
 end
 
 ---Return the cached lualine component value.

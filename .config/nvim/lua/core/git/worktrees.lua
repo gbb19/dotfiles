@@ -143,6 +143,14 @@ function M.workspace_path(worktree, context)
   return vim.fn.isdirectory(candidate) == 1 and candidate or worktree.path
 end
 
+---Return the user-facing directory name of a worktree.
+---@param worktree CoreGitWorktree
+---@return string
+function M.display_name(worktree)
+  if worktree.primary then return "primary" end
+  return vim.fs.basename(vim.fs.normalize(worktree.path))
+end
+
 local function ensure_local_exclude(context)
   local info_dir = vim.fs.joinpath(context.common_dir, "info")
   local exclude = vim.fs.joinpath(info_dir, "exclude")

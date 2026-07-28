@@ -36,12 +36,12 @@ check(
 )
 check(
   worktree_statusline.format("/repo/.worktrees/feature/picker", "/repo/.git", "feature/picker")
-    == "WT feature/picker",
-  "linked checkout should show its branch in lualine"
+    == "WT picker",
+  "linked checkout should show its directory name in lualine"
 )
 check(
-  worktree_statusline.format("/repo/.worktrees/review", "/repo/.git", "HEAD") == "WT detached",
-  "detached worktree should have an explicit lualine badge"
+  worktree_statusline.format("/repo/.worktrees/review", "/repo/.git", "HEAD") == "WT review",
+  "detached worktree should retain its directory name in lualine"
 )
 
 local original_cwd = vim.fn.getcwd()
@@ -68,6 +68,7 @@ local ok, err = xpcall(function()
   check(context.root == context.primary, "current root should initially be the primary worktree")
   check(context.relative_cwd == vim.fs.joinpath(".config", "nvim"), "context should preserve subproject cwd")
   check(context.worktrees[1].primary and context.worktrees[1].current, "primary/current flags should be set")
+  check(worktrees.display_name(context.worktrees[1]) == "primary", "primary worktree should keep its stable display name")
   local suggested_name = worktrees.suggest_name(context)
   check(suggested_name:match("^%a+%d%d$") ~= nil, "suggested worktree names should be short and branch-independent")
   local invalid_name, invalid_name_error = worktrees.validate_name("../outside")
@@ -88,6 +89,7 @@ local ok, err = xpcall(function()
     created.path == vim.fs.joinpath(temp_root, ".worktrees", "picker01"),
     "custom worktree name should be independent from its branch"
   )
+  check(worktrees.display_name(created) == "picker01", "linked worktree display name should come from its directory")
 
   run({ "git", "branch", "feature/other" }, temp_root)
   local collision, collision_error =

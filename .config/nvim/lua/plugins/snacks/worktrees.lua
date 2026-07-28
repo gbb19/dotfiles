@@ -5,9 +5,19 @@ local function notify(key, detail)
   require("core.notify").notify(key, detail, { title = "Git Worktrees" })
 end
 
-local function item_label(item)
+local function branch_label(item)
   if item.branch then return item.branch end
   return item.head and ("detached@" .. item.head:sub(1, 8)) or "detached"
+end
+
+local function worktree_name(item)
+  return require("core.git.worktrees").display_name(item)
+end
+
+local function item_label(item)
+  local name = worktree_name(item)
+  if item.primary then return name end
+  return ("%s (%s)"):format(name, branch_label(item))
 end
 
 local function jump(worktree, context)
@@ -138,7 +148,8 @@ function M.open()
       for _, worktree in ipairs(context.worktrees) do
         items[#items + 1] = {
           text = table.concat({
-            item_label(worktree),
+            worktree_name(worktree),
+            branch_label(worktree),
             worktree.path,
             worktree.primary and "primary" or "",
             worktree.current and "current" or "",
@@ -158,7 +169,8 @@ function M.open()
       local relative = vim.fs.relpath(context.primary, worktree.path) or worktree.path
       local formatted = {
         { prefix, worktree.current and "SnacksPickerGitBranchCurrent" or nil },
-        { item_label(worktree), "SnacksPickerGitBranch" },
+        { worktree_name(worktree), "SnacksPickerGitBranch" },
+        { "  " .. branch_label(worktree), "Special" },
         { "  " .. relative, "Comment" },
       }
       if #status > 0 then formatted[#formatted + 1] = { "  [" .. table.concat(status, ", ") .. "]", "Special" } end
