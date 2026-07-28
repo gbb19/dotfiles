@@ -1,6 +1,7 @@
 -- LSP entry point: package registration and native server orchestration.
 local languages = require("languages")
 local utils = require("core.utils")
+local lsp_root = require("plugins.lsp.root")
 
 vim.env.PATH = vim.fn.stdpath("data") .. "/mason/bin:" .. vim.env.PATH
 
@@ -53,6 +54,12 @@ for _, server in ipairs(languages.lsp_servers) do
     server_opts.capabilities or {}
   )
   vim.lsp.config(server, server_opts)
+
+  -- LSP servers generally expect file:// documents. Diffview revision/index
+  -- buffers retain the source filetype and writable index buffers even use
+  -- buftype="", so protect every current and future server at one boundary.
+  local resolved = vim.lsp.config[server]
+  vim.lsp.config(server, { root_dir = lsp_root.guard(resolved) })
 
   local executable = get_executable(vim.lsp.config[server])
   if executable == nil or vim.fn.executable(executable) == 1 then

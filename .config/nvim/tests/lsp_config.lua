@@ -60,27 +60,29 @@ for _, server in ipairs(languages.lsp_servers) do
   check(vim.lsp.config[server] ~= nil, "LSP server config missing: " .. server)
 end
 
-local tailwind = require("plugins.lsp.servers.tailwindcss")
-local diff_buf = vim.api.nvim_create_buf(false, true)
+local diff_buf = vim.api.nvim_create_buf(false, false)
 vim.api.nvim_buf_set_name(diff_buf, "diffview:///project/revision/src/app.tsx")
-local diff_root
-tailwind.root_dir(diff_buf, function(root) diff_root = root end)
-check(diff_root == nil, "Tailwind LSP must ignore Diffview virtual buffers")
-
-local oxlint = require("plugins.lsp.servers.oxlint")
-oxlint.root_dir(diff_buf, function(root) diff_root = root end)
-check(diff_root == nil, "Oxlint LSP must ignore writable Diffview index buffers")
+check(vim.bo[diff_buf].buftype == "", "Diffview regression fixture must look like a writable index buffer")
+for _, server in ipairs(languages.lsp_servers) do
+  local root_called = false
+  vim.lsp.config[server].root_dir(diff_buf, function() root_called = true end)
+  check(not root_called, "LSP root guard must ignore Diffview buffers: " .. server)
+end
 vim.api.nvim_buf_delete(diff_buf, { force = true })
 
-local real_buf = vim.api.nvim_create_buf(false, true)
+local real_buf = vim.api.nvim_create_buf(false, false)
 local real_file = vim.fn.getcwd() .. "/init.lua"
 vim.api.nvim_buf_set_name(real_buf, real_file)
-local real_root
-tailwind.root_dir(real_buf, function(root) real_root = root end)
-check(
-  real_root == vim.fs.root(real_file, { ".git" }),
-  "Tailwind LSP should still resolve the project root for real files"
-)
+local delegated_buf
+local delegated_root
+require("plugins.lsp.root").guard({
+  root_dir = function(bufnr, on_dir)
+    delegated_buf = bufnr
+    on_dir("/project")
+  end,
+})(real_buf, function(root) delegated_root = root end)
+check(delegated_buf == real_buf, "LSP root guard should delegate real files to the server resolver")
+check(delegated_root == "/project", "LSP root guard should preserve the resolved root for real files")
 vim.api.nvim_buf_delete(real_buf, { force = true })
 
 local mason_map = require("mason-lspconfig.mappings").get_mason_map()
