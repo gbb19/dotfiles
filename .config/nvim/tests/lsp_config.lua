@@ -60,6 +60,25 @@ for _, server in ipairs(languages.lsp_servers) do
   check(vim.lsp.config[server] ~= nil, "LSP server config missing: " .. server)
 end
 
+local tailwind = require("plugins.lsp.servers.tailwindcss")
+local diff_buf = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_name(diff_buf, "diffview:///project/revision/src/app.tsx")
+local diff_root
+tailwind.root_dir(diff_buf, function(root) diff_root = root end)
+check(diff_root == nil, "Tailwind LSP must ignore Diffview virtual buffers")
+vim.api.nvim_buf_delete(diff_buf, { force = true })
+
+local real_buf = vim.api.nvim_create_buf(false, true)
+local real_file = vim.fn.getcwd() .. "/init.lua"
+vim.api.nvim_buf_set_name(real_buf, real_file)
+local real_root
+tailwind.root_dir(real_buf, function(root) real_root = root end)
+check(
+  real_root == vim.fs.root(real_file, { ".git" }),
+  "Tailwind LSP should still resolve the project root for real files"
+)
+vim.api.nvim_buf_delete(real_buf, { force = true })
+
 local mason_map = require("mason-lspconfig.mappings").get_mason_map()
 for _, server in ipairs(languages.mason_servers) do
   check(
