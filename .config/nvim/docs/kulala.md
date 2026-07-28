@@ -240,6 +240,7 @@ response body อาจมี token, PII หรือข้อมูลจริ
 
 - รายการของ request block ใต้ cursor จะถูกเรียงก่อนรายการอื่นใน project
 - request block ที่มี saved examples จะแสดง `Examples: <count>` ต่อท้ายบรรทัด `###`
+- examples ของ request buffer ที่กำลัง focus จะแสดง marker `●` ใน picker
 - แต่ละรายการแสดง source file และสามารถพิมพ์ชื่อไฟล์หรือ path เพื่อกรองได้
 - กด `<C-r>` เพื่อ rename และ `<C-x>` เพื่อลบหลังยืนยัน (`<C-d>`/`<C-u>` ยังคงใช้เลื่อนรายการตามปกติ)
 - preview แสดง metadata ที่ปลอดภัยและ response body

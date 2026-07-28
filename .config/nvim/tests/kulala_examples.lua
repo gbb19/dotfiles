@@ -225,10 +225,24 @@ check(
 )
 local formatted = picker_options and picker_options.format(picker_options.items[1]) or {}
 local formatted_text = table.concat(vim.tbl_map(function(part) return part[1] end, formatted), "\n")
+check(formatted[1] and formatted[1][1] == "● ", "examples from the focused buffer should show a marker")
+check(
+  formatted[2] and formatted[2][2] == "Normal" and formatted[3][2] == "Comment",
+  "focused-buffer examples should retain neutral text colors"
+)
 check(formatted_text:find("requests/a.http", 1, true) ~= nil, "example picker should display the source file")
 check(
   picker_options.items[1].text:find("requests/a.http", 1, true) ~= nil,
   "example picker filtering should include the source file path"
+)
+local other_source
+for _, item in ipairs(picker_options.items) do
+  if item.metadata.source == "requests/b.http" then other_source = item break end
+end
+local other_formatted = other_source and picker_options.format(other_source) or {}
+check(
+  other_formatted[1] and other_formatted[1][1] == "  " and other_formatted[2][2] == "Normal",
+  "examples from other buffers should retain the neutral formatting"
 )
 local preview_buf = vim.api.nvim_create_buf(false, true)
 picker_options.preview({ item = picker_options.items[1], buf = preview_buf })

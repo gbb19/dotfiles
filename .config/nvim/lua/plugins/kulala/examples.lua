@@ -651,6 +651,9 @@ function M.browse(bufnr)
     if a_priority == 2 then return original_order[a] < original_order[b] end
     return tostring(a.metadata.saved_at or "") > tostring(b.metadata.saved_at or "")
   end)
+  for _, item in ipairs(items) do
+    item.current_source = vim.fs.normalize(tostring(item.metadata.source or "")) == current_source
+  end
 
   local source_win = vim.fn.bufwinid(bufnr)
   require("snacks").picker({
@@ -658,6 +661,7 @@ function M.browse(bufnr)
     items = items,
     format = function(item)
       return {
+        { item.current_source and "● " or "  ", item.current_source and "DiagnosticInfo" or "Normal" },
         { tostring(item.metadata.name), "Normal" },
         { ("  %s"):format(item.metadata.request_name), "Comment" },
         { ("  ↳ %s"):format(item.metadata.source or "unknown source"), "Directory" },
