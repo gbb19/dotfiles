@@ -3,6 +3,8 @@ _G.startup_start_time = vim.uv.hrtime()
 
 -- Load core configurations
 require("core.options")
+local project_config = require("core.project_config")
+project_config.load_trusted()
 require("core.keymaps")
 require("core.commands")
 require("core.autocmds")
@@ -13,6 +15,7 @@ require("core.layout").setup()
 require("plugins.theme")
 require("plugins.snacks")
 require("plugins.lualine")
+project_config.setup()
 -- nvim-treesitter's current rewrite does not support lazy loading.
 require("plugins.treesitter")
 -- Register HTTP file detection and the on-demand Kulala loader before

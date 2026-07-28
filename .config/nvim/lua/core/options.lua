@@ -60,7 +60,8 @@ vim.opt.signcolumn = "yes"
 vim.opt.timeoutlen = 300
 vim.opt.cursorline = true -- Highlight the current line
 vim.opt.pumheight = 10    -- Limit completion menu to 10 items max
-vim.opt.exrc = true       -- Enable project-local config (.nvim.lua)
+-- Native exrc prompting is replaced by core.project_config's review popup.
+vim.opt.exrc = false
 vim.opt.undofile = true   -- Persist undo history across sessions (stored in ~/.local/state/nvim/undo/)
 vim.opt.sessionoptions = "blank,buffers,curdir,folds,help,tabpages,winsize,winpos,terminal,localoptions,globals"
 vim.opt.autoread = true   -- Automatically reload files changed on disk

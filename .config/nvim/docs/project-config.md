@@ -1,0 +1,42 @@
+# Project-local configuration trust
+
+Project-local `.nvim.lua`, `.nvimrc`, and `.exrc` files are discovered from
+Neovim's current directory upward, matching native `exrc` search order.
+Already trusted files load early enough to configure the rest of startup.
+
+Native `exrc` prompting is disabled because its View action replaces the
+editing window with the project config. Unknown or changed files instead open
+in a read-only floating review after the UI starts:
+
+| Key | Action |
+|---|---|
+| `t` | Trust the exact reviewed contents and restart Neovim |
+| `d` | Persistently deny the file |
+| `<Esc>` or `q` | Decide later and ask again next startup |
+
+Trust and deny decisions use Neovim's standard
+`$XDG_STATE_HOME/nvim/trust` database. Trusting hashes the displayed buffer
+rather than trusting only its path, avoiding the TOCTOU risk documented for
+`:trust {file}`. Restarting after trust ensures the project config loads at the
+same early startup boundary on its first accepted run.
+
+Untrusted bytes are copied directly into an unlisted scratch buffer. The
+preview does not use `:edit` or `bufload`, does not set a filetype, and disables
+modelines and swap files, so reviewing it cannot trigger file-read/filetype
+autocommands or execute project-provided settings. Immediately before trust,
+the file is checked against the reviewed bytes again. Startup only executes
+the captured contents when their SHA-256 hash already matches Neovim's trust
+database.
+
+If a trusted file changes, its hash no longer matches and the review appears
+again. A denied file stays silent. Native management remains available:
+
+```vim
+:edit .nvim.lua
+:trust
+:trust ++deny
+:trust ++remove
+```
+
+Use `:ProjectConfigReview` to rescan and review undecided or changed project
+configuration without restarting first.

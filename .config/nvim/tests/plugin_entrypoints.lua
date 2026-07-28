@@ -27,6 +27,7 @@ local modules = {
   "core.autocmds",
   "core.files",
   "core.notify",
+  "core.project_config",
   "core.git.feature",
   "core.git.worktrees",
 }

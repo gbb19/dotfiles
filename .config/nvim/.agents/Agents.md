@@ -224,8 +224,14 @@ nvim-treesitter main ต้องใช้:
 - การปิด provider เป็น feature tradeoff ไม่ใช่ universal best practice
   หากเพิ่ม plugin ที่ต้องใช้ provider ให้เปิดเฉพาะ provider นั้นและตั้ง host
   executable ตามเอกสาร Neovim
-- `vim.opt.exrc = true` ใช้ project-local `.nvim.lua`; Neovim 0.12 จะ execute
-  เฉพาะไฟล์ที่อยู่ใน trust list จัดการด้วย `:trust`
+- native `exrc` ถูกปิดเพื่อไม่ให้ View action แทน editor buffer;
+  `core.project_config` ต้องค้นหา `.nvim.lua`/`.nvimrc`/`.exrc` ตาม native
+  upward order, โหลดเฉพาะ content hash ที่ตรง standard Neovim trust database
+  ก่อน plugin setup และแสดงไฟล์ unknown/changed ใน unlisted scratch float
+  หลัง UI พร้อม ห้ามใช้ `:edit`/`bufload`, trigger filetype/modeline หรือ trust
+  ด้วย path; action allow ต้องใช้ `vim.secure.trust({ bufnr = ... })` กับ bytes
+  ที่แสดงจริงแล้ว restart ส่วน deny/remove/manual `:trust` ต้องยังใช้ database
+  มาตรฐานร่วมกัน
 
 อย่าตั้งเป้าให้ `:checkhealth` ไม่มี warning 100% เพราะ optional UI/image/tmux
 checks และ lazy-loaded pluginsขึ้นกับ environment ให้แยก core failure ออกจาก

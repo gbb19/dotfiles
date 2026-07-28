@@ -16,6 +16,9 @@ nvim --headless -n -i NONE '+lua print("startup-ok")' +qa
 The suite currently covers:
 
 - Core commands, keymaps, autocmd groups, and Snacks configuration.
+- Project-config trust classification, early loading of hash-matched content,
+  isolated popup review without file-read/filetype autocmds or modelines,
+  exact-buffer trust, persistent deny, and changed-file race rejection.
 - Portable worktree context, primary/current detection, subproject cwd
   preservation, local exclude policy, create/remove guards, and native restart
   availability.
@@ -47,7 +50,7 @@ The suite currently covers:
   non-production-first fallback. A loopback mock HTTP server also forces B to
   complete before A and checks that environment headers, payloads, and source
   ownership remain isolated.
-- Twenty-six plugin entrypoints and the full Lua module graph.
+- Plugin entrypoints and the full Lua module graph.
 
 The tests use the plugins installed in Neovim's data directory. They are useful
 integration and characterization tests, but are not hermetic: they do not prove
