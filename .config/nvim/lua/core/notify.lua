@@ -80,6 +80,7 @@ M.messages = {
   git_open_commit         = { "Opening line commit (no merge commit found)", levels.INFO },
   git_worktree_created    = { "Created worktree", levels.INFO },
   git_worktree_create_failed = { "Could not create worktree", levels.ERROR },
+  git_worktree_removing   = { "Removing worktree", levels.INFO },
   git_worktree_removed    = { "Removed worktree", levels.INFO },
   git_worktree_remove_failed = { "Could not remove worktree", levels.ERROR },
   git_worktree_jump_failed = { "Could not switch worktrees", levels.ERROR },

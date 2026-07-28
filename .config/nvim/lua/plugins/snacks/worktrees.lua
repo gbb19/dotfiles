@@ -1,5 +1,6 @@
 local M = {}
 local ensure_unfixed_window = nil
+local removing = {}
 
 local function notify(key, detail)
   require("core.notify").notify(key, detail, { title = "Git Worktrees" })
@@ -116,13 +117,22 @@ local function remove(worktree, context, reopen)
     prompt = ("Remove worktree %s? The branch will be kept."):format(item_label(worktree)),
   }, function(choice)
     if choice ~= "Remove" then return end
-    local ok, err = require("core.git.worktrees").remove(worktree, context)
-    if not ok then
-      notify("git_worktree_remove_failed", err)
+    local path = vim.fs.normalize(worktree.path)
+    if removing[path] then
+      notify("git_worktree_remove_failed", "worktree removal is already in progress")
       return
     end
-    notify("git_worktree_removed", item_label(worktree))
-    reopen()
+    removing[path] = true
+    notify("git_worktree_removing", item_label(worktree))
+    require("core.git.worktrees").remove_async(worktree, context, function(ok, err)
+      removing[path] = nil
+      if not ok then
+        notify("git_worktree_remove_failed", err)
+        return
+      end
+      notify("git_worktree_removed", item_label(worktree))
+      reopen()
+    end)
   end)
 end
 

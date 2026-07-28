@@ -27,6 +27,8 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
 - ใช้ LuaCATS สำหรับ public contracts และโครงสร้างข้อมูลที่ไม่ชัดเจน
 - ใช้ `pcall` ที่ optional/external boundary ซึ่งมี fallback ที่มีความหมาย
   อย่าครอบทุก API call เพราะจะซ่อน programming errors
+- งาน Git ที่ผู้ใช้เรียกจาก UI และอาจ scan/delete directory ขนาดใหญ่ เช่น
+  worktree removal ต้องใช้ async process และคืน control ให้ event loop
 - อย่า commit หรือ stage การเปลี่ยนแปลงโดยอัตโนมัติ เว้นแต่ผู้ใช้ร้องขอ
   เมื่อ commit ให้ทำเป็น atomic commit และรวม lockfile เมื่อ plugin เปลี่ยน
 - รักษาการเปลี่ยนแปลงเดิมของผู้ใช้และอย่าแก้ไฟล์นอก scope

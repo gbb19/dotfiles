@@ -45,6 +45,24 @@ local function git(args, cwd)
   return vim.system(command, { cwd = cwd, text = true }):wait()
 end
 
+local function git_async(args, cwd, callback)
+  local command = { "git" }
+  vim.list_extend(command, args)
+  local ok, process = pcall(
+    vim.system,
+    command,
+    { cwd = cwd, text = true },
+    vim.schedule_wrap(callback)
+  )
+  if not ok then
+    vim.schedule(function()
+      callback({ code = -1, stdout = "", stderr = tostring(process) })
+    end)
+    return nil
+  end
+  return process
+end
+
 local function result_error(result)
   local detail = vim.trim(result.stderr or "")
   if detail == "" then detail = vim.trim(result.stdout or "") end
@@ -365,6 +383,41 @@ function M.remove(worktree, context)
   local result = git({ "worktree", "remove", worktree.path }, context.primary)
   if result.code ~= 0 then return false, result_error(result) end
   return true, nil
+end
+
+---Remove a clean, non-primary, inactive worktree without blocking Neovim's UI.
+---@param worktree CoreGitWorktree
+---@param context CoreGitWorktreeContext
+---@param callback fun(ok: boolean, error?: string)
+---@return boolean started
+function M.remove_async(worktree, context, callback)
+  local function reject(message)
+    vim.schedule(function() callback(false, message) end)
+    return false
+  end
+
+  if worktree.primary then return reject("the primary worktree cannot be removed") end
+  if worktree.current then return reject("cannot remove the active worktree") end
+
+  git_async({ "status", "--porcelain" }, worktree.path, function(status)
+    if status.code ~= 0 then
+      callback(false, result_error(status))
+      return
+    end
+    if vim.trim(status.stdout or "") ~= "" then
+      callback(false, "worktree has uncommitted changes")
+      return
+    end
+
+    git_async({ "worktree", "remove", worktree.path }, context.primary, function(result)
+      if result.code ~= 0 then
+        callback(false, result_error(result))
+        return
+      end
+      callback(true, nil)
+    end)
+  end)
+  return true
 end
 
 ---Return whether this Neovim supports native server restart.

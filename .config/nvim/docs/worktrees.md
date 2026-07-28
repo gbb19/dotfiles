@@ -25,6 +25,10 @@ Inside Neovim, use `<leader>gw` or `:GitWorktrees`.
 | `<M-p>` | Restart in the primary worktree |
 | `<M-d>` | Remove a clean, inactive worktree; keep its branch |
 
+Removal runs both the dirty check and `git worktree remove` asynchronously.
+Neovim remains responsive while Git scans or deletes a large worktree, shows a
+removal notification, and reopens the picker only after the operation succeeds.
+
 After switching, use `<leader>tt` or `:WorkspaceTerminal` to open a large
 floating terminal. Its shell starts in Neovim's current workspace inside the
 selected worktree, so project commands such as `pnpm install` do not need a
@@ -100,6 +104,7 @@ and plugin process state do not leak across worktrees.
 - [x] Preserve auto-session ownership across the cwd change.
 - [x] Block restart with modified buffers.
 - [x] Refuse removal of primary, active, or dirty worktrees.
+- [x] Remove worktrees asynchronously without blocking Neovim's UI.
 
 ### Next
 

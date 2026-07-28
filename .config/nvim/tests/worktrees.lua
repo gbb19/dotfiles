@@ -163,8 +163,20 @@ local ok, err = xpcall(function()
     vim.fs.basename(new_worktree.path):match("^%a+%d%d$") ~= nil,
     "core worktree creation should auto-name the directory when no name is supplied"
   )
-  local removed_new, removed_new_error = worktrees.remove(new_worktree, context)
-  check(removed_new, "new branch worktree cleanup failed: " .. tostring(removed_new_error))
+  local async_removed = nil
+  local async_remove_error = nil
+  local removal_started = worktrees.remove_async(new_worktree, context, function(removed, removal_error)
+    async_removed = removed
+    async_remove_error = removal_error
+  end)
+  check(removal_started, "clean worktree removal should start asynchronously")
+  check(async_removed == nil, "async worktree removal must not block until Git exits")
+  check(
+    vim.wait(3000, function() return async_removed ~= nil end, 20),
+    "async worktree removal should eventually invoke its callback"
+  )
+  check(async_removed, "async worktree cleanup failed: " .. tostring(async_remove_error))
+  check(vim.fn.isdirectory(new_worktree.path) == 0, "async removal should delete the worktree directory")
 
   check(worktrees.restart_available(), "Neovim 0.12 native :restart should be available")
 end, debug.traceback)
