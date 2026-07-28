@@ -1,9 +1,35 @@
 local M = {}
 local ensure_unfixed_window = nil
 local removing = {}
+local creating = {}
 
 local function notify(key, detail)
   require("core.notify").notify(key, detail, { title = "Git Worktrees" })
+end
+
+local function start_progress(message)
+  pcall(require, "plugins.fidget")
+  local ok, progress = pcall(require, "fidget.progress")
+  if not ok or not progress.handle or type(progress.handle.create) ~= "function" then return nil end
+  local created, handle = pcall(progress.handle.create, {
+    title = "Git Worktree",
+    message = message,
+    lsp_client = { name = "Git Worktrees" },
+  })
+  return created and handle or nil
+end
+
+local function report_progress(handle, message)
+  if not handle then return end
+  pcall(function() handle:report({ message = message }) end)
+end
+
+local function finish_progress(handle, message)
+  if not handle then return end
+  pcall(function()
+    handle:report({ message = message })
+    handle:finish()
+  end)
 end
 
 local function branch_label(item)
@@ -45,18 +71,47 @@ local function with_worktree_name(context, callback)
   end)
 end
 
+local function add(branch, context, opts)
+  local core = require("core.git.worktrees")
+  local name = opts.name or branch
+  local key = context.primary .. "\0" .. name
+  if creating[key] then
+    notify("git_worktree_create_failed", "worktree creation is already in progress")
+    return
+  end
+
+  creating[key] = true
+  local handle = start_progress(("Preparing %s..."):format(name))
+  if not handle then notify("git_worktree_creating", name) end
+  opts.on_progress = function(stage, detail)
+    local messages = {
+      refresh = "Refreshing worktrees...",
+      validate = ("Validating %s..."):format(detail or branch),
+      create = ("Creating %s..."):format(detail or name),
+      finalize = "Finalizing worktree...",
+    }
+    report_progress(handle, messages[stage] or "Working...")
+  end
+
+  core.add_async(branch, context, opts, function(worktree, err, created)
+    creating[key] = nil
+    if not worktree then
+      finish_progress(handle, "Creation failed")
+      notify("git_worktree_create_failed", err)
+      return
+    end
+
+    finish_progress(handle, ("Ready · %s"):format(worktree_name(worktree)))
+    if created then notify("git_worktree_created", item_label(worktree)) end
+    jump(worktree, context)
+  end)
+end
+
 local function create_new(context)
   vim.ui.input({ prompt = "New branch from HEAD: " }, function(branch)
     if not branch or vim.trim(branch) == "" then return end
     with_worktree_name(context, function(name)
-      local core = require("core.git.worktrees")
-      local worktree, err = core.add(branch, context, { mode = "new", name = name })
-      if not worktree then
-        notify("git_worktree_create_failed", err)
-        return
-      end
-      notify("git_worktree_created", item_label(worktree))
-      jump(worktree, context)
+      add(branch, context, { mode = "new", name = name })
     end)
   end)
 end
@@ -70,7 +125,7 @@ local function use_existing(context)
 
   local attached = {}
   for _, worktree in ipairs(context.worktrees) do
-    if worktree.branch then attached[worktree.branch] = true end
+    if worktree.branch then attached[worktree.branch] = worktree end
   end
 
   vim.ui.select(branches, {
@@ -82,24 +137,12 @@ local function use_existing(context)
   }, function(branch)
     if not branch then return end
     if attached[branch.branch] then
-      local worktree, err = require("core.git.worktrees").add(branch.branch, context, { mode = "existing" })
-      if not worktree then
-        notify("git_worktree_create_failed", err)
-        return
-      end
-      jump(worktree, context)
+      jump(attached[branch.branch], context)
       return
     end
 
     with_worktree_name(context, function(name)
-      local core = require("core.git.worktrees")
-      local worktree, err, created = core.add(branch.branch, context, { mode = "existing", name = name })
-      if not worktree then
-        notify("git_worktree_create_failed", err)
-        return
-      end
-      if created then notify("git_worktree_created", item_label(worktree)) end
-      jump(worktree, context)
+      add(branch.branch, context, { mode = "existing", name = name })
     end)
   end)
 end
@@ -123,15 +166,25 @@ local function remove(worktree, context, reopen)
       return
     end
     removing[path] = true
-    notify("git_worktree_removing", item_label(worktree))
+    local handle = start_progress(("Checking %s..."):format(worktree_name(worktree)))
+    if not handle then notify("git_worktree_removing", item_label(worktree)) end
     require("core.git.worktrees").remove_async(worktree, context, function(ok, err)
       removing[path] = nil
       if not ok then
+        finish_progress(handle, "Removal failed")
         notify("git_worktree_remove_failed", err)
         return
       end
+      finish_progress(handle, ("Removed · %s"):format(worktree_name(worktree)))
       notify("git_worktree_removed", item_label(worktree))
       reopen()
+    end, function(stage)
+      report_progress(
+        handle,
+        stage == "remove"
+            and ("Removing %s..."):format(worktree_name(worktree))
+          or ("Checking %s..."):format(worktree_name(worktree))
+      )
     end)
   end)
 end

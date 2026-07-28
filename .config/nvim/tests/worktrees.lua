@@ -156,18 +156,44 @@ local ok, err = xpcall(function()
   check(not duplicate, "new mode must not reuse an existing branch")
   check(duplicate_error == "branch already exists: feature/picker", "duplicate new branch should be actionable")
 
-  local new_worktree, new_error, new_created = worktrees.add("feature/new", context, { mode = "new" })
-  check(new_worktree ~= nil, "explicit new branch creation failed: " .. tostring(new_error))
+  local new_worktree = nil
+  local new_error = nil
+  local new_created = nil
+  local create_finished = false
+  local create_stages = {}
+  local creation_started = worktrees.add_async("feature/new", context, {
+    mode = "new",
+    on_progress = function(stage) create_stages[#create_stages + 1] = stage end,
+  }, function(created_worktree, create_error, was_created)
+    new_worktree = created_worktree
+    new_error = create_error
+    new_created = was_created
+    create_finished = true
+  end)
+  check(creation_started, "new worktree creation should start asynchronously")
+  check(not create_finished, "async worktree creation must not block until Git exits")
+  check(
+    vim.wait(3000, function() return create_finished end, 20),
+    "async worktree creation should eventually invoke its callback"
+  )
+  check(new_worktree ~= nil, "explicit async branch creation failed: " .. tostring(new_error))
   check(new_created == true and new_worktree.branch == "feature/new", "new mode should create branch and worktree")
   check(
     vim.fs.basename(new_worktree.path):match("^%a+%d%d$") ~= nil,
     "core worktree creation should auto-name the directory when no name is supplied"
   )
+  check(
+    vim.deep_equal(create_stages, { "refresh", "validate", "create", "finalize" }),
+    "async creation should report each lifecycle stage"
+  )
   local async_removed = nil
   local async_remove_error = nil
+  local removal_stages = {}
   local removal_started = worktrees.remove_async(new_worktree, context, function(removed, removal_error)
     async_removed = removed
     async_remove_error = removal_error
+  end, function(stage)
+    removal_stages[#removal_stages + 1] = stage
   end)
   check(removal_started, "clean worktree removal should start asynchronously")
   check(async_removed == nil, "async worktree removal must not block until Git exits")
@@ -177,6 +203,10 @@ local ok, err = xpcall(function()
   )
   check(async_removed, "async worktree cleanup failed: " .. tostring(async_remove_error))
   check(vim.fn.isdirectory(new_worktree.path) == 0, "async removal should delete the worktree directory")
+  check(
+    vim.deep_equal(removal_stages, { "check", "remove" }),
+    "async removal should report dirty-check and deletion stages"
+  )
 
   check(worktrees.restart_available(), "Neovim 0.12 native :restart should be available")
 end, debug.traceback)

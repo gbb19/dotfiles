@@ -153,6 +153,29 @@ function M.parse_porcelain(output)
   return items
 end
 
+local function build_context(cwd, root, common_output, list_output)
+  local worktrees = M.parse_porcelain(list_output)
+  if #worktrees == 0 then return nil, "git returned no worktrees" end
+
+  local primary = worktrees[1].path
+  for index, item in ipairs(worktrees) do
+    item.primary = index == 1
+    item.current = item.path == root
+  end
+
+  local relative = vim.fs.relpath(root, cwd)
+  if not relative or relative:match("^%.%.[/\\]") then relative = "." end
+
+  return {
+    root = root,
+    primary = primary,
+    common_dir = normalize(vim.trim(common_output)),
+    cwd = cwd,
+    relative_cwd = relative == "" and "." or relative,
+    worktrees = worktrees,
+  }, nil
+end
+
 ---Resolve the current worktree, primary worktree, and cwd relative to its root.
 ---@param cwd? string
 ---@return CoreGitWorktreeContext|nil
@@ -168,26 +191,36 @@ function M.context(cwd)
 
   local list_result = git({ "worktree", "list", "--porcelain", "-z" }, root)
   if list_result.code ~= 0 then return nil, result_error(list_result) end
-  local worktrees = M.parse_porcelain(list_result.stdout)
-  if #worktrees == 0 then return nil, "git returned no worktrees" end
+  return build_context(cwd, root, common_result.stdout, list_result.stdout)
+end
 
-  local primary = worktrees[1].path
-  for index, item in ipairs(worktrees) do
-    item.primary = index == 1
-    item.current = item.path == root
-  end
+---Resolve worktree context without blocking Neovim's UI.
+---@param cwd? string
+---@param callback fun(context: CoreGitWorktreeContext|nil, error?: string)
+function M.context_async(cwd, callback)
+  cwd = normalize(cwd or vim.fn.getcwd())
+  git_async({ "rev-parse", "--show-toplevel" }, cwd, function(root_result)
+    if root_result.code ~= 0 then
+      callback(nil, result_error(root_result))
+      return
+    end
+    local root = normalize(vim.trim(root_result.stdout))
 
-  local relative = vim.fs.relpath(root, cwd)
-  if not relative or relative:match("^%.%.[/\\]") then relative = "." end
+    git_async({ "rev-parse", "--path-format=absolute", "--git-common-dir" }, root, function(common_result)
+      if common_result.code ~= 0 then
+        callback(nil, result_error(common_result))
+        return
+      end
 
-  return {
-    root = root,
-    primary = primary,
-    common_dir = normalize(vim.trim(common_result.stdout)),
-    cwd = cwd,
-    relative_cwd = relative == "" and "." or relative,
-    worktrees = worktrees,
-  }
+      git_async({ "worktree", "list", "--porcelain", "-z" }, root, function(list_result)
+        if list_result.code ~= 0 then
+          callback(nil, result_error(list_result))
+          return
+        end
+        callback(build_context(cwd, root, common_result.stdout, list_result.stdout))
+      end)
+    end)
+  end)
 end
 
 ---Return the equivalent workspace directory inside a target worktree.
@@ -357,6 +390,147 @@ function M.add(branch, context, opts)
   return find_branch(refreshed, local_branch), nil, true
 end
 
+---Create or resolve a worktree without blocking Neovim's UI.
+---@param branch string
+---@param context CoreGitWorktreeContext
+---@param opts? {
+---  mode?: "auto"|"existing"|"new",
+---  name?: string,
+---  on_progress?: fun(stage: "refresh"|"validate"|"create"|"finalize", detail?: string),
+---}
+---@param callback fun(worktree: CoreGitWorktree|nil, error?: string, created_worktree?: boolean)
+---@return boolean started
+function M.add_async(branch, context, opts, callback)
+  branch = vim.trim(branch or "")
+  opts = opts or {}
+
+  local function finish(worktree, err, created)
+    callback(worktree, err, created)
+  end
+  local function reject(message)
+    vim.schedule(function() finish(nil, message, nil) end)
+    return false
+  end
+  local function progress(stage, detail)
+    if opts.on_progress then pcall(opts.on_progress, stage, detail) end
+  end
+
+  if branch == "" then return reject("branch name is empty") end
+  local mode = opts.mode or "auto"
+  if mode ~= "auto" and mode ~= "existing" and mode ~= "new" then
+    return reject(("invalid worktree branch mode: %s"):format(mode))
+  end
+
+  progress("refresh")
+  M.context_async(context.cwd, function(refreshed, refresh_error)
+    if not refreshed then
+      finish(nil, refresh_error, nil)
+      return
+    end
+    context = refreshed
+
+    local existing = find_branch(context, branch)
+    if existing then
+      if mode == "new" then
+        finish(nil, ("branch already exists: %s"):format(branch), nil)
+      else
+        finish(existing, nil, false)
+      end
+      return
+    end
+
+    progress("validate", branch)
+    git_async({ "show-ref", "--verify", "--quiet", "refs/remotes/" .. branch }, context.primary, function(remote)
+      local is_remote = remote.code == 0
+      local local_branch = is_remote and (branch:match("^[^/]+/(.+)$") or branch) or branch
+      existing = find_branch(context, local_branch)
+      if existing then
+        if mode == "new" then
+          finish(nil, ("branch already exists: %s"):format(local_branch), nil)
+        else
+          finish(existing, nil, false)
+        end
+        return
+      end
+
+      git_async({ "check-ref-format", "--branch", local_branch }, context.primary, function(check)
+        if check.code ~= 0 then
+          finish(nil, result_error(check), nil)
+          return
+        end
+
+        git_async({ "show-ref", "--verify", "--quiet", "refs/heads/" .. local_branch }, context.primary, function(local_ref)
+          local is_local = local_ref.code == 0
+          if mode == "new" and (is_local or is_remote) then
+            finish(nil, ("branch already exists: %s"):format(local_branch), nil)
+            return
+          end
+          if mode == "existing" and not is_local and not is_remote then
+            finish(nil, ("branch does not exist: %s"):format(branch), nil)
+            return
+          end
+
+          local excluded, exclude_error = ensure_local_exclude(context)
+          if not excluded then
+            finish(nil, exclude_error, nil)
+            return
+          end
+
+          local name, name_error
+          if opts.name == nil then
+            name = M.suggest_name(context)
+          else
+            name, name_error = M.validate_name(opts.name)
+            if not name then
+              finish(nil, name_error, nil)
+              return
+            end
+          end
+
+          local path = name_path(context, name)
+          if path_is_taken(context, path) then
+            finish(nil, ("worktree name already exists: %s"):format(name), nil)
+            return
+          end
+          vim.fn.mkdir(vim.fs.dirname(path), "p")
+
+          local args = { "worktree", "add" }
+          if is_local then
+            vim.list_extend(args, { path, local_branch })
+          elseif is_remote then
+            vim.list_extend(args, { "--track", "-b", local_branch, path, branch })
+          else
+            vim.list_extend(args, { "-b", local_branch, path, "HEAD" })
+          end
+
+          progress("create", name)
+          git_async(args, context.primary, function(result)
+            if result.code ~= 0 then
+              finish(nil, result_error(result), nil)
+              return
+            end
+
+            progress("finalize", name)
+            M.context_async(context.cwd, function(final_context, final_error)
+              if not final_context then
+                finish(nil, final_error, nil)
+                return
+              end
+              local created = find_branch(final_context, local_branch)
+              if not created then
+                finish(nil, "created worktree was missing from the refreshed Git state", nil)
+                return
+              end
+              finish(created, nil, true)
+            end)
+          end)
+        end)
+      end)
+    end)
+  end)
+  return true
+end
+
 ---Return whether a worktree contains tracked or untracked changes.
 ---@param worktree CoreGitWorktree
 ---@return boolean|nil
@@ -389,16 +563,21 @@ end
 ---@param worktree CoreGitWorktree
 ---@param context CoreGitWorktreeContext
 ---@param callback fun(ok: boolean, error?: string)
+---@param on_progress? fun(stage: "check"|"remove")
 ---@return boolean started
-function M.remove_async(worktree, context, callback)
+function M.remove_async(worktree, context, callback, on_progress)
   local function reject(message)
     vim.schedule(function() callback(false, message) end)
     return false
+  end
+  local function progress(stage)
+    if on_progress then pcall(on_progress, stage) end
   end
 
   if worktree.primary then return reject("the primary worktree cannot be removed") end
   if worktree.current then return reject("cannot remove the active worktree") end
 
+  progress("check")
   git_async({ "status", "--porcelain" }, worktree.path, function(status)
     if status.code ~= 0 then
       callback(false, result_error(status))
@@ -409,6 +588,7 @@ function M.remove_async(worktree, context, callback)
       return
     end
 
+    progress("remove")
     git_async({ "worktree", "remove", worktree.path }, context.primary, function(result)
       if result.code ~= 0 then
         callback(false, result_error(result))

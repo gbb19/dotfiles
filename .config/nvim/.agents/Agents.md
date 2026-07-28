@@ -98,7 +98,8 @@ Owner ของ notification คือ `lua/core/notify.lua`; `lua/core/utils.lu
 | ระยะ | Trigger | Modules |
 |---|---|---|
 | Startup | ระหว่างอ่าน `init.lua` | theme, Snacks, lualine, nvim-treesitter, core layout |
-| First file | `BufReadPre`/`BufNewFile`, once | fidget, conform, gitsigns, bufferline, LSP, treesitter-context, surround |
+| First file / worktree progress | `BufReadPre`/`BufNewFile`, once, or worktree action | fidget |
+| First file | `BufReadPre`/`BufNewFile`, once | conform, gitsigns, bufferline, LSP, treesitter-context, surround |
 | Insert | `InsertEnter`, once | autopairs |
 | Filetype | frontend/SQL/Markdown | colorizer, Dadbod, render-markdown |
 | HTTP path/on demand | matching `BufReadPre`/`BufNewFile` or scratchpad key | Kulala |

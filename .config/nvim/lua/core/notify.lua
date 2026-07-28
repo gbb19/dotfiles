@@ -78,6 +78,7 @@ M.messages = {
   git_blame_failed        = { "Failed to run git blame for this line", levels.ERROR },
   git_open_merge          = { "Opening feature merge commit", levels.INFO },
   git_open_commit         = { "Opening line commit (no merge commit found)", levels.INFO },
+  git_worktree_creating   = { "Creating worktree", levels.INFO },
   git_worktree_created    = { "Created worktree", levels.INFO },
   git_worktree_create_failed = { "Could not create worktree", levels.ERROR },
   git_worktree_removing   = { "Removing worktree", levels.INFO },

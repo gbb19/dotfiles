@@ -25,9 +25,11 @@ Inside Neovim, use `<leader>gw` or `:GitWorktrees`.
 | `<M-p>` | Restart in the primary worktree |
 | `<M-d>` | Remove a clean, inactive worktree; keep its branch |
 
-Removal runs both the dirty check and `git worktree remove` asynchronously.
-Neovim remains responsive while Git scans or deletes a large worktree, shows a
-removal notification, and reopens the picker only after the operation succeeds.
+Creation and removal run their Git pipelines asynchronously. Neovim remains
+responsive while Git validates refs, checks out files, scans changes, or
+deletes a large worktree. Fidget shows an indeterminate progress lifecycle for
+both operations; the workflow falls back to normal notifications if Fidget is
+unavailable. The removal picker reopens only after the operation succeeds.
 
 After switching, use `<leader>tt` or `:WorkspaceTerminal` to open a large
 floating terminal. Its shell starts in Neovim's current workspace inside the
@@ -104,7 +106,9 @@ and plugin process state do not leak across worktrees.
 - [x] Preserve auto-session ownership across the cwd change.
 - [x] Block restart with modified buffers.
 - [x] Refuse removal of primary, active, or dirty worktrees.
+- [x] Create worktrees asynchronously without blocking during checkout.
 - [x] Remove worktrees asynchronously without blocking Neovim's UI.
+- [x] Show Fidget progress with notification fallback for create/remove.
 
 ### Next
 
