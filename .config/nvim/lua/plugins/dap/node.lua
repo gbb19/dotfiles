@@ -7,11 +7,6 @@ local filetypes = {
   "typescriptreact",
 }
 
-local supported_filetypes = {}
-for _, filetype in ipairs(filetypes) do
-  supported_filetypes[filetype] = true
-end
-
 local function mason_adapter_path()
   local executable = vim.fn.has("win32") == 1 and "js-debug-adapter.cmd" or "js-debug-adapter"
   return vim.fs.joinpath(vim.fn.stdpath("data"), "mason", "bin", executable)
@@ -95,23 +90,14 @@ local function configurations()
   }
 end
 
-function M.fallback_configurations(filetype, cwd)
-  if not supported_filetypes[filetype] then return {} end
-
-  local launch_json = vim.fs.joinpath(cwd or vim.fn.getcwd(), ".vscode", "launch.json")
-  if vim.uv.fs_stat(launch_json) then return {} end
-
-  return configurations()
-end
-
 ---@param dap table
 function M.setup(dap)
   dap.adapters["pwa-node"] = adapter()
   dap.adapters.node = dap.adapters["pwa-node"]
 
-  dap.providers.configs["dotfiles.node"] = function(bufnr)
-    local filetype = vim.b[bufnr]["dap-srcft"] or vim.bo[bufnr].filetype
-    return M.fallback_configurations(filetype, vim.fn.getcwd())
+  local personal_configurations = configurations()
+  for _, filetype in ipairs(filetypes) do
+    dap.configurations[filetype] = personal_configurations
   end
 end
 

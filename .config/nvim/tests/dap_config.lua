@@ -47,11 +47,7 @@ end
 check(package.loaded["plugins.overseer"] ~= nil, "DAP should load its Overseer integration deterministically")
 check(package.loaded.overseer ~= nil, "Overseer should be available when DAP integration is enabled")
 
-local node = require("plugins.dap.node")
-local temp_root = vim.fn.tempname()
-vim.fn.mkdir(temp_root, "p")
-
-local configurations = node.fallback_configurations("typescript", temp_root)
+local configurations = dap.configurations.typescript
 check(#configurations == 3, "Node debugging should retain all launch and attach configurations")
 check(
   configurations[1].request == "launch"
@@ -71,27 +67,20 @@ for _, configuration in ipairs(configurations) do
 end
 
 check(
-  #node.fallback_configurations("lua", temp_root) == 0,
-  "the Node fallback should ignore unrelated filetypes"
-)
-
-local vscode_dir = vim.fs.joinpath(temp_root, ".vscode")
-vim.fn.mkdir(vscode_dir, "p")
-vim.fn.writefile({ [[{"version":"0.2.0","configurations":[]}]] }, vim.fs.joinpath(vscode_dir, "launch.json"))
-check(
-  #node.fallback_configurations("typescript", temp_root) == 0,
-  "project launch.json configurations should replace the built-in fallback"
+  dap.configurations.javascript == configurations
+    and dap.configurations.javascriptreact == configurations
+    and dap.configurations.typescriptreact == configurations,
+  "personal Node configurations should be available for every JavaScript and TypeScript filetype"
 )
 check(
-  type(dap.providers.configs["dotfiles.node"]) == "function",
-  "Node fallbacks should be registered through the public provider API"
+  type(dap.providers.configs["dap.global"]) == "function"
+    and type(dap.providers.configs["dap.launch.json"]) == "function",
+  "personal configurations and project launch.json configurations should both remain available"
 )
 check(
-  dap.configurations.typescript == nil,
-  "fallback configurations should not be duplicated in the global provider"
+  dap.providers.configs["dotfiles.node"] == nil,
+  "personal Node configurations should not be hidden behind a fallback provider"
 )
-
-vim.fn.delete(temp_root, "rf")
 
 check(
   dap.listeners.after.event_terminated["dap_cleanup"] == nil,
