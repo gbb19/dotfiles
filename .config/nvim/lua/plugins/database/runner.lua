@@ -12,10 +12,6 @@ function M.max_output_bytes()
   return positive_number(vim.g.database_max_output_bytes, 8 * 1024 * 1024)
 end
 
-function M.timeout_ms()
-  return positive_number(vim.g.database_query_timeout_ms, 30000)
-end
-
 local function join_chunks(chunks, fallback)
   if #chunks > 0 then return table.concat(chunks) end
   return fallback or ""
@@ -67,12 +63,15 @@ function M.run(spec, opts, callback)
     return nil
   end
   local max_bytes = positive_number(opts.max_output_bytes, M.max_output_bytes())
-  local timeout_ms = positive_number(opts.timeout_ms, M.timeout_ms())
+  -- Interactive query/export/EXPLAIN calls intentionally omit this option and
+  -- run until completion or manual cancellation. Background metadata and
+  -- connection probes pass their own short deadlines.
+  local timeout_ms = positive_number(opts.timeout_ms, nil)
   local stdout_chunks, stderr_chunks = {}, {}
   local bytes = 0
   local exceeded, timed_out, cancelled, completed = false, false, false, false
   local process
-  local timer = vim.uv.new_timer()
+  local timer = timeout_ms and vim.uv.new_timer() or nil
   local tracked = {}
 
   local function cleanup()
@@ -121,7 +120,7 @@ function M.run(spec, opts, callback)
     end
   end
 
-  timer:start(timeout_ms, 0, vim.schedule_wrap(function() stop("timeout") end))
+  if timer then timer:start(timeout_ms, 0, vim.schedule_wrap(function() stop("timeout") end)) end
   local ok, system_result = pcall(vim.system, cmd, {
     stdin = opts.stdin,
     text = true,

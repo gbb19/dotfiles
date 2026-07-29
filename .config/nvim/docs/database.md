@@ -38,7 +38,7 @@ Defaults protect the Neovim process from an accidental query returning an
 unbounded result:
 
 - output: 8 MiB per database process;
-- query/export/EXPLAIN timeout: 30 seconds;
+- query/export/EXPLAIN: no timeout; they run until completion or cancellation;
 - result history: 10 buffers per SQL source;
 - metadata timeout/output: 10 seconds and 2 MiB;
 - connection test timeout: 5 seconds.
@@ -58,7 +58,6 @@ Override the user-facing limits before the database module loads:
 
 ```lua
 vim.g.database_max_output_bytes = 16 * 1024 * 1024
-vim.g.database_query_timeout_ms = 60000
 vim.g.database_max_history = 20
 vim.g.database_max_concurrent_per_buffer = 4
 vim.g.database_max_concurrent = 8
@@ -66,6 +65,8 @@ vim.g.database_max_concurrent = 8
 
 `<leader>rk` cancels active query, export, and EXPLAIN processes for the SQL
 buffer. Closing the source buffer or Neovim also terminates tracked processes.
+Metadata and connection probes retain their short internal timeouts so
+background completion and health checks cannot remain stuck indefinitely.
 
 CSV and JSON clipboard export use the same escaped tabular stream on every
 adapter. JSON cell values are therefore encoded as strings so identifiers such

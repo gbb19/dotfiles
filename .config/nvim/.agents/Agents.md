@@ -278,6 +278,8 @@ optional-feature warning
   file บน disk; `<leader>yc`/`<leader>yj` yank current/selected rows เป็น
   CSV/JSON และอย่านำ legacy `<leader>rs` หรือ `<leader>rq` กลับมา;
   query/export/EXPLAIN/metadata/connection test ต้องผ่าน bounded runner เดียวกัน,
+  query/export/EXPLAIN ไม่มี deadline และหยุดด้วย manual cancel/output limit
+  ส่วน metadata/connection probe ต้องมี timeout สั้น,
   password ห้ามอยู่ใน argv/environment และ credential file ชั่วคราวต้องสร้าง
   เป็น `0600` แล้ว cleanup ทุก terminal path; `<leader>rk` ยกเลิก process ได้,
   concurrent query/EXPLAIN ต้องจอง result sequence ตอนเริ่มและเก็บ history ตาม
