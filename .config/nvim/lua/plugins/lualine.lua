@@ -89,16 +89,16 @@ lualine.setup({
     },
     lualine_b = {
       {
-        "branch",
-        icon = "",
-        cond = workspace_security.is_trusted,
-        fmt = function(branch) return worktree_statusline.compact_branch(branch) end,
-      },
-      {
         worktree_statusline.status,
         icon = "󰉋",
         color = "LualineWorktree",
         cond = workspace_security.is_trusted,
+      },
+      {
+        "branch",
+        icon = "",
+        cond = workspace_security.is_trusted,
+        fmt = function(branch) return worktree_statusline.compact_branch(branch) end,
       },
       {
         "diff",
