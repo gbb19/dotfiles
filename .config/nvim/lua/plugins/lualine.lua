@@ -102,11 +102,11 @@ lualine.setup({
         "filename",
         path = 1,            -- Relative path
         separator = "",      -- No separator needed in winbar
-        color = { gui = "bold" },
+        color = "WinBar",    -- Same background as the editor
       },
       {
         database_statusline.runtime,
-        color = "LualineGitBlame", -- Soft, subtle dimmed gray (reused from theme.lua)
+        color = "WinBarNC",
       },
     },
   },
@@ -115,11 +115,11 @@ lualine.setup({
       {
         "filename",
         path = 1,
-        color = "LualineGitBlame", -- Reuse dimmed gray defined in theme.lua
+        color = "WinBarNC",
       },
       {
         database_statusline.runtime,
-        color = "LualineGitBlame",
+        color = "WinBarNC",
       },
     },
   },

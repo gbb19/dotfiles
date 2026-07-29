@@ -68,11 +68,11 @@ local onedark_highlights = {
   CurSearch = { bg = "$yellow", fg = onedark_colors.bg0, bold = true },
   IncSearch = { bg = "$yellow", fg = onedark_colors.bg0, bold = true },
 
-  -- 8. Treesitter Context (barely-there: bg1 is just slightly lighter than editor bg0)
-  TreesitterContext           = { bg = onedark_colors.bg1 },
-  TreesitterContextLineNumber = { bg = onedark_colors.bg1, fg = "#3B4048" },
-  TreesitterContextBottom     = { underline = true, sp = "#3B4048" },
-  TreesitterContextSeparator  = { fg = "#3B4048" },
+  -- 8. Treesitter Context (continuous with the editor background)
+  TreesitterContext           = { bg = onedark_colors.bg0 },
+  TreesitterContextLineNumber = { bg = onedark_colors.bg0, fg = "#3B4048" },
+  TreesitterContextBottom     = { bg = onedark_colors.bg0, underline = true, sp = "#3B4048" },
+  TreesitterContextSeparator  = { bg = onedark_colors.bg0, fg = "#3B4048" },
 }
 
 -- Load onedark with configuration
