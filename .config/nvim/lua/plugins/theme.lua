@@ -47,7 +47,8 @@ local onedark_highlights = {
   SnacksIndent = { fg = "#353b45" },
   SnacksIndentScope = { fg = "#5c6370" },
 
-  -- 5. Snacks Picker
+  -- 5. Snacks Input and Picker
+  SnacksInputBorder = { fg = onedark_colors.border },
   SnacksPickerBorder = { fg = onedark_colors.border },
   SnacksPickerListCursorLine = { bg = onedark_colors.bg_select, fg = "#ffffff", bold = true },
   SnacksPickerMatch = { fg = "$blue", bold = true },
