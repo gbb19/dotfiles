@@ -96,11 +96,17 @@ is resolved asynchronously, cached, and refreshed after a cwd change rather
 than spawning Git on every render.
 
 The `<leader>gc` branch picker marks attached branches with `[primary]` or
-`[WT]`. Pressing `<CR>` on a branch attached to another worktree restarts
-Neovim there instead of attempting `git checkout` and surfacing Git's
-"already checked out" error. Unattached branches keep the normal checkout
-behavior. After a checkout, cached `<leader>ff` and `<leader>fg` results are
-discarded so the next search reflects the files in the new branch.
+`[WT]`, followed by an asynchronously resolved `[clean]` or `[dirty]` state.
+Only attached branches receive a worktree state; an unattached local branch or
+remote-tracking branch has no working directory to classify. Existing upstream
+divergence remains visible as `↑ahead` and `↓behind`. Press `<M-r>` to refresh
+the branch list and all attached worktree states while the picker stays open.
+
+Pressing `<CR>` on a branch attached to another worktree restarts Neovim there
+instead of attempting `git checkout` and surfacing Git's "already checked out"
+error. Unattached branches keep the normal checkout behavior. After a checkout,
+cached `<leader>ff` and `<leader>fg` results are discarded so the next search
+reflects the files in the new branch.
 
 Before changing cwd, the manager asks auto-session to save the source session
 and temporarily disables its exit autosave. This prevents source buffers from

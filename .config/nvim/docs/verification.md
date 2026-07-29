@@ -23,7 +23,8 @@ The suite currently covers:
   preservation, local exclude policy, selectable new-branch bases, async
   dirty/ahead/behind status, fetch, dry-run-first metadata prune with branch
   preservation, create/remove guards, one-shot target-session handoff, and
-  native restart availability.
+  native restart availability. The Git branch picker is also covered for
+  attached-only clean/dirty badges, existing divergence, and async refresh.
 - Static and live Snacks resume-state behavior plus clear-search arguments.
 - Persistent Diffview review state, private atomic storage, restart recovery,
   content-aware invalidation after relevant commits, preservation across

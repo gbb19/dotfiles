@@ -32,6 +32,9 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
 - worktree picker status ต้องอ่านแบบ async และยกเลิก process ที่ยังทำงานเมื่อ
   picker ปิด; prune ต้องแสดง output จาก `--dry-run --verbose` ก่อน ยืนยันซ้ำ
   และห้ามเติม `--force` หรือเปลี่ยน expiration policy
+- branch picker ต้อง reuse worktree status scanner เดียวกัน แสดง clean/dirty
+  เฉพาะ branch ที่ attach กับ primary/linked worktree และห้ามสร้างสถานะสมมุติ
+  ให้ local branch ที่ยังไม่ checkout หรือ remote-tracking branch
 - การ restore session ตอนสลับ worktree ต้องเป็น explicit, ผูกกับ canonical cwd
   เป้าหมาย, consume ก่อน project config และใช้ครั้งเดียว; Safe Mode ต้องทิ้ง
   request แทนการเก็บไว้ข้าม restart

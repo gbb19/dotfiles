@@ -2,21 +2,73 @@
 
 local M = {}
 local preview_timer = nil
+local ensure_unfixed_window = nil
 
---- Register the Git branch picker mapping.
---- @param opts { ensure_unfixed_window: function }
-function M.setup(opts)
-  local function open_branches(picker_opts)
-    if not require("core.workspace_security").require_trusted("Git branches") then return end
-    if not opts.ensure_unfixed_window() then return end
-    picker_opts = picker_opts or {}
-    local git_branches = require("core.git.branches")
-    local worktrees = require("core.git.worktrees")
-    local worktree_context = worktrees.context()
+local function worktree_status(worktree)
+  if worktree.status_loading then return "checking", "Comment" end
+  if worktree.status_error then return "status?", "DiagnosticWarn" end
+  if worktree.dirty then return "dirty", "DiagnosticWarn" end
+  return "clean", "DiagnosticOk"
+end
 
-    Snacks.picker(vim.tbl_deep_extend("force", {
+---Open the Git branch picker.
+---@param picker_opts? table
+---@return snacks.Picker|nil
+function M.open(picker_opts)
+  if not require("core.workspace_security").require_trusted("Git branches") then return end
+  if ensure_unfixed_window and not ensure_unfixed_window() then return end
+  picker_opts = picker_opts or {}
+  local git_branches = require("core.git.branches")
+  local worktrees = require("core.git.worktrees")
+  local worktree_context = worktrees.context()
+  local cancel_status = function() end
+  local refresh_generation = 0
+  local picker
+
+  local function mark_loading()
+    if not worktree_context then return end
+    for _, worktree in ipairs(worktree_context.worktrees) do
+      if worktree.branch then worktree.status_loading = true end
+    end
+  end
+
+  local function render_status()
+    if picker and not picker.closed then picker.list:update({ force = true }) end
+  end
+
+  local function scan_status()
+    cancel_status()
+    if not worktree_context then
+      cancel_status = function() end
+      return
+    end
+    local attached = {}
+    for _, worktree in ipairs(worktree_context.worktrees) do
+      if worktree.branch then attached[#attached + 1] = worktree end
+    end
+    local status_context = vim.tbl_extend("force", {}, worktree_context)
+    status_context.worktrees = attached
+    cancel_status = worktrees.statuses_async(status_context, render_status)
+    render_status()
+  end
+
+  local function refresh()
+    refresh_generation = refresh_generation + 1
+    local generation = refresh_generation
+    cancel_status()
+    worktrees.context_async(vim.fn.getcwd(), function(refreshed)
+      if generation ~= refresh_generation or not picker or picker.closed then return end
+      worktree_context = refreshed
+      mark_loading()
+      picker:refresh()
+      scan_status()
+    end)
+  end
+
+  mark_loading()
+  local config = vim.tbl_deep_extend("force", {
       source = "git_branches",
-      title = "Git Branches  [WT] Enter switches worktree",
+      title = "Git Branches  [WT] Enter switches worktree · <M-r> refresh",
       finder = function(_, ctx)
         local root = ctx:git_root()
         local branches = git_branches.list(root)
@@ -51,6 +103,9 @@ function M.setup(opts)
             if #status > 0 then table.insert(status, { " " }) end
             local kind = item.worktree.primary and "primary" or "WT"
             table.insert(status, { "[" .. kind .. "]", "Special" })
+            local state, highlight = worktree_status(item.worktree)
+            table.insert(status, { " " })
+            table.insert(status, { "[" .. state .. "]", highlight })
           end
           if #status > 0 then
             table.insert(formatted, { " " })
@@ -94,11 +149,38 @@ function M.setup(opts)
         require("plugins.snacks.resume").clear({ "files", "grep" })
         require("snacks.picker.actions").git_checkout(picker, item)
       end,
-    }, picker_opts))
-  end
+      actions = {
+        git_branches_refresh = {
+          desc = "Refresh branches and worktree status",
+          action = refresh,
+        },
+      },
+      win = {
+        input = {
+          keys = {
+            ["<M-r>"] = { "git_branches_refresh", mode = { "i", "n" } },
+          },
+        },
+      },
+    }, picker_opts)
 
+  local configured_on_close = config.on_close
+  config.on_close = function(closed_picker)
+    refresh_generation = refresh_generation + 1
+    cancel_status()
+    if configured_on_close then configured_on_close(closed_picker) end
+  end
+  picker = Snacks.picker(config)
+  scan_status()
+  return picker
+end
+
+--- Register the Git branch picker mapping.
+--- @param opts { ensure_unfixed_window: function }
+function M.setup(opts)
+  ensure_unfixed_window = opts.ensure_unfixed_window
   vim.keymap.set("n", "<leader>gc", function()
-    open_branches()
+    M.open()
   end, { desc = "Git Branches (Checkout or Switch Worktree)" })
 end
 

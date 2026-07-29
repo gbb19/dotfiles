@@ -1,5 +1,6 @@
 local worktrees = require("core.git.worktrees")
 local worktree_statusline = require("plugins.lualine.worktree")
+local branch_picker = require("plugins.snacks.git")
 local assertions = 0
 
 local function check(condition, message)
@@ -212,6 +213,70 @@ local ok, err = xpcall(function()
     if item.branch == "feature/picker" then picker_status = item end
   end
   check(picker_status and picker_status.dirty, "async status should detect a dirty linked worktree")
+
+  local picker_config
+  local list_updates = 0
+  local fake_picker = {
+    closed = false,
+    list = {
+      update = function() list_updates = list_updates + 1 end,
+    },
+    refresh = function() end,
+  }
+  local original_picker = Snacks.picker
+  Snacks.picker = function(config)
+    picker_config = config
+    return fake_picker
+  end
+  local picker_opened, opened_picker = pcall(branch_picker.open)
+  Snacks.picker = original_picker
+  check(picker_opened, "Git branch picker should open: " .. tostring(opened_picker))
+  check(opened_picker == fake_picker and picker_config ~= nil, "Git branch picker should return its picker")
+  check(
+    picker_config.win.input.keys["<M-r>"][1] == "git_branches_refresh",
+    "Git branch picker should expose async branch/status refresh"
+  )
+  local function formatted_text(item)
+    local chunks = picker_config.format(item)
+    return table.concat(vim.tbl_map(function(chunk) return chunk[1] end, chunks))
+  end
+  local dirty_text = formatted_text({
+    branch = "main",
+    current = true,
+    is_remote = false,
+    ahead = 2,
+    behind = 1,
+    worktree = { primary = true, status_loading = false, dirty = true },
+  })
+  check(
+    dirty_text:find("↑2", 1, true)
+      and dirty_text:find("↓1", 1, true)
+      and dirty_text:find("[primary]", 1, true)
+      and dirty_text:find("[dirty]", 1, true),
+    "attached branches should show divergence, worktree kind, and dirty state"
+  )
+  local clean_text = formatted_text({
+    branch = "feature/clean",
+    current = false,
+    is_remote = false,
+    worktree = { primary = false, status_loading = false, dirty = false },
+  })
+  check(
+    clean_text:find("[WT]", 1, true) and clean_text:find("[clean]", 1, true),
+    "clean linked worktrees should show an explicit clean state"
+  )
+  local unattached_text = formatted_text({
+    branch = "feature/unattached",
+    current = false,
+    is_remote = false,
+  })
+  check(
+    not unattached_text:find("[clean]", 1, true) and not unattached_text:find("[dirty]", 1, true),
+    "unattached branches must not claim a worktree state"
+  )
+  picker_config.on_close(fake_picker)
+  check(list_updates > 0, "Git branch picker status should render asynchronously")
+
   local removed_dirty, dirty_error = worktrees.remove(created, context)
   check(not removed_dirty, "dirty worktree removal must be refused")
   check(dirty_error == "worktree has uncommitted changes", "dirty removal should return an actionable error")
