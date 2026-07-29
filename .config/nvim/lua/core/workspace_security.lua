@@ -152,6 +152,64 @@ local function is_internal_runtime_path(path)
   return is_within(path, normalize(vim.fn.stdpath("run")))
 end
 
+local function normalize_metadata_path(value, relative_to)
+  if type(value) ~= "string" or value == "" then return nil end
+  local absolute = value:sub(1, 1) == "/"
+    or value:match("^%a:[/\\]") ~= nil
+    or value:sub(1, 2) == "\\\\"
+  if not absolute then value = vim.fs.joinpath(relative_to, value) end
+  return normalize(value)
+end
+
+local function read_metadata_path(path, relative_to)
+  local file = io.open(path, "rb")
+  if not file then return nil end
+  local value = file:read("*l")
+  file:close()
+  return normalize_metadata_path(value, relative_to)
+end
+
+local function normalize_file_path(path)
+  local normalized = normalize(path)
+  if vim.uv.fs_stat(normalized) then return normalized end
+  return vim.fs.joinpath(normalize(vim.fs.dirname(normalized)), vim.fs.basename(normalized))
+end
+
+---Return whether a path is Git's commit-message file for the exact linked
+---worktree root. Both sides of the standard worktree metadata link must agree;
+---a project cannot gain this exception by pointing its `.git` file elsewhere.
+---@param path string
+---@param root? string
+---@return boolean
+function M.is_git_editor_artifact(path, root)
+  root = normalize(root or M.root or vim.fn.getcwd())
+  local dotgit = vim.fs.joinpath(root, ".git")
+  local dotgit_stat = vim.uv.fs_stat(dotgit)
+  if not dotgit_stat or dotgit_stat.type ~= "file" then return false end
+
+  local file = io.open(dotgit, "rb")
+  if not file then return false end
+  local line = file:read("*l")
+  file:close()
+  local pointer = line and line:match("^gitdir:%s*(.-)%s*$")
+  local gitdir = normalize_metadata_path(pointer, root)
+  if not gitdir then return false end
+  local gitdir_stat = vim.uv.fs_stat(gitdir)
+  if not gitdir_stat or gitdir_stat.type ~= "directory" then return false end
+
+  local worktrees_dir = vim.fs.dirname(gitdir)
+  local common_dir = vim.fs.dirname(worktrees_dir)
+  if vim.fs.basename(worktrees_dir) ~= "worktrees" or vim.fs.basename(common_dir) ~= ".git" then
+    return false
+  end
+  local common_stat = vim.uv.fs_stat(common_dir)
+  if not common_stat or common_stat.type ~= "directory" then return false end
+
+  local back_pointer = read_metadata_path(vim.fs.joinpath(gitdir, "gitdir"), gitdir)
+  if back_pointer ~= normalize(dotgit) then return false end
+  return normalize_file_path(path) == normalize_file_path(vim.fs.joinpath(gitdir, "COMMIT_EDITMSG"))
+end
+
 ---Resolve the workspace identity for a file while keeping ordinary nested
 ---directories inside a non-Git workspace. A nested Git checkout remains a
 ---separate boundary.
@@ -198,6 +256,16 @@ local function quarantine_buffer(bufnr)
   vim.b[bufnr].workspace_security_quarantined = true
   vim.bo[bufnr].buflisted = false
   vim.bo[bufnr].buftype = "nofile"
+  vim.bo[bufnr].modeline = false
+  vim.bo[bufnr].swapfile = false
+  vim.bo[bufnr].undofile = false
+end
+
+local function protect_git_editor_artifact(bufnr)
+  if not vim.api.nvim_buf_is_valid(bufnr) then return end
+  vim.b[bufnr].workspace_security_git_editor_artifact = true
+  vim.b[bufnr].editorconfig = false
+  vim.b[bufnr].disable_autoformat = true
   vim.bo[bufnr].modeline = false
   vim.bo[bufnr].swapfile = false
   vim.bo[bufnr].undofile = false
@@ -312,6 +380,10 @@ local function register_buffer_boundary()
 
       local fullpath = normalize(path)
       if is_internal_runtime_path(fullpath) then return end
+      if M.is_git_editor_artifact(fullpath) then
+        protect_git_editor_artifact(args.buf)
+        return
+      end
       local target_root = M.workspace_for_path(fullpath)
       if target_root == M.root then return end
       local source = vim.fn.bufnr("#")
@@ -423,6 +495,7 @@ function M.is_buffer_allowed(bufnr)
   return M.is_trusted()
     and vim.api.nvim_buf_is_valid(bufnr)
     and vim.b[bufnr].workspace_security_quarantined ~= true
+    and vim.b[bufnr].workspace_security_git_editor_artifact ~= true
 end
 
 ---Block a project-capable action while preserving navigation/editing.

@@ -25,6 +25,9 @@ if ok then
       follow_files = true,
     },
     auto_attach = true,
+    on_attach = function(bufnr)
+      return require("core.workspace_security").is_buffer_allowed(bufnr)
+    end,
     attach_to_untracked = false,
     current_line_blame = true,
     current_line_blame_opts = {

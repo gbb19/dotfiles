@@ -43,6 +43,41 @@ local ok, err = xpcall(function()
   pcall(vim.api.nvim_buf_delete, runtime_buf, { force = true })
   vim.fn.delete(runtime_result)
 
+  local primary = vim.fs.joinpath(temp_root, "primary")
+  local worktree = vim.fs.joinpath(temp_root, "linked")
+  local gitdir = vim.fs.joinpath(primary, ".git", "worktrees", "test")
+  local dotgit = vim.fs.joinpath(worktree, ".git")
+  local commit_message = vim.fs.joinpath(gitdir, "COMMIT_EDITMSG")
+  vim.fn.mkdir(gitdir, "p")
+  vim.fn.mkdir(worktree, "p")
+  vim.fn.writefile({ "gitdir: " .. gitdir }, dotgit)
+  vim.fn.writefile({ dotgit }, vim.fs.joinpath(gitdir, "gitdir"))
+  vim.fn.writefile({ "Generated commit message" }, commit_message)
+
+  security.root = vim.uv.fs_realpath(worktree)
+  nested_call = nil
+  vim.cmd.edit(vim.fn.fnameescape(commit_message))
+  local commit_buf = vim.fn.bufnr(commit_message)
+  check(commit_buf >= 0, "the linked-worktree commit message should open in the current Neovim")
+  check(
+    vim.b[commit_buf].workspace_security_git_editor_artifact == true,
+    "the linked-worktree commit message should be marked as a protected editor artifact"
+  )
+  check(not vim.bo[commit_buf].modeline, "the external commit message must not process modelines")
+  check(vim.b[commit_buf].editorconfig == false, "the external commit message must not process EditorConfig")
+  check(vim.bo[commit_buf].buftype == "", "the commit message must remain a writable file buffer")
+  check(not security.is_buffer_allowed(commit_buf), "project tooling must reject the external commit message")
+  vim.api.nvim_buf_set_lines(commit_buf, 0, -1, false, { "Edited commit message" })
+  vim.cmd.write()
+  check(
+    vim.fn.readfile(commit_message)[1] == "Edited commit message",
+    "the protected commit message should still be writable for Git"
+  )
+  vim.wait(50)
+  check(nested_call == nil, "the linked-worktree commit message must not launch nested Neovim")
+  pcall(vim.api.nvim_buf_delete, commit_buf, { force = true })
+  security.root = source_root
+
   vim.cmd.edit(vim.fn.fnameescape(target))
   local quarantined_buf = vim.fn.bufnr(target)
   check(quarantined_buf >= 0, "external file should briefly have a quarantine buffer")

@@ -39,6 +39,10 @@ vim.fn.writefile(
   { "gitdir: " .. vim.fs.joinpath(primary, ".git", "worktrees", "willow38") },
   vim.fs.joinpath(worktree, ".git")
 )
+vim.fn.writefile(
+  { vim.fs.joinpath(worktree, ".git") },
+  vim.fs.joinpath(primary, ".git", "worktrees", "willow38", "gitdir")
+)
 
 local primary_root = security.resolve_root(nested)
 local worktree_root = security.resolve_root(worktree_child)
@@ -52,6 +56,28 @@ check(
 check(
   security.workspace_for_path(worktree_child, primary_root) == worktree_root,
   "a nested Git checkout should retain its own buffer boundary"
+)
+local commit_message = vim.fs.joinpath(primary, ".git", "worktrees", "willow38", "COMMIT_EDITMSG")
+check(
+  security.is_git_editor_artifact(commit_message, worktree_root),
+  "the exact linked-worktree commit message should be recognized as an editor artifact"
+)
+check(
+  not security.is_git_editor_artifact(
+    vim.fs.joinpath(primary, ".git", "worktrees", "willow38", "MERGE_MSG"),
+    worktree_root
+  ),
+  "other files in the linked-worktree gitdir must not inherit the editor exception"
+)
+local forged_worktree = vim.fs.joinpath(primary, ".worktrees", "forged")
+vim.fn.mkdir(forged_worktree, "p")
+vim.fn.writefile(
+  { "gitdir: " .. vim.fs.joinpath(primary, ".git", "worktrees", "willow38") },
+  vim.fs.joinpath(forged_worktree, ".git")
+)
+check(
+  not security.is_git_editor_artifact(commit_message, forged_worktree),
+  "a one-way .git pointer must not impersonate the linked worktree"
 )
 local safe_primary, safe_primary_error = require("core.git.worktrees").safe_primary(worktree)
 check(

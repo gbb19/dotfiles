@@ -252,7 +252,10 @@ nvim-treesitter main ต้องใช้:
   การเปลี่ยน cwd; canonical path ใต้ private process-scoped `stdpath("run")`
   เป็น internal artifact ไม่ใช่ workspace transition สำหรับไฟล์ชั่วคราวที่
   config/plugin เป็นเจ้าของ แต่ต้อง resolve existing symlink ก่อนตรวจเพื่อ
-  ไม่ให้ symlink ที่ชี้ออกนอก runtime bypass boundary; database result ปกติ
+  ไม่ให้ symlink ที่ชี้ออกนอก runtime bypass boundary; `COMMIT_EDITMSG` ของ
+  linked worktree อนุญาตเฉพาะเมื่อ `.git` pointer และ reverse `gitdir` pointer
+  ตรงกัน พร้อมปิด project tooling/modeline/EditorConfig และต้องไม่อนุญาตไฟล์
+  อื่นใน external gitdir; database result ปกติ
   เป็น unlisted `nofile` buffer และต้องไม่สร้าง result file
 - persistent trust update ต้อง lock, re-read และ atomic replace เพื่อไม่ให้
   Neovim หลาย instance ทำ lost update; session-only trust ต้องใช้ single-use

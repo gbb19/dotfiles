@@ -40,6 +40,14 @@ files explicitly owned by the config or a plugin. Existing symlinks are
 resolved before this check, so a link escaping the runtime directory still
 crosses the normal workspace boundary.
 
+Git stores a linked worktree's `COMMIT_EDITMSG` under the primary checkout's
+`.git/worktrees/<name>` directory. Neovim keeps this exact file in the current
+editor instead of opening an isolated child, but only after the worktree's
+`.git` pointer and the gitdir's reverse pointer agree. The buffer remains
+writable for `git commit --edit`, while modelines, EditorConfig, persistent
+undo, swap files, formatting, LSP, Tree-sitter, and Gitsigns are disabled.
+Other files in the external gitdir still cross the normal workspace boundary.
+
 Configured database queries do not use that exception: query and EXPLAIN output
 is stored in unlisted `nofile` buffers named with `database-result://` URIs.
 Result history therefore remains in memory for the current Neovim process and
