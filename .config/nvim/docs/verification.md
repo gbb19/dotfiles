@@ -24,7 +24,10 @@ The suite currently covers:
   dirty/ahead/behind status, fetch, dry-run-first metadata prune with branch
   preservation, create/remove guards, one-shot target-session handoff, and
   native restart availability. The Git branch picker is also covered for
-  attached-only clean/dirty badges, existing divergence, and async refresh.
+  attached-only clean/dirty badges, existing divergence, async refresh,
+  validated local/remote-base creation with dirty guards, rename guards, and
+  merged-only local deletion. Branch/worktree actions use Ctrl-only contracts,
+  with grouped worktree add and maintenance menus and no custom Meta mappings.
 - Static and live Snacks resume-state behavior plus clear-search arguments.
 - Persistent Diffview review state, private atomic storage, restart recovery,
   content-aware invalidation after relevant commits, preservation across

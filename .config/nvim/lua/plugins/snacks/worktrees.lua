@@ -387,9 +387,49 @@ function M.open()
     end)
   end
 
+  local function add_menu(active_picker)
+    local choices = {
+      { label = "Existing branch", run = function() use_existing(context) end },
+      { label = "New branch", run = function() create_new(context) end },
+    }
+    active_picker:close()
+    vim.schedule(function()
+      vim.ui.select(choices, {
+        prompt = "Add worktree: ",
+        format_item = function(choice) return choice.label end,
+      }, function(choice)
+        if not choice then
+          reopen()
+          return
+        end
+        vim.schedule(choice.run)
+      end)
+    end)
+  end
+
+  local function maintenance_menu(active_picker)
+    local choices = {
+      { label = "Fetch remotes", run = function() fetch(context, reopen) end },
+      { label = "Preview prune", run = function() prune(context, reopen) end },
+    }
+    active_picker:close()
+    vim.schedule(function()
+      vim.ui.select(choices, {
+        prompt = "Worktree maintenance: ",
+        format_item = function(choice) return choice.label end,
+      }, function(choice)
+        if not choice then
+          reopen()
+          return
+        end
+        vim.schedule(choice.run)
+      end)
+    end)
+  end
+
   picker = Snacks.picker({
     source = "git_worktrees",
-    title = "Git Worktrees  <M-a> branch · <M-n> new · <M-s> session · <M-f> fetch · <M-x> prune · <M-r> refresh",
+    title = "Git Worktrees  <C-a> add · <C-e> remove · <C-o> session · <C-x> maintenance · <C-r> refresh",
     finder = function()
       local items = {}
       for _, worktree in ipairs(context.worktrees) do
@@ -457,6 +497,14 @@ function M.open()
       end)
     end,
     actions = {
+      worktree_add_menu = {
+        desc = "Add worktree from existing or new branch",
+        action = function(active_picker) add_menu(active_picker) end,
+      },
+      worktree_maintenance_menu = {
+        desc = "Fetch remotes or preview worktree prune",
+        action = function(active_picker) maintenance_menu(active_picker) end,
+      },
       worktree_add = {
         desc = "Add worktree from existing branch",
         action = function(picker)
@@ -518,14 +566,11 @@ function M.open()
     win = {
       input = {
         keys = {
-          ["<M-a>"] = { "worktree_add", mode = { "i", "n" } },
-          ["<M-d>"] = { "worktree_remove", mode = { "i", "n" } },
-          ["<M-f>"] = { "worktree_fetch", mode = { "i", "n" } },
-          ["<M-n>"] = { "worktree_new", mode = { "i", "n" } },
-          ["<M-p>"] = { "worktree_primary", mode = { "i", "n" } },
-          ["<M-r>"] = { "worktree_refresh", mode = { "i", "n" } },
-          ["<M-s>"] = { "worktree_restore_session", mode = { "i", "n" } },
-          ["<M-x>"] = { "worktree_prune", mode = { "i", "n" } },
+          ["<C-a>"] = { "worktree_add_menu", mode = { "i", "n" } },
+          ["<C-e>"] = { "worktree_remove", mode = { "i", "n" } },
+          ["<C-o>"] = { "worktree_restore_session", mode = { "i", "n" } },
+          ["<C-r>"] = { "worktree_refresh", mode = { "i", "n" } },
+          ["<C-x>"] = { "worktree_maintenance_menu", mode = { "i", "n" } },
         },
       },
     },

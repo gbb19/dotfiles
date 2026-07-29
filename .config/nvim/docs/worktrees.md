@@ -20,14 +20,11 @@ Inside Neovim, use `<leader>gw` or `:GitWorktrees`.
 | Key | Action |
 |---|---|
 | `<CR>` | Restart Neovim in the selected worktree |
-| `<M-a>` | Select an existing local/remote branch, then name its worktree |
-| `<M-n>` | Create a new branch, choose its base revision (`HEAD` by default), then name its worktree |
-| `<M-s>` | Restart in the selected worktree and restore that directory's session once |
-| `<M-f>` | Fetch all remotes and prune stale remote-tracking refs |
-| `<M-r>` | Refresh the worktree list and async status |
-| `<M-x>` | Preview Git's worktree-prune dry-run, then optionally apply it |
-| `<M-p>` | Restart in the primary worktree |
-| `<M-d>` | Remove a clean, inactive worktree; keep its branch |
+| `<C-a>` | Add menu: existing branch or new branch + worktree |
+| `<C-e>` | Remove a clean, inactive worktree; keep its branch |
+| `<C-o>` | Restart in the selected worktree and restore that directory's session once |
+| `<C-x>` | Maintenance menu: fetch remotes or preview prune |
+| `<C-r>` | Refresh the worktree list and async status |
 
 Creation, removal, fetch, prune, and per-worktree status run their Git pipelines
 asynchronously. Neovim remains responsive while Git validates refs, checks out
@@ -37,12 +34,12 @@ falls back to normal notifications if Fidget is unavailable.
 
 The picker shows clean/dirty state plus upstream ahead/behind counts. It scans
 once whenever the picker opens. If another process adds/removes a worktree or
-creates commits while the picker remains open, `<M-r>` refreshes both the list
-and these status values. `<M-f>` performs the same fresh reopen after fetching.
+creates commits while the picker remains open, `<C-r>` refreshes both the list
+and these status values. Fetch from `<C-x>` performs the same fresh reopen.
 The preview pane shows the full path, HEAD, upstream, status error, and the
 exact locked/prunable reason supplied by Git.
 
-Prune is deliberately two-stage. `<M-x>` first runs
+Prune is deliberately two-stage. `<C-x>` → `Preview prune` first runs
 `git worktree prune --dry-run --verbose` and displays Git's output in a preview.
 Applying it requires another confirmation and runs plain
 `git worktree prune --verbose`: it does not use `--force`, alter the expiration
@@ -99,8 +96,25 @@ The `<leader>gc` branch picker marks attached branches with `[primary]` or
 `[WT]`, followed by an asynchronously resolved `[clean]` or `[dirty]` state.
 Only attached branches receive a worktree state; an unattached local branch or
 remote-tracking branch has no working directory to classify. Existing upstream
-divergence remains visible as `↑ahead` and `↓behind`. Press `<M-r>` to refresh
+divergence remains visible as `↑ahead` and `↓behind`. Press `<C-r>` to refresh
 the branch list and all attached worktree states while the picker stays open.
+
+The same picker manages local branch lifecycle without taking over worktree
+management:
+
+| Key | Branch action |
+|---|---|
+| `<C-a>` | Create and checkout a branch from the selected local/remote base |
+| `<C-e>` | Rename the selected local branch |
+| `<C-x>` | Delete an unattached, fully merged local branch |
+| `<C-r>` | Refresh branches and attached-worktree status |
+
+Creation validates the new ref name, rechecks loaded modified buffers and
+`git status`, and refuses to switch when the current worktree is dirty. A
+remote base creates a local tracking branch. Rename excludes remote-tracking
+branches and branches attached to another worktree. Delete requires explicit
+confirmation, excludes current/attached/remote branches, and uses
+`git branch -d` only; there is no force-delete or remote-delete action.
 
 Pressing `<CR>` on a branch attached to another worktree restarts Neovim there
 instead of attempting `git checkout` and surfacing Git's "already checked out"
@@ -114,7 +128,7 @@ being written into the target worktree's session after cwd changes. The new
 Neovim server loads the config from scratch, so LSP clients, buffers, watchers,
 and plugin process state do not leak across worktrees.
 
-Normal `<CR>` keeps the dashboard-first startup. `<M-s>` adds a canonical,
+Normal `<CR>` keeps the dashboard-first startup. `<C-o>` adds a canonical,
 target-specific one-shot handoff; the restarted process consumes and clears it
 before project config loads, then auto-session restores only that worktree's
 directory session. The target must already be trusted. If it opens in Workspace

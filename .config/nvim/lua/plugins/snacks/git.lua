@@ -4,6 +4,10 @@ local M = {}
 local preview_timer = nil
 local ensure_unfixed_window = nil
 
+local function notify(key, detail)
+  require("core.notify").notify(key, detail, { title = "Git Branches" })
+end
+
 local function worktree_status(worktree)
   if worktree.status_loading then return "checking", "Comment" end
   if worktree.status_error then return "status?", "DiagnosticWarn" end
@@ -23,6 +27,7 @@ function M.open(picker_opts)
   local worktree_context = worktrees.context()
   local cancel_status = function() end
   local refresh_generation = 0
+  local operation_running = false
   local picker
 
   local function mark_loading()
@@ -65,10 +70,112 @@ function M.open(picker_opts)
     end)
   end
 
+  local function operation_start(error_key)
+    if operation_running then
+      notify(error_key, "another branch operation is already running")
+      return false
+    end
+    operation_running = true
+    return true
+  end
+
+  local function create_branch(item)
+    if not item or not item.branch then
+      notify("git_branch_create_failed", "select a base branch first")
+      return
+    end
+    local default = item.is_remote and (item.branch:match("^[^/]+/(.+)$") or "") or ""
+    vim.ui.input({
+      prompt = ("New branch from %s: "):format(item.branch),
+      default = default,
+    }, function(name)
+      if name == nil or not picker or picker.closed then return end
+      if not operation_start("git_branch_create_failed") then return end
+      git_branches.create_async(name, item, item.cwd or vim.fn.getcwd(), function(ok, err)
+        operation_running = false
+        if not ok then
+          notify("git_branch_create_failed", err)
+          refresh()
+          return
+        end
+        require("plugins.snacks.resume").clear({ "files", "grep" })
+        notify("git_branch_created", "Created and checked out · " .. vim.trim(name))
+        if picker and not picker.closed then picker:close() end
+        vim.cmd.checktime()
+      end)
+    end)
+  end
+
+  local function rename_branch(item)
+    if not item or not item.branch then
+      notify("git_branch_rename_failed", "select a local branch first")
+      return
+    end
+    if item.is_remote then
+      notify("git_branch_rename_failed", "remote-tracking branches cannot be renamed here")
+      return
+    end
+    if item.worktree and not item.worktree.current then
+      notify("git_branch_rename_failed", "cannot rename a branch attached to another worktree")
+      return
+    end
+    vim.ui.input({
+      prompt = "Rename branch: ",
+      default = item.branch,
+    }, function(name)
+      if name == nil or not picker or picker.closed then return end
+      if not operation_start("git_branch_rename_failed") then return end
+      git_branches.rename_async(item, name, item.cwd or vim.fn.getcwd(), function(ok, err)
+        operation_running = false
+        if not ok then
+          notify("git_branch_rename_failed", err)
+          return
+        end
+        notify("git_branch_renamed", ("%s → %s"):format(item.branch, vim.trim(name)))
+        refresh()
+      end)
+    end)
+  end
+
+  local function delete_branch(item)
+    if not item or not item.branch then
+      notify("git_branch_delete_failed", "select a local branch first")
+      return
+    end
+    if item.is_remote then
+      notify("git_branch_delete_failed", "remote-tracking branches cannot be deleted here")
+      return
+    end
+    if item.current then
+      notify("git_branch_delete_failed", "cannot delete the current branch")
+      return
+    end
+    if item.worktree then
+      notify("git_branch_delete_failed", "cannot delete a branch attached to a worktree")
+      return
+    end
+
+    vim.ui.select({ "Delete branch", "Cancel" }, {
+      prompt = ("Delete local branch %s? Git will refuse if it is not fully merged."):format(item.branch),
+    }, function(choice)
+      if choice ~= "Delete branch" or not picker or picker.closed then return end
+      if not operation_start("git_branch_delete_failed") then return end
+      git_branches.delete_async(item, item.cwd or vim.fn.getcwd(), function(ok, err)
+        operation_running = false
+        if not ok then
+          notify("git_branch_delete_failed", err)
+          return
+        end
+        notify("git_branch_deleted", "Deleted · " .. item.branch)
+        refresh()
+      end)
+    end)
+  end
+
   mark_loading()
   local config = vim.tbl_deep_extend("force", {
       source = "git_branches",
-      title = "Git Branches  [WT] Enter switches worktree · <M-r> refresh",
+      title = "Git Branches  <CR> checkout/switch · <C-a> new · <C-e> rename · <C-x> delete · <C-r> refresh",
       finder = function(_, ctx)
         local root = ctx:git_root()
         local branches = git_branches.list(root)
@@ -150,6 +257,18 @@ function M.open(picker_opts)
         require("snacks.picker.actions").git_checkout(picker, item)
       end,
       actions = {
+        git_branch_create = {
+          desc = "Create and checkout branch from selection",
+          action = function(_, item) create_branch(item) end,
+        },
+        git_branch_rename = {
+          desc = "Rename selected local branch",
+          action = function(_, item) rename_branch(item) end,
+        },
+        git_branch_safe_delete = {
+          desc = "Safely delete selected local branch",
+          action = function(_, item) delete_branch(item) end,
+        },
         git_branches_refresh = {
           desc = "Refresh branches and worktree status",
           action = refresh,
@@ -158,7 +277,10 @@ function M.open(picker_opts)
       win = {
         input = {
           keys = {
-            ["<M-r>"] = { "git_branches_refresh", mode = { "i", "n" } },
+            ["<C-a>"] = { "git_branch_create", mode = { "i", "n" } },
+            ["<C-e>"] = { "git_branch_rename", mode = { "i", "n" } },
+            ["<C-r>"] = { "git_branches_refresh", mode = { "i", "n" } },
+            ["<C-x>"] = { "git_branch_safe_delete", mode = { "i", "n" } },
           },
         },
       },

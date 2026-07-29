@@ -1,5 +1,56 @@
 local M = {}
 
+local function git_async(args, cwd, callback)
+  local command = { "git" }
+  vim.list_extend(command, args)
+  local ok, process = pcall(
+    vim.system,
+    command,
+    { cwd = cwd, text = true },
+    vim.schedule_wrap(callback)
+  )
+  if not ok then
+    vim.schedule(function()
+      callback({ code = -1, stdout = "", stderr = tostring(process) })
+    end)
+    return nil
+  end
+  return process
+end
+
+local function result_error(result)
+  local detail = vim.trim(result.stderr or "")
+  if detail == "" then detail = vim.trim(result.stdout or "") end
+  return detail ~= "" and detail or ("git exited with status %d"):format(result.code)
+end
+
+local function reject(callback, message)
+  vim.schedule(function() callback(false, message) end)
+  return false
+end
+
+local function has_modified_buffers()
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_loaded(bufnr) and vim.bo[bufnr].modified then return true end
+  end
+  return false
+end
+
+local function with_valid_name(name, root, callback)
+  name = vim.trim(name or "")
+  if name == "" then
+    vim.schedule(function() callback(nil, "branch name is empty") end)
+    return
+  end
+  git_async({ "check-ref-format", "--branch", name }, root, function(result)
+    if result.code ~= 0 then
+      callback(nil, result_error(result))
+      return
+    end
+    callback(name, nil)
+  end)
+end
+
 ---@class CoreGitBranch
 ---@field text string
 ---@field branch string
@@ -118,6 +169,109 @@ function M.list(root)
   end
 
   return items
+end
+
+---Create and checkout a local branch from the selected local or remote base.
+---@param name string
+---@param base CoreGitBranch
+---@param root string
+---@param callback fun(ok: boolean, error?: string)
+---@return boolean started
+function M.create_async(name, base, root, callback)
+  if not base or not base.branch then return reject(callback, "select a base branch first") end
+  if has_modified_buffers() then
+    return reject(callback, "save or discard modified buffers before creating and checking out a branch")
+  end
+
+  with_valid_name(name, root, function(valid_name, name_error)
+    if not valid_name then
+      callback(false, name_error)
+      return
+    end
+    git_async({ "status", "--porcelain", "--untracked-files=normal" }, root, function(status)
+      if status.code ~= 0 then
+        callback(false, result_error(status))
+        return
+      end
+      if vim.trim(status.stdout or "") ~= "" then
+        callback(false, "current worktree has uncommitted changes")
+        return
+      end
+      if has_modified_buffers() then
+        callback(false, "save or discard modified buffers before creating and checking out a branch")
+        return
+      end
+
+      local args = { "switch" }
+      if base.is_remote then
+        vim.list_extend(args, { "--track", "-c", valid_name, base.branch })
+      else
+        vim.list_extend(args, { "-c", valid_name, base.branch })
+      end
+      git_async(args, root, function(result)
+        if result.code ~= 0 then
+          callback(false, result_error(result))
+          return
+        end
+        callback(true, nil)
+      end)
+    end)
+  end)
+  return true
+end
+
+---Rename a local branch, excluding branches attached to another worktree.
+---@param branch CoreGitBranch
+---@param name string
+---@param root string
+---@param callback fun(ok: boolean, error?: string)
+---@return boolean started
+function M.rename_async(branch, name, root, callback)
+  if not branch or not branch.branch then return reject(callback, "select a local branch first") end
+  if branch.is_remote then return reject(callback, "remote-tracking branches cannot be renamed here") end
+  if branch.worktree and not branch.worktree.current then
+    return reject(callback, "cannot rename a branch attached to another worktree")
+  end
+
+  with_valid_name(name, root, function(valid_name, name_error)
+    if not valid_name then
+      callback(false, name_error)
+      return
+    end
+    if valid_name == branch.branch then
+      callback(false, "new branch name matches the current name")
+      return
+    end
+    git_async({ "branch", "-m", branch.branch, valid_name }, root, function(result)
+      if result.code ~= 0 then
+        callback(false, result_error(result))
+        return
+      end
+      callback(true, nil)
+    end)
+  end)
+  return true
+end
+
+---Delete an unattached local branch only when Git considers it fully merged.
+---@param branch CoreGitBranch
+---@param root string
+---@param callback fun(ok: boolean, error?: string)
+---@return boolean started
+function M.delete_async(branch, root, callback)
+  if not branch or not branch.branch then return reject(callback, "select a local branch first") end
+  if branch.is_remote then return reject(callback, "remote-tracking branches cannot be deleted here") end
+  if branch.current then return reject(callback, "cannot delete the current branch") end
+  if branch.worktree then return reject(callback, "cannot delete a branch attached to a worktree") end
+
+  git_async({ "branch", "-d", "--", branch.branch }, root, function(result)
+    if result.code ~= 0 then
+      callback(false, result_error(result))
+      return
+    end
+    callback(true, nil)
+  end)
+  return true
 end
 
 return M

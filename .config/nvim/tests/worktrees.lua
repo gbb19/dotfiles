@@ -1,6 +1,8 @@
 local worktrees = require("core.git.worktrees")
+local git_branches = require("core.git.branches")
 local worktree_statusline = require("plugins.lualine.worktree")
 local branch_picker = require("plugins.snacks.git")
+local worktree_picker = require("plugins.snacks.worktrees")
 local assertions = 0
 
 local function check(condition, message)
@@ -117,6 +119,122 @@ local ok, err = xpcall(function()
   check(context.relative_cwd == vim.fs.joinpath(".config", "nvim"), "context should preserve subproject cwd")
   check(context.worktrees[1].primary and context.worktrees[1].current, "primary/current flags should be set")
   check(worktrees.display_name(context.worktrees[1]) == "primary", "primary worktree should keep its stable display name")
+
+  local branch_create_done, branch_created, branch_create_error = false, false, nil
+  local branch_create_started = git_branches.create_async("feature/managed", {
+    branch = "base/topic",
+    is_remote = false,
+  }, temp_root, function(created_ok, create_err)
+    branch_created, branch_create_error, branch_create_done = created_ok, create_err, true
+  end)
+  check(branch_create_started, "managed branch creation should start asynchronously")
+  check(not branch_create_done, "managed branch creation must not block")
+  check(vim.wait(3000, function() return branch_create_done end, 20), "managed branch creation should complete")
+  check(branch_created, "managed branch creation failed: " .. tostring(branch_create_error))
+  check(
+    vim.trim(run({ "git", "branch", "--show-current" }, temp_root).stdout) == "feature/managed",
+    "managed branch creation should check out the new branch"
+  )
+  check(
+    vim.trim(run({ "git", "rev-parse", "HEAD" }, temp_root).stdout) == base_head,
+    "managed branch should start from the selected base"
+  )
+  run({ "git", "switch", "-q", "main" }, temp_root)
+
+  local rename_done, renamed, rename_error = false, false, nil
+  git_branches.rename_async({
+    branch = "feature/managed",
+    is_remote = false,
+    current = false,
+  }, "feature/managed-renamed", temp_root, function(rename_ok, rename_err)
+    renamed, rename_error, rename_done = rename_ok, rename_err, true
+  end)
+  check(not rename_done, "branch rename must not block")
+  check(vim.wait(3000, function() return rename_done end, 20), "branch rename should complete")
+  check(renamed, "branch rename failed: " .. tostring(rename_error))
+  run({ "git", "show-ref", "--verify", "refs/heads/feature/managed-renamed" }, temp_root)
+
+  local attached_rename_done, attached_rename_error = false, nil
+  local attached_rename_started = git_branches.rename_async({
+    branch = "feature/attached",
+    is_remote = false,
+    current = false,
+    worktree = { current = false },
+  }, "feature/attached-renamed", temp_root, function(_, rename_err)
+    attached_rename_error, attached_rename_done = rename_err, true
+  end)
+  check(not attached_rename_started, "rename should reject a branch attached elsewhere before starting Git")
+  check(vim.wait(1000, function() return attached_rename_done end, 20), "attached rename rejection should callback")
+  check(
+    attached_rename_error == "cannot rename a branch attached to another worktree",
+    "attached rename rejection should be actionable"
+  )
+
+  run({ "git", "branch", "feature/delete-safe", "main" }, temp_root)
+  local delete_done, deleted, delete_error = false, false, nil
+  git_branches.delete_async({
+    branch = "feature/delete-safe",
+    is_remote = false,
+    current = false,
+  }, temp_root, function(delete_ok, delete_err)
+    deleted, delete_error, delete_done = delete_ok, delete_err, true
+  end)
+  check(not delete_done, "safe branch deletion must not block")
+  check(vim.wait(3000, function() return delete_done end, 20), "safe branch deletion should complete")
+  check(deleted, "safe branch deletion failed: " .. tostring(delete_error))
+  check(
+    vim.system({ "git", "show-ref", "--verify", "refs/heads/feature/delete-safe" }, {
+      cwd = temp_root,
+      text = true,
+    }):wait().code ~= 0,
+    "safe branch deletion should remove the local ref"
+  )
+
+  local unmerged_delete_done, unmerged_deleted = false, nil
+  git_branches.delete_async({
+    branch = "feature/managed-renamed",
+    is_remote = false,
+    current = false,
+  }, temp_root, function(delete_ok)
+    unmerged_deleted, unmerged_delete_done = delete_ok, true
+  end)
+  check(vim.wait(3000, function() return unmerged_delete_done end, 20), "unmerged deletion should complete")
+  check(not unmerged_deleted, "safe deletion must preserve an unmerged branch")
+  run({ "git", "show-ref", "--verify", "refs/heads/feature/managed-renamed" }, temp_root)
+
+  vim.fn.writefile({ "return false" }, source_file)
+  local dirty_create_done, dirty_create_error = false, nil
+  git_branches.create_async("feature/dirty-create", {
+    branch = "main",
+    is_remote = false,
+  }, temp_root, function(_, create_err)
+    dirty_create_error, dirty_create_done = create_err, true
+  end)
+  check(vim.wait(3000, function() return dirty_create_done end, 20), "dirty create rejection should complete")
+  check(
+    dirty_create_error == "current worktree has uncommitted changes",
+    "branch creation should recheck dirty state before checkout"
+  )
+  vim.fn.writefile({ "return true" }, source_file)
+
+  local modified_buf = vim.api.nvim_create_buf(true, false)
+  vim.api.nvim_buf_set_lines(modified_buf, 0, -1, false, { "modified" })
+  vim.bo[modified_buf].modified = true
+  local modified_create_done, modified_create_error = false, nil
+  local modified_create_started = git_branches.create_async("feature/modified-create", {
+    branch = "main",
+    is_remote = false,
+  }, temp_root, function(_, create_err)
+    modified_create_error, modified_create_done = create_err, true
+  end)
+  check(not modified_create_started, "branch creation should reject modified buffers before starting Git")
+  check(vim.wait(1000, function() return modified_create_done end, 20), "modified-buffer rejection should callback")
+  check(
+    modified_create_error == "save or discard modified buffers before creating and checking out a branch",
+    "modified-buffer rejection should be actionable"
+  )
+  vim.api.nvim_buf_delete(modified_buf, { force = true })
+
   local suggested_name = worktrees.suggest_name(context)
   check(suggested_name:match("^%a+%d%d$") ~= nil, "suggested worktree names should be short and branch-independent")
   local invalid_name, invalid_name_error = worktrees.validate_name("../outside")
@@ -233,8 +351,23 @@ local ok, err = xpcall(function()
   check(picker_opened, "Git branch picker should open: " .. tostring(opened_picker))
   check(opened_picker == fake_picker and picker_config ~= nil, "Git branch picker should return its picker")
   check(
-    picker_config.win.input.keys["<M-r>"][1] == "git_branches_refresh",
+    picker_config.win.input.keys["<C-r>"][1] == "git_branches_refresh",
     "Git branch picker should expose async branch/status refresh"
+  )
+  local branch_action_keys = {
+    ["<C-a>"] = "git_branch_create",
+    ["<C-e>"] = "git_branch_rename",
+    ["<C-x>"] = "git_branch_safe_delete",
+  }
+  for key, action in pairs(branch_action_keys) do
+    check(
+      picker_config.win.input.keys[key][1] == action and picker_config.actions[action] ~= nil,
+      ("Git branch picker should bind %s to %s"):format(key, action)
+    )
+  end
+  check(
+    picker_config.win.input.keys["<M-a>"] == nil,
+    "Git branch picker should not require a custom Meta shortcut"
   )
   local function formatted_text(item)
     local chunks = picker_config.format(item)
@@ -276,6 +409,40 @@ local ok, err = xpcall(function()
   )
   picker_config.on_close(fake_picker)
   check(list_updates > 0, "Git branch picker status should render asynchronously")
+
+  local worktree_picker_config
+  local fake_worktree_picker = {
+    closed = false,
+    list = { update = function() end },
+  }
+  Snacks.picker = function(config)
+    worktree_picker_config = config
+    return fake_worktree_picker
+  end
+  local worktree_picker_opened, worktree_picker_error = pcall(worktree_picker.open)
+  Snacks.picker = original_picker
+  check(worktree_picker_opened, "Worktree picker should open: " .. tostring(worktree_picker_error))
+  local worktree_action_keys = {
+    ["<C-a>"] = "worktree_add_menu",
+    ["<C-e>"] = "worktree_remove",
+    ["<C-o>"] = "worktree_restore_session",
+    ["<C-r>"] = "worktree_refresh",
+    ["<C-x>"] = "worktree_maintenance_menu",
+  }
+  for key, action in pairs(worktree_action_keys) do
+    check(
+      worktree_picker_config.win.input.keys[key][1] == action
+        and worktree_picker_config.actions[action] ~= nil,
+      ("Worktree picker should bind %s to %s"):format(key, action)
+    )
+  end
+  for _, key in ipairs({ "<M-a>", "<M-c>", "<M-d>", "<M-f>", "<M-n>", "<M-p>", "<M-r>", "<M-s>", "<M-x>" }) do
+    check(
+      worktree_picker_config.win.input.keys[key] == nil,
+      ("Worktree picker should not define custom Meta mapping %s"):format(key)
+    )
+  end
+  worktree_picker_config.on_close(fake_worktree_picker)
 
   local removed_dirty, dirty_error = worktrees.remove(created, context)
   check(not removed_dirty, "dirty worktree removal must be refused")
@@ -362,6 +529,23 @@ local ok, err = xpcall(function()
   check(vim.wait(3000, function() return fetch_done end, 20), "fetch should complete")
   check(fetch_ok, "fetch failed: " .. tostring(fetch_error))
   run({ "git", "show-ref", "--verify", "refs/remotes/origin/remote-only" }, temp_root)
+
+  local tracking_done, tracking_created, tracking_error = false, false, nil
+  git_branches.create_async("feature/tracking-test", {
+    branch = "origin/remote-only",
+    is_remote = true,
+  }, temp_root, function(created_ok, create_err)
+    tracking_created, tracking_error, tracking_done = created_ok, create_err, true
+  end)
+  check(vim.wait(3000, function() return tracking_done end, 20), "tracking branch creation should complete")
+  check(tracking_created, "tracking branch creation failed: " .. tostring(tracking_error))
+  check(
+    vim.trim(run({ "git", "rev-parse", "--abbrev-ref", "@{upstream}" }, temp_root).stdout)
+      == "origin/remote-only",
+    "creating from a remote selection should configure its upstream"
+  )
+  run({ "git", "switch", "-q", "main" }, temp_root)
+  run({ "git", "branch", "-d", "feature/tracking-test" }, temp_root)
 
   run({ "git", "branch", "feature/prunable", "main" }, temp_root)
   local prunable, prunable_error = worktrees.add("feature/prunable", context, {

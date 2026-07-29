@@ -35,6 +35,13 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
 - branch picker ต้อง reuse worktree status scanner เดียวกัน แสดง clean/dirty
   เฉพาะ branch ที่ attach กับ primary/linked worktree และห้ามสร้างสถานะสมมุติ
   ให้ local branch ที่ยังไม่ checkout หรือ remote-tracking branch
+- branch management ใน `<leader>gc` ต้องใช้ async argv, validate ref ก่อนสร้าง/
+  rename, recheck modified buffers กับ dirty worktree ที่ execution boundary
+  ก่อน create+checkout; delete อนุญาตเฉพาะ local branch ที่ไม่ current/attached
+  และใช้ `git branch -d` เท่านั้น ห้าม `-D` หรือลบ remote branch
+- custom actions ใน branch/worktree picker ใช้ Ctrl-only เพราะ terminal อาจดัก
+  Meta; worktree add และ maintenance รวมเป็นเมนูเพื่อลดจำนวน keymap และห้าม
+  นำ Meta mappings กลับมาโดยไม่ตรวจ terminal workflow
 - การ restore session ตอนสลับ worktree ต้องเป็น explicit, ผูกกับ canonical cwd
   เป้าหมาย, consume ก่อน project config และใช้ครั้งเดียว; Safe Mode ต้องทิ้ง
   request แทนการเก็บไว้ข้าม restart
