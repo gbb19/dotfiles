@@ -186,17 +186,27 @@ function M.open(picker_opts)
       end,
       format = function(item)
         local align = Snacks.picker.util.align
+        local compact = require("core.git.display").compact
         local formatted = {}
         if item.current then
           table.insert(formatted, { align("* ", 2), "SnacksPickerGitBranchCurrent" })
         else
           table.insert(formatted, { align("  ", 2) })
         end
-        table.insert(formatted, { item.branch, "SnacksPickerGitBranch" })
 
-        if not item.is_remote then
-          local status = {}
+        local status = {}
+        if item.is_remote then
+          table.insert(status, { "[remote]", "SnacksPickerGitBranch" })
+        else
+          if item.worktree then
+            local kind = item.worktree.primary and "primary" or "WT"
+            table.insert(status, { "[" .. kind .. "]", "Special" })
+            local state, highlight = worktree_status(item.worktree)
+            table.insert(status, { " " })
+            table.insert(status, { "[" .. state .. "]", highlight })
+          end
           if item.ahead then
+            if #status > 0 then table.insert(status, { " " }) end
             table.insert(status, { "↑" .. item.ahead, "SnacksPickerGitAhead" })
           end
           if item.behind then
@@ -204,21 +214,15 @@ function M.open(picker_opts)
             table.insert(status, { "↓" .. item.behind, "SnacksPickerGitBehind" })
           end
           if item.gone then
+            if #status > 0 then table.insert(status, { " " }) end
             table.insert(status, { "[gone]", "SnacksPickerGitGone" })
           end
-          if item.worktree then
-            if #status > 0 then table.insert(status, { " " }) end
-            local kind = item.worktree.primary and "primary" or "WT"
-            table.insert(status, { "[" .. kind .. "]", "Special" })
-            local state, highlight = worktree_status(item.worktree)
-            table.insert(status, { " " })
-            table.insert(status, { "[" .. state .. "]", highlight })
-          end
-          if #status > 0 then
-            table.insert(formatted, { " " })
-            vim.list_extend(formatted, status)
-          end
         end
+        if #status > 0 then
+          vim.list_extend(formatted, status)
+          table.insert(formatted, { "  " })
+        end
+        table.insert(formatted, { compact(item.branch, 44), "SnacksPickerGitBranch" })
         return formatted
       end,
       preview = function(ctx)

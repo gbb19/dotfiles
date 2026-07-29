@@ -77,6 +77,11 @@ check(
   worktree_statusline.compact_branch("main") == "main",
   "short branch names should remain unchanged"
 )
+check(
+  require("core.git.display").compact("feature/ปรับปรุง/very-long-branch-name", 20):find("…", 1, true)
+    ~= nil,
+  "shared Git labels should compact display-width-aware names"
+)
 
 local lualine_config = require("lualine").get_config()
 check(lualine_config.options.icons_enabled, "minimal lualine should retain semantic icons")
@@ -407,6 +412,32 @@ local ok, err = xpcall(function()
     not unattached_text:find("[clean]", 1, true) and not unattached_text:find("[dirty]", 1, true),
     "unattached branches must not claim a worktree state"
   )
+  local long_branch_text = formatted_text({
+    branch = long_branch,
+    current = false,
+    is_remote = false,
+    ahead = 2,
+    worktree = { primary = false, status_loading = false, dirty = false },
+  })
+  check(
+    long_branch_text:find("[WT]", 1, true) < long_branch_text:find("…", 1, true)
+      and long_branch_text:find("[clean]", 1, true) < long_branch_text:find("…", 1, true),
+    "branch picker should place worktree status before a compact long branch"
+  )
+  check(
+    not long_branch_text:find(long_branch, 1, true)
+      and vim.fn.strdisplaywidth(long_branch_text) <= 66,
+    "long branch rows should remain bounded without losing status"
+  )
+  local remote_text = formatted_text({
+    branch = "origin/" .. long_branch,
+    current = false,
+    is_remote = true,
+  })
+  check(
+    remote_text:find("[remote]", 1, true) < remote_text:find("…", 1, true),
+    "remote branches should keep their role visible before a compact label"
+  )
   picker_config.on_close(fake_picker)
   check(list_updates > 0, "Git branch picker status should render asynchronously")
 
@@ -442,6 +473,46 @@ local ok, err = xpcall(function()
       ("Worktree picker should not define custom Meta mapping %s"):format(key)
     )
   end
+  local long_worktree = {
+    path = vim.fs.joinpath(temp_root, ".worktrees", "extremely-long-worktree-display-name"),
+    branch = long_branch,
+    head = base_head,
+    primary = false,
+    current = false,
+    status_loading = false,
+    dirty = false,
+    ahead = 2,
+  }
+  local long_worktree_chunks = worktree_picker_config.format({ worktree = long_worktree })
+  local long_worktree_text =
+    table.concat(vim.tbl_map(function(chunk) return chunk[1] end, long_worktree_chunks))
+  check(
+    long_worktree_text:find("[clean]", 1, true) < long_worktree_text:find("…", 1, true)
+      and long_worktree_text:find("↑2", 1, true) < long_worktree_text:find("…", 1, true),
+    "worktree picker should place status before bounded worktree and branch labels"
+  )
+  check(
+    not long_worktree_text:find(long_branch, 1, true)
+      and not long_worktree_text:find(long_worktree.path, 1, true)
+      and vim.fn.strdisplaywidth(long_worktree_text) <= 82,
+    "worktree rows should omit the long path and bound both visible labels"
+  )
+  local preview_lines
+  local preview_buf = vim.api.nvim_create_buf(false, true)
+  worktree_picker_config.preview({
+    item = { worktree = long_worktree },
+    buf = preview_buf,
+    preview = {
+      set_title = function() end,
+      set_lines = function(_, lines) preview_lines = lines end,
+    },
+  })
+  local preview_text = table.concat(preview_lines or {}, "\n")
+  check(
+    preview_text:find(long_branch, 1, true) and preview_text:find(long_worktree.path, 1, true),
+    "worktree preview should retain the full branch and path"
+  )
+  vim.api.nvim_buf_delete(preview_buf, { force = true })
   worktree_picker_config.on_close(fake_worktree_picker)
 
   local removed_dirty, dirty_error = worktrees.remove(created, context)

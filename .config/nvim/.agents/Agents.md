@@ -34,11 +34,15 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
   และห้ามเติม `--force` หรือเปลี่ยน expiration policy
 - branch picker ต้อง reuse worktree status scanner เดียวกัน แสดง clean/dirty
   เฉพาะ branch ที่ attach กับ primary/linked worktree และห้ามสร้างสถานะสมมุติ
-  ให้ local branch ที่ยังไม่ checkout หรือ remote-tracking branch
+  ให้ local branch ที่ยังไม่ checkout หรือ remote-tracking branch; branch และ
+  worktree picker ต้องวาง status ก่อนชื่อที่ย่อแบบเก็บหัว/ท้าย เพื่อไม่ให้ชื่อ
+  branch ยาวดัน clean/dirty, role หรือ divergence หลุดจากรายการ
 - branch management ใน `<leader>gc` ต้องใช้ async argv, validate ref ก่อนสร้าง/
   rename, recheck modified buffers กับ dirty worktree ที่ execution boundary
   ก่อน create+checkout; delete อนุญาตเฉพาะ local branch ที่ไม่ current/attached
   และใช้ `git branch -d` เท่านั้น ห้าม `-D` หรือลบ remote branch
+- current-line blame ของ Gitsigns ต้องถือ Git object ที่ไม่มี `relpath` ระหว่าง
+  checkout เป็น stale context และข้าม blame รอบนั้น โดยห้ามซ่อน error อื่น
 - custom actions ใน branch/worktree picker ใช้ Ctrl-only เพราะ terminal อาจดัก
   Meta; worktree add และ maintenance รวมเป็นเมนูเพื่อลดจำนวน keymap และห้าม
   นำ Meta mappings กลับมาโดยไม่ตรวจ terminal workflow

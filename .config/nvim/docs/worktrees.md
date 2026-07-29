@@ -98,6 +98,10 @@ Only attached branches receive a worktree state; an unattached local branch or
 remote-tracking branch has no working directory to classify. Existing upstream
 divergence remains visible as `↑ahead` and `↓behind`. Press `<C-r>` to refresh
 the branch list and all attached worktree states while the picker stays open.
+Status and role appear before a bounded branch label, so a long branch name
+cannot push them out of the visible list. `<leader>gw` follows the same rule:
+status comes first, followed by the short worktree name and a head/tail-preserved
+branch label. The full branch and path remain available in the preview.
 
 The same picker manages local branch lifecycle without taking over worktree
 management:

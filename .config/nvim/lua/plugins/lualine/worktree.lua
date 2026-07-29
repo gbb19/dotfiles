@@ -21,14 +21,7 @@ end
 ---@param max_width? integer
 ---@return string
 function M.compact_branch(branch, max_width)
-  max_width = max_width or 36
-  if vim.fn.strdisplaywidth(branch) <= max_width then return branch end
-
-  local available = math.max(2, max_width - 1)
-  local left = math.ceil(available * 0.55)
-  local right = available - left
-  local length = vim.fn.strchars(branch)
-  return vim.fn.strcharpart(branch, 0, left) .. "…" .. vim.fn.strcharpart(branch, length - right, right)
+  return require("core.git.display").compact(branch, max_width or 36)
 end
 
 ---Return the cached lualine component value.

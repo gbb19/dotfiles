@@ -319,6 +319,28 @@ local function status_badges(worktree)
   return status
 end
 
+local function status_chunks(worktree)
+  local chunks = {}
+  local function add(text, highlight)
+    if #chunks > 0 then chunks[#chunks + 1] = { " " } end
+    chunks[#chunks + 1] = { text, highlight }
+  end
+
+  if worktree.primary then add("[primary]", "Special") end
+  if worktree.locked then add("[locked]", "DiagnosticWarn") end
+  if worktree.prunable then add("[prunable]", "DiagnosticWarn") end
+  if worktree.status_loading then
+    add("[checking]", "Comment")
+  elseif worktree.status_error then
+    add("[status?]", "DiagnosticWarn")
+  else
+    add(worktree.dirty and "[dirty]" or "[clean]", worktree.dirty and "DiagnosticWarn" or "DiagnosticOk")
+    if (worktree.ahead or 0) > 0 then add("↑" .. worktree.ahead, "SnacksPickerGitAhead") end
+    if (worktree.behind or 0) > 0 then add("↓" .. worktree.behind, "SnacksPickerGitBehind") end
+  end
+  return chunks
+end
+
 local function reason(value)
   if value == true then return "yes (Git supplied no reason)" end
   return tostring(value)
@@ -448,20 +470,18 @@ function M.open()
     end,
     format = function(item)
       local worktree = item.worktree
+      local compact = require("core.git.display").compact
       local prefix = worktree.current and "● " or "  "
-      local status = {}
-      if worktree.primary then status[#status + 1] = "primary" end
-      if worktree.locked then status[#status + 1] = "locked" end
-      if worktree.prunable then status[#status + 1] = "prunable" end
-      vim.list_extend(status, status_badges(worktree))
-      local relative = vim.fs.relpath(context.primary, worktree.path) or worktree.path
+      local status = status_chunks(worktree)
       local formatted = {
         { prefix, worktree.current and "SnacksPickerGitBranchCurrent" or nil },
-        { worktree_name(worktree), "SnacksPickerGitBranch" },
-        { "  " .. branch_label(worktree), "Special" },
-        { "  " .. relative, "Comment" },
       }
-      if #status > 0 then formatted[#formatted + 1] = { "  [" .. table.concat(status, ", ") .. "]", "Special" } end
+      if #status > 0 then
+        vim.list_extend(formatted, status)
+        formatted[#formatted + 1] = { "  " }
+      end
+      formatted[#formatted + 1] = { compact(worktree_name(worktree), 18), "SnacksPickerGitBranch" }
+      formatted[#formatted + 1] = { "  " .. compact(branch_label(worktree), 40), "Special" }
       return formatted
     end,
     preview = function(ctx)

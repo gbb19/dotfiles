@@ -28,6 +28,10 @@ The suite currently covers:
   validated local/remote-base creation with dirty guards, rename guards, and
   merged-only local deletion. Branch/worktree actions use Ctrl-only contracts,
   with grouped worktree add and maintenance menus and no custom Meta mappings.
+  Both pickers keep role/status/divergence before display-width-bounded
+  worktree and branch labels while retaining full details in search/preview.
+  Gitsigns current-line blame is also covered for the transient missing-path
+  state caused by a checkout, while unrelated blame failures remain visible.
 - Static and live Snacks resume-state behavior plus clear-search arguments.
 - Persistent Diffview review state, private atomic storage, restart recovery,
   content-aware invalidation after relevant commits, preservation across

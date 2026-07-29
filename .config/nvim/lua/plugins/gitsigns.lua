@@ -8,6 +8,8 @@ vim.pack.add({
 -- Safely configure gitsigns
 local ok, gitsigns = pcall(require, "gitsigns")
 if ok then
+  require("plugins.gitsigns.stale_blame").install()
+
   gitsigns.setup({
     signs = {
       add          = { text = "┃" },
