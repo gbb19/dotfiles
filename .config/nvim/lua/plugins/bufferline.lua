@@ -6,15 +6,41 @@ local navigation = require("plugins.bufferline.navigation")
 local ok, bufferline = pcall(require, "bufferline")
 if ok then
   bufferline.setup({
+    highlights = function(defaults)
+      local border = "#3B4048"
+      local highlights = defaults.highlights
+      local panel_bg = {
+        attribute = "bg",
+        highlight = "TabLine",
+      }
+
+      -- Match Zed's tab strip with color blocks instead of terminal underlines:
+      -- inactive areas share the panel background while the selected buffer
+      -- keeps the editor background.
+      for name, highlight in pairs(highlights) do
+        local selected = name:match("_selected$") ~= nil
+        if not selected and name ~= "group_label" then highlight.bg = panel_bg end
+      end
+
+      -- Keep the thin separators visible against each buffer state.
+      highlights.separator.fg = border
+      highlights.separator_visible.fg = border
+      highlights.separator_selected.fg = border
+      highlights.tab_separator.fg = border
+      highlights.tab_separator_selected.fg = border
+
+      return highlights
+    end,
     options = {
       mode = "buffers",
       style_preset = "minimal",
+      themable = false,                -- Keep custom colors stable after colorscheme reloads
       always_show_bufferline = true,
       show_buffer_icons = false,       -- Disable icons to match our clean iconless theme
       show_buffer_close_icons = false, -- Disable tab close buttons
       show_close_icon = false,         -- Disable global close button
       show_tab_indicators = false,
-      separator_style = "thin",        -- Simple thin vertical line as separator
+      separator_style = "thin",        -- Edge-aligned separators without a full-cell gap
       diagnostics = false,             -- Disable diagnostics on tabs to remove icons/numbers
       indicator = {
         style = "none",                -- Disable the highlighted color bar on the active tab
