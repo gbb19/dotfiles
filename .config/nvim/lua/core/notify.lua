@@ -97,7 +97,7 @@ M.messages = {
   dap_install_starting           = { "Installing DAP packages", levels.INFO },
   dap_adapter_missing            = { "JavaScript debug adapter is not installed", levels.ERROR },
   dap_no_breakpoints             = { "No breakpoints set", levels.INFO },
-  -- Database/Dadbod messages
+  -- Database messages
   db_no_connection               = { "No database connection bound to this buffer", levels.WARN },
   db_query_failed                = { "Database query failed", levels.ERROR },
   db_copied_csv                  = { "Copied query results as CSV (with headers) to clipboard", levels.INFO },

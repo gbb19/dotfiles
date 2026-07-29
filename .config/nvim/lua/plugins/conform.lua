@@ -41,7 +41,7 @@ if ok then
           if type(db_url) == "table" then
             db_url = db_url.url or db_url[1]
           end
-          local adapter = db_url and require("plugins.dadbod.shared").get_adapter(db_url) or "sql"
+          local adapter = db_url and require("plugins.database.shared").get_adapter(db_url) or "sql"
           local dialect = "sql"
           if adapter == "postgres" then dialect = "postgresql"
           elseif adapter == "mysql" then dialect = "mysql"

@@ -24,12 +24,12 @@ for script in \
   tests/worktrees.lua \
   tests/overseer_workspace.lua \
   tests/dap_config.lua \
-  tests/dadbod_state.lua \
-  tests/dadbod_statusline.lua \
-  tests/dadbod_dependencies.lua \
-  tests/dadbod_sql.lua \
-  tests/dadbod_runtime.lua \
-  tests/dadbod_immediate_load.lua \
+  tests/database_state.lua \
+  tests/database_statusline.lua \
+  tests/database_dependencies.lua \
+  tests/database_sql.lua \
+  tests/database_runtime.lua \
+  tests/database_immediate_load.lua \
   tests/lsp_config.lua \
   tests/kulala_config.lua \
   tests/kulala_upstream.lua \

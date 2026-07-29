@@ -27,8 +27,8 @@ local ok, err = xpcall(function()
   end
 
   -- Config/plugin-owned runtime files are managed artifacts, not workspace
-  -- transitions. Dadbod results themselves are now in-memory nofile buffers.
-  local runtime_result = vim.fn.tempname() .. ".dbout"
+  -- transitions. Database results themselves are now in-memory nofile buffers.
+  local runtime_result = vim.fn.tempname() .. ".preview"
   vim.fn.writefile({ "id | name", "1  | Ada" }, runtime_result)
   vim.cmd.pedit(vim.fn.fnameescape(runtime_result))
   local runtime_buf = vim.fn.bufnr(runtime_result)

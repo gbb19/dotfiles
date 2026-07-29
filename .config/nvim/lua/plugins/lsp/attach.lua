@@ -103,7 +103,7 @@ local function on_attach(ev)
     vim.keymap.set("n", "K", require("plugins.kulala.graphql").hover, vim.tbl_extend("force", opts, {
       desc = "Kulala: GraphQL Field Documentation",
     }))
-  elseif client.name ~= "graphql" and ft ~= "sql" and ft ~= "dbout" then
+  elseif client.name ~= "graphql" and ft ~= "sql" and ft ~= "database_result" then
     vim.keymap.set("n", "K", function()
       vim.lsp.buf.hover({ border = "rounded" })
     end, vim.tbl_extend("force", opts, { desc = "Hover Documentation" }))

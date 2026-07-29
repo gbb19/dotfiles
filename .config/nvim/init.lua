@@ -76,11 +76,11 @@ vim.api.nvim_create_autocmd("FileType", {
 
 -- Lazy load database tooling only for SQL files
 vim.api.nvim_create_autocmd("FileType", {
-  group = vim.api.nvim_create_augroup("LazyDadbod", { clear = true }),
+  group = vim.api.nvim_create_augroup("LazyDatabase", { clear = true }),
   pattern = "sql",
   callback = function(args)
     if not workspace_security.is_buffer_allowed(args.buf) then return end
-    require("plugins.dadbod")
+    require("plugins.database")
   end,
   once = true,
 })

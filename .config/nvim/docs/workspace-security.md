@@ -40,8 +40,8 @@ files explicitly owned by the config or a plugin. Existing symlinks are
 resolved before this check, so a link escaping the runtime directory still
 crosses the normal workspace boundary.
 
-Configured Dadbod queries do not use that exception: query and EXPLAIN output
-is stored in unlisted `nofile` buffers named with `dadbod-result://` URIs.
+Configured database queries do not use that exception: query and EXPLAIN output
+is stored in unlisted `nofile` buffers named with `database-result://` URIs.
 Result history therefore remains in memory for the current Neovim process and
 never enters workspace classification.
 
@@ -56,7 +56,7 @@ and live grep available. It disables automatic or configured project tooling:
 - Tree-sitter and Tree-sitter context
 - Gitsigns and Git pickers/worktree management
 - Conform and format-on-save
-- Dadbod, Kulala, DAP, Overseer, Diffview, and auto-session
+- database tooling, Kulala, DAP, Overseer, Diffview, and auto-session
 - configured workspace shell terminal and `.env` loading
 
 The isolated nested-Neovim float is allowed because it starts a separate

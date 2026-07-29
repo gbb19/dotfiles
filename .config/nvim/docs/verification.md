@@ -23,10 +23,11 @@ The suite currently covers:
   preservation, local exclude policy, create/remove guards, and native restart
   availability.
 - Static and live Snacks resume-state behavior plus clear-search arguments.
-- Dadbod in-memory `nofile` result ownership/history, source-pane restoration,
-  dependency cycles, SQL parsing/export behavior, normal and visual execution
-  mappings, immediate SQL-buffer loading, and buffer-local keymap contracts
-  including `<leader>re` environment switching and `<leader>bd` result deletion.
+- Database tooling's in-memory `nofile` result ownership/history, source-pane
+  restoration, dependency cycles, SQL parsing/export behavior, normal and
+  visual execution mappings, immediate SQL-buffer loading, and buffer-local
+  keymap contracts including `<leader>re` environment switching and
+  `<leader>bd` result deletion.
 - Native LSP configuration, Mason server-name validity, SQL completion context,
   and cross-buffer completion-cache isolation.
 - Kulala options, HTTP-buffer keymaps, public/private environment inheritance,

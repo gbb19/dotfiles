@@ -15,7 +15,7 @@ vim.pack.add({
   "https://github.com/folke/lazydev.nvim",
 })
 
-if vim.bo.filetype == "sql" then pcall(require, "plugins.dadbod") end
+if vim.bo.filetype == "sql" then pcall(require, "plugins.database") end
 
 local lazydev_ok, lazydev = pcall(require, "lazydev")
 if lazydev_ok then

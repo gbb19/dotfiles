@@ -118,19 +118,19 @@ function M.setup(blink)
         },
         sql_columns = {
           name = "SQL Columns",
-          module = "plugins.dadbod.columns",
+          module = "plugins.database.columns",
           score_offset = 100,
           opts = {},
         },
         sql_tables = {
           name = "SQL Tables",
-          module = "plugins.dadbod.tables",
+          module = "plugins.database.tables",
           score_offset = 100,
           opts = {},
         },
         sql_keywords = {
           name = "SQL Keywords",
-          module = "plugins.dadbod.keywords",
+          module = "plugins.database.keywords",
           score_offset = 100,
           opts = {},
         },

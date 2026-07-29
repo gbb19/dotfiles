@@ -32,7 +32,7 @@ if ok then
         end
         -- Result panes own their navigation/history and should not mix with file buffers.
         local filetype = vim.bo[buf_number].filetype
-        return filetype ~= "dbout" and filetype ~= "kulala_result"
+        return filetype ~= "database_result" and filetype ~= "kulala_result"
       end,
 
     },

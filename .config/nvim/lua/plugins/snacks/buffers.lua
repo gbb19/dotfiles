@@ -36,7 +36,7 @@ function M.setup(ensure_unfixed_window)
           if
             vim.api.nvim_buf_is_valid(bufnr)
             and vim.bo[bufnr].buflisted
-            and filetype ~= "dbout"
+            and filetype ~= "database_result"
             and filetype ~= "kulala_result"
           then
             local name = vim.api.nvim_buf_get_name(bufnr)

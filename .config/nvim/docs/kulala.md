@@ -100,9 +100,9 @@ non-production environment แรกตามชื่อ และเลือ�
 เมื่อ request สำเร็จ config จะย้าย response จาก transient upstream UI ไปเป็น
 unlisted `kulala_result` buffer ที่มีชื่อจาก source file, ลำดับ history และชื่อ
 request เช่น `kulala-result://orders-12/003-Create-Order` แต่ละ `.http` buffer
-มี history ของตัวเองและใช้ result window ร่วมกันแบบเดียวกับ Dadbod ทั้งสอง
-workflow เก็บ result ปกติใน `nofile` buffer โดยไม่เขียน response ลง disk หรือ
-session Result เหล่านี้ไม่แสดงปนใน bufferline หรือ
+มี history ของตัวเองและใช้ result window ร่วมกันแบบเดียวกับ database workflow
+ทั้งสอง workflow เก็บ result ปกติใน `nofile` buffer โดยไม่เขียน response ลง
+disk หรือ session Result เหล่านี้ไม่แสดงปนใน bufferline หรือ
 `<leader>fb`; เปิดและสลับผ่าน result workflow ด้านล่างเท่านั้น
 
 เมื่อสลับระหว่าง `.http`/`.rest` buffers result window จะตาม source ปัจจุบัน:
@@ -112,8 +112,8 @@ active result ของ source นั้นอีกครั้ง โดยร
 หน้าต่างและไม่สะสม split ระหว่าง `A → B(no result) → A`
 
 result window เปิด `winfixbuf` และ re-assert lock เมื่อเข้า window แบบเดียวกับ
-Dadbod ดังนั้น `:buffer`, `:bnext` หรือคำสั่งเปิดไฟล์จะไม่แทนที่ result pane
-โดยไม่ตั้งใจ และ pane ownership guard จะ restore result หาก plugin พยายาม
+database workflow ดังนั้น `:buffer`, `:bnext` หรือคำสั่งเปิดไฟล์จะไม่แทนที่
+result pane โดยไม่ตั้งใจ และ pane ownership guard จะ restore result หาก plugin พยายาม
 แทนผ่าน window API การนำทาง buffer ปกติจะไปทำงานใน editor window; หากไม่มี
 editor window เหลือ config จะสร้าง split จาก source buffer เดิมก่อนแล้ว route
 bufferline และ Snacks picker ไปที่ split นั้น จึงเปลี่ยน buffer ปกติได้โดยไม่
@@ -137,7 +137,7 @@ re-assert เฉพาะ managed result ของ B จึงไม่เข้
 
 ## Keymaps
 
-`<leader>k` เป็น namespace ของ Kulala ส่วน Dadbod ยังคงใช้ `<leader>r`
+`<leader>k` เป็น namespace ของ Kulala ส่วน database workflow ใช้ `<leader>r`
 
 | Keymap | Scope | การทำงาน |
 |---|---|---|

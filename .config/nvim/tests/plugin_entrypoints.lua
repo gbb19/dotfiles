@@ -11,7 +11,7 @@ local modules = {
   "plugins.dap.virtual_text",
   "plugins.overseer.workspace",
   "plugins.bufferline.navigation",
-  "plugins.dadbod.statusline",
+  "plugins.database.statusline",
   "plugins.lualine.worktree",
   "plugins.snacks.buffers",
   "plugins.snacks.keymaps",

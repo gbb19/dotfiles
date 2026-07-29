@@ -5,7 +5,7 @@
 ---@type LanguageConfig
 return {
   lsp = {
-    servers = {}, -- Completion comes from the custom Dadbod Blink sources.
+    servers = {}, -- Completion comes from the custom database Blink sources.
     mason   = { "postgres_lsp" },
   },
   formatters = {

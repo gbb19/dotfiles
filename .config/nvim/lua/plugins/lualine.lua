@@ -4,7 +4,7 @@ vim.pack.add({
 })
 
 local kulala_statusline = require("plugins.kulala.statusline")
-local dadbod_statusline = require("plugins.dadbod.statusline")
+local database_statusline = require("plugins.database.statusline")
 local worktree_statusline = require("plugins.lualine.worktree")
 local workspace_security = require("core.workspace_security")
 
@@ -85,8 +85,8 @@ lualine.setup({
         color = kulala_statusline.color,
       },
       {
-        dadbod_statusline.status,
-        color = dadbod_statusline.color,
+        database_statusline.status,
+        color = database_statusline.color,
       },
       {
         git_blame,
@@ -105,7 +105,7 @@ lualine.setup({
         color = { gui = "bold" },
       },
       {
-        dadbod_statusline.runtime,
+        database_statusline.runtime,
         color = "LualineGitBlame", -- Soft, subtle dimmed gray (reused from theme.lua)
       },
     },
@@ -118,7 +118,7 @@ lualine.setup({
         color = "LualineGitBlame", -- Reuse dimmed gray defined in theme.lua
       },
       {
-        dadbod_statusline.runtime,
+        database_statusline.runtime,
         color = "LualineGitBlame",
       },
     },
@@ -132,7 +132,7 @@ vim.api.nvim_create_autocmd({ "BufEnter", "WinEnter", "BufWinEnter" }, {
   pattern = "*",
   callback = function()
     local ft = vim.bo.filetype
-    if ft == "sql" or ft == "dbout" or ft == "explain" or ft == "http" or ft == "rest" then
+    if ft == "sql" or ft == "database_result" or ft == "database_explain" or ft == "http" or ft == "rest" then
       pcall(function() require("lualine").refresh() end)
     end
   end,

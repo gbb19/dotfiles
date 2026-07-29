@@ -66,7 +66,7 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
         ├── snacks/
         ├── lsp/
         │   └── servers/
-        ├── dadbod/
+        ├── database/
         ├── kulala/
         ├── diffview/
         └── ...
@@ -101,7 +101,7 @@ Owner ของ notification คือ `lua/core/notify.lua`; `lua/core/utils.lu
 | First file / worktree progress | `BufReadPre`/`BufNewFile`, once, or worktree action | fidget |
 | First file | `BufReadPre`/`BufNewFile`, once | conform, gitsigns, bufferline, LSP, treesitter-context, surround |
 | Insert | `InsertEnter`, once | autopairs |
-| Filetype | frontend/SQL/Markdown | colorizer, Dadbod, render-markdown |
+| Filetype | frontend/SQL/Markdown | colorizer, database tooling, render-markdown |
 | HTTP path/on demand | matching `BufReadPre`/`BufNewFile` or scratchpad key | Kulala |
 | Deferred | `VimEnter` | which-key, auto-session |
 | On demand | command/keymap wrapper | Diffview, Oil, Overseer, DAP |
@@ -206,7 +206,8 @@ Language module contract:
 - `plugins.kulala.inspect` ต้องแสดง resolved request เป็น non-focusable preview,
   ปิดเมื่อ source cursor ขยับ/เข้า insert/ออกจาก buffer หรือ window และ timeout
   ภายใน 15 วินาที เพราะ content อาจมี resolved secrets
-- PostgreSQL LSP ถูกติดตั้งผ่าน Mason แต่เริ่มแบบ dynamic หลัง Dadbod เชื่อมต่อ
+- PostgreSQL LSP ถูกติดตั้งผ่าน Mason แต่เริ่มแบบ dynamic หลัง database
+  tooling เชื่อมต่อ
 
 ## 7. Treesitter และ external dependencies
 
@@ -251,8 +252,8 @@ nvim-treesitter main ต้องใช้:
   การเปลี่ยน cwd; canonical path ใต้ private process-scoped `stdpath("run")`
   เป็น internal artifact ไม่ใช่ workspace transition สำหรับไฟล์ชั่วคราวที่
   config/plugin เป็นเจ้าของ แต่ต้อง resolve existing symlink ก่อนตรวจเพื่อ
-  ไม่ให้ symlink ที่ชี้ออกนอก runtime bypass boundary; Dadbod result ปกติเป็น
-  unlisted `nofile` buffer และต้องไม่สร้างไฟล์ `.dbout`
+  ไม่ให้ symlink ที่ชี้ออกนอก runtime bypass boundary; database result ปกติ
+  เป็น unlisted `nofile` buffer และต้องไม่สร้าง result file
 - persistent trust update ต้อง lock, re-read และ atomic replace เพื่อไม่ให้
   Neovim หลาย instance ทำ lost update; session-only trust ต้องใช้ single-use
   grant ที่ consume และล้างจาก environment ก่อน plugin setup
@@ -269,7 +270,7 @@ optional-feature warning
 - keymap ที่เป็น config ส่วนตัวใช้ `vim.keymap.set()` พร้อม `desc`
 - ตรวจ duplicate/conflict ใน mode และ scope ที่เกี่ยวข้อง; ไม่จำเป็นต้องใช้
   `<Plug>` สำหรับทุก personal-config mapping
-- Dadbod ใช้ `<leader>re` เปลี่ยน database environment และ dbout buffer ใช้
+- Database tooling ใช้ `<leader>re` เปลี่ยน environment และ result buffer ใช้
   `<leader>bd` ลบ in-memory result; history อยู่เฉพาะ process และไม่มี result
   file บน disk อย่านำ legacy `<leader>rs` หรือ `<leader>rq` กลับมา
 - หลีกเลี่ยงการ override global API ด้วย logic ของ plugin เฉพาะ domain
@@ -299,8 +300,9 @@ terminal buffers รองรับผ่าน `sessionoptions` ของ auto-
 Kulala UI session restoration ถูกปิดไว้เพื่อหลีกเลี่ยง ordering ระหว่าง
 filetype lazy loading กับ auto-session และ `kulala_ui`/`kulala_ws_input`
 รวมถึง generated `kulala_result` buffers ถูกปิดก่อน save session ส่วน runtime
-globals ของ `kulala-core` persist แยกจาก editor session Dadbod `dbout` และ
-`explain` เป็น transient `nofile` buffers และต้องถูกปิดก่อน save เช่นกัน
+globals ของ `kulala-core` persist แยกจาก editor session ส่วน
+`database_result` และ `database_explain` เป็น transient `nofile` buffers และ
+ต้องถูกปิดก่อน save เช่นกัน
 
 ## 11. Definition of Done
 

@@ -50,8 +50,8 @@ if ok then
       "snacks_input",
       "oil",
       "overseer_list",
-      "dbout",
-      "explain",
+      "database_result",
+      "database_explain",
       "kulala_ui",
       "kulala_result",
       "kulala_example",
@@ -63,8 +63,8 @@ if ok then
         for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
           local filetype = vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].filetype or ""
           if
-            filetype == "dbout"
-            or filetype == "explain"
+            filetype == "database_result"
+            or filetype == "database_explain"
             or filetype == "kulala_result"
             or filetype == "kulala_example"
           then

@@ -161,7 +161,7 @@ for _, group in ipairs({
   "LazyFileTooling",
   "LazyInsertTooling",
   "LazyColorizer",
-  "LazyDadbod",
+  "LazyDatabase",
   "LazyMarkdown",
   "LazyKulala",
   "LazyWhichKey",
