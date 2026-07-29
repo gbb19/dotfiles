@@ -8,6 +8,26 @@ local jobs = require("plugins.database.jobs")
 -- Track last failed notification timestamp per profile name to prevent notification spam on session restore
 local _last_failed_notify = {}
 
+local function find_db_file(filepath)
+  local workspace = require("core.workspace_security")
+  local root = workspace.root or workspace.resolve_root(filepath)
+  return vim.fs.find(".db", {
+    upward = true,
+    path = vim.fs.dirname(filepath),
+    stop = root,
+  })[1]
+end
+
+local function profile_file_is_secure(path, db_url)
+  local parsed = require("plugins.database.uri").parse(db_url)
+  local has_inline_password = parsed
+    and (parsed.raw_password ~= nil or parsed.query.password ~= nil)
+  if not has_inline_password or not path or path == "" then return true end
+  local stat = vim.uv.fs_stat(path)
+  if not stat or not stat.mode then return false end
+  return bit.band(stat.mode, 63) == 0 -- no group/world permission bits (0077)
+end
+
 --- Bind the first profile from the nearest .db file to an SQL buffer.
 --- @param bufnr? integer
 function M.auto_bind(bufnr)
@@ -15,10 +35,7 @@ function M.auto_bind(bufnr)
   local filepath = vim.api.nvim_buf_get_name(bufnr)
   if filepath == "" then return end
 
-  local db_file = vim.fs.find(".db", {
-    upward = true,
-    path = vim.fs.dirname(filepath),
-  })[1]
+  local db_file = find_db_file(filepath)
   if not db_file then return end
 
   local profiles, ordered_keys = M.parse_db_file(db_file)
@@ -41,7 +58,9 @@ vim.api.nvim_create_autocmd("VimLeavePre", {
   callback = function()
     -- Stop postgres-language-server daemon if installed to prevent orphaned background processes
     if vim.fn.executable("postgres-language-server") == 1 then
-      pcall(vim.fn.system, { "postgres-language-server", "stop" })
+      pcall(function()
+        vim.system({ "postgres-language-server", "stop" }, { text = true }):wait(1000)
+      end)
     end
   end,
 })
@@ -87,10 +106,7 @@ function M.switch_connection()
   if not db_file_path or vim.fn.filereadable(db_file_path) ~= 1 then
     local filepath = vim.api.nvim_buf_get_name(bufnr)
     if filepath ~= "" then
-      db_file_path = vim.fs.find(".db", {
-        upward = true,
-        path = vim.fs.dirname(filepath),
-      })[1]
+      db_file_path = find_db_file(filepath)
     end
   end
 
@@ -109,7 +125,7 @@ function M.switch_connection()
     prompt = "Select Database Environment:",
     format_item = function(key)
       local url = profiles[key]
-      local db_name = url:match("service=([^&]+)") or url:match("([^/]+)$") or key
+      local db_name = shared.get_service_name(url, key)
       return string.format("%s (%s)", key, db_name)
     end,
   }, function(choice)
@@ -145,7 +161,7 @@ function M.switch_connection()
     end)
 
     -- Reset throttle for this connection profile on explicit user action
-    local notify_key = db_service .. ":" .. (db_url ~= "" and db_url or choice)
+    local notify_key = db_service .. ":" .. choice
     _last_failed_notify[notify_key] = nil
 
     -- Run test connection asynchronously
@@ -170,55 +186,40 @@ function M.test_connection_async(db_url, bufnr, profile_name, opts)
     pcall(function() require("lualine").refresh() end)
     return
   end
+  local db_file_path = vim.b[bufnr].db_file_path
+  if not profile_file_is_secure(db_file_path, db_url) then
+    vim.b[bufnr].db_connection_status = "failed"
+    vim.b[bufnr].db = nil
+    require("core.notify").notify("db_profile_permissions", vim.fn.fnamemodify(db_file_path, ":~"))
+    pcall(function() require("lualine").refresh() end)
+    return
+  end
 
   -- Kill any existing connection test for this buffer before starting a new one
   jobs.kill_for_buf(bufnr, "connection")
 
-  local cmd
-  local env = nil
-  if adapter == "postgres" then
-    -- Pass connect_timeout both via env AND as a psql option (-o) so it works
-    -- even when connection params come from a pg_service.conf entry (remote hosts).
-    cmd = { "psql", db_url, "-o", "/dev/null", "-t", "-c", "SELECT 1;",
-            "--set=connect_timeout=3" }
-    env = { PGCONNECT_TIMEOUT = "3" }
-  elseif adapter == "mysql" then
-    local p = shared.parse_url(db_url)
-    cmd = { "mysql" }
-    if p.user     then vim.list_extend(cmd, { "-u", p.user }) end
-    if p.password then
-      table.insert(cmd, "-p" .. p.password)
-      env = { MYSQL_PWD = p.password }
-    end
-    if p.host     then vim.list_extend(cmd, { "-h", p.host }) end
-    if p.port     then vim.list_extend(cmd, { "-P", p.port }) end
-    if p.database then table.insert(cmd, p.database) end
-    vim.list_extend(cmd, { "--connect-timeout=3", "--batch", "--silent", "-e", "SELECT 1;" })
-  elseif adapter == "sqlite" then
-    local path = db_url:match("sqlite:///(.+)") or db_url:match("sqlite://(.+)")
-    cmd = { "sqlite3", path, "SELECT 1;" }
-  end
-
-  if not cmd then
+  local format = adapter == "mysql" and "machine" or "table"
+  local spec, build_error = shared.build_process(db_url, {
+    format = format,
+    connect_timeout = 3,
+  })
+  if not spec then
     vim.b[bufnr].db_connection_status = "failed"
     pcall(function() require("lualine").refresh() end)
+    require("core.notify").notify("db_connection_failed", build_error)
     return
   end
 
-  -- Check if executable is installed
-  if vim.fn.executable(cmd[1]) ~= 1 then
-    vim.b[bufnr].db_connection_status = "failed"
-    pcall(function() require("lualine").refresh() end)
-    require("core.utils").notify("db_executable_missing", cmd[1])
-    return
-  end
-
-  local job
-  job = vim.system(cmd, { text = true, env = env }, vim.schedule_wrap(function(result)
-    jobs.untrack(bufnr, job, "connection")
+  require("plugins.database.runner").run(spec, {
+    bufnr = bufnr,
+    scope = "connection",
+    stdin = "SELECT 1;",
+    max_output_bytes = 1024 * 1024,
+    timeout_ms = 5000,
+  }, function(result)
     if not vim.api.nvim_buf_is_valid(bufnr) then return end
 
-    if result.code == 0 then
+    if result.code == 0 and not result.output_limit and not result.timed_out then
       vim.b[bufnr].db_connection_status = "connected"
       vim.b[bufnr].db = db_url
       vim.bo[bufnr].omnifunc = ""
@@ -246,7 +247,7 @@ function M.test_connection_async(db_url, bufnr, profile_name, opts)
 
       -- Derive service name universally
       local service_name = shared.get_service_name(db_url, profile_name)
-      local notify_key = service_name .. ":" .. (db_url ~= "" and db_url or (vim.b[bufnr].db_file_path or ""))
+      local notify_key = service_name .. ":" .. tostring(profile_name or "default")
 
       local now = os.time()
       local last_time = _last_failed_notify[notify_key] or 0
@@ -260,7 +261,8 @@ function M.test_connection_async(db_url, bufnr, profile_name, opts)
 
       if should_notify then
         _last_failed_notify[notify_key] = now
-        local err = vim.trim(result.stderr or "")
+        local err = require("plugins.database.uri").redact(vim.trim(result.stderr or ""), db_url)
+        if result.timed_out then err = "Connection test timed out after 5 seconds" end
         require("core.utils").notify("db_connection_failed", err, {
           title   = string.format("[%s] Connection failed", service_name),
           timeout = 8000,
@@ -270,9 +272,7 @@ function M.test_connection_async(db_url, bufnr, profile_name, opts)
 
     -- Refresh statusline to show updated connection status
     pcall(function() require("lualine").refresh() end)
-  end))
-
-  jobs.track(bufnr, job, "connection")
+  end)
 end
 
 return M

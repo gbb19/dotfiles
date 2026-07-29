@@ -3,19 +3,6 @@
 
 local M = {}
 
--- Local cache-warn helper for CLI commands
-local warned_executables = {}
-local function ensure_executable(cmd, msg_key)
-  if vim.fn.executable(cmd) ~= 1 then
-    if not warned_executables[cmd] then
-      require("core.utils").notify(msg_key)
-      warned_executables[cmd] = true
-    end
-    return false
-  end
-  return true
-end
-
 --- Inspect the full value of the cell under cursor in a rounded floating window
 function M.show_cell_detail()
   local bufnr = vim.api.nvim_get_current_buf()
@@ -64,26 +51,18 @@ function M.show_cell_detail()
     return
   end
 
-  -- If it's a JSON string, pretty-print it using jq
+  -- If it's a JSON string, pretty-print it without spawning another process.
   local display_lines = {}
   local is_json = false
   if
     (cell_value:sub(1, 1) == "{" and cell_value:sub(-1, -1) == "}")
     or (cell_value:sub(1, 1) == "[" and cell_value:sub(-1, -1) == "]")
   then
-    local ok = pcall(vim.json.decode, cell_value)
+    local ok, formatted = pcall(require("plugins.database.delimited").pretty_json, cell_value)
     if ok then
       is_json = true
-      local formatted = nil
-      if ensure_executable("jq", "db_jq_missing") then
-        formatted = vim.fn.system("jq '.'", cell_value)
-      end
-      if formatted and vim.v.shell_error == 0 and formatted ~= "" then
-        for l in string.gmatch(formatted, "[^\r\n]+") do
-          table.insert(display_lines, l)
-        end
-      else
-        table.insert(display_lines, cell_value)
+      for l in string.gmatch(formatted, "[^\r\n]+") do
+        table.insert(display_lines, l)
       end
     else
       table.insert(display_lines, cell_value)
@@ -247,22 +226,16 @@ function M.yank_cell(around)
     truncated_msg = vim.fn.strcharpart(truncated_msg, 0, 27) .. "..."
   end
 
-  -- Detect and pretty-print JSON using jq if applicable
+  -- Detect and pretty-print JSON without spawning another process.
   local is_formatted_json = false
   if
     (cell_value:sub(1, 1) == "{" and cell_value:sub(-1, -1) == "}")
     or (cell_value:sub(1, 1) == "[" and cell_value:sub(-1, -1) == "]")
   then
-    local ok = pcall(vim.json.decode, cell_value)
+    local ok, formatted = pcall(require("plugins.database.delimited").pretty_json, cell_value)
     if ok then
-      local formatted = nil
-      if ensure_executable("jq", "db_jq_missing") then
-        formatted = vim.fn.system("jq '.'", cell_value)
-      end
-      if formatted and vim.v.shell_error == 0 and formatted ~= "" then
-        cell_value = formatted
-        is_formatted_json = true
-      end
+      cell_value = formatted
+      is_formatted_json = true
     end
   end
 

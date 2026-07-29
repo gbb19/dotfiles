@@ -56,31 +56,6 @@ local function flash_highlight(bufnr, start_line, end_line)
   end, 150)
 end
 
---- Prompts for confirmation if executing a write action on a production database
-local function confirm_prod_action(action_name, callback)
-  local bufnr = vim.api.nvim_get_current_buf()
-  local db_url = vim.b[bufnr].db or ""
-  if type(db_url) == "table" then
-    db_url = db_url.url or db_url[1] or ""
-  end
-
-  local is_prod = db_url:match("prod") or db_url:match("production")
-  if not is_prod then
-    callback()
-    return
-  end
-
-  vim.ui.input({
-    prompt = string.format("WARNING: Production DB! Confirm '%s' by typing 'yes': ", action_name),
-  }, function(input)
-    if input and input:lower() == "yes" then
-      callback()
-    else
-      require("core.utils").notify("db_operation_cancelled")
-    end
-  end)
-end
-
 --- Extract the logical SQL block surrounding the cursor.
 --- SQL blocks are delimited by semicolons or double newlines.
 --- @return integer, integer, string[]  start_line, end_line, lines
@@ -107,81 +82,103 @@ function M.run_query_async(db_url, query_text, bufnr, query_snippet)
     return
   end
 
-  query_snippet = query_snippet or "query"
-  query_snippet = query_snippet:gsub("[^%w%s_-]", ""):gsub("%s+", "_")
-  if query_snippet == "" then query_snippet = "query" end
+  local safety = require("plugins.database.safety")
+  return safety.confirm(bufnr, db_url, "Execute SQL", function()
+    query_snippet = query_snippet or "query"
+    query_snippet = query_snippet:gsub("[^%w%s_-]", ""):gsub("%s+", "_")
+    if query_snippet == "" then query_snippet = "query" end
 
-  local sql_source_path = (bufnr and vim.api.nvim_buf_is_valid(bufnr)) and vim.api.nvim_buf_get_name(bufnr) or ""
-  local shared = require("plugins.database.shared")
-  local result_manager = require("plugins.database.results")
-  local owner = result_manager.owner(bufnr, sql_source_path, false)
-  local current_counter = owner and (owner.counter + 1) or 1
+    local sql_source_path = (bufnr and vim.api.nvim_buf_is_valid(bufnr)) and vim.api.nvim_buf_get_name(bufnr) or ""
+    local shared = require("plugins.database.shared")
+    local result_manager = require("plugins.database.results")
+    local owner = result_manager.owner(bufnr, sql_source_path, false)
+    local current_counter = owner and (owner.counter + 1) or 1
+    local db_service = (bufnr and vim.api.nvim_buf_is_valid(bufnr)) and (vim.b[bufnr].db_service or "") or ""
+    local label = db_service ~= "" and db_service or shared.get_service_name(db_url)
 
-  -- Fidget progress spinner handle
-  local db_service = (bufnr and vim.api.nvim_buf_is_valid(bufnr)) and (vim.b[bufnr].db_service or "") or ""
-  local label = db_service ~= "" and db_service
-    or (db_url:match("[?&]service=([^&#]+)") or db_url:match("^[^?#]*/([^/?#]+)") or "db")
-
-  local handle = nil
-  local ok, fidget_progress = pcall(require, "fidget.progress")
-  if ok then
-    handle = fidget_progress.handle.create({
-      title      = string.format("DB [%s]", label),
-      message    = string.format("Running query #%d...", current_counter),
-      lsp_client = { name = "Database" },
-    })
-  end
-
-  local cmd = shared.build_cli_cmd(db_url)
-  local start_time = vim.uv.hrtime()
-
-  return vim.system(cmd, { stdin = query_text, text = true }, vim.schedule_wrap(function(result)
-    local elapsed = (vim.uv.hrtime() - start_time) / 1e9
-    local runtime_str = string.format("%.3fs", elapsed)
-
-    local stderr = result.stderr and vim.trim(result.stderr) or ""
-    local stdout = result.stdout and vim.trim(result.stdout) or ""
-
-    local has_error = result.code ~= 0
-      or stderr:find("ERROR:") or stderr:find("Error:") or stderr:find("FATAL:")
-      or stdout:find("ERROR:") or stdout:find("Error:") or stdout:find("FATAL:")
-
-    if has_error then
-      local err_msg = stderr ~= "" and stderr or (stdout ~= "" and stdout or "Query execution failed.")
-      require("core.utils").notify("db_query_failed", err_msg:sub(1, 300))
-      if handle then
-        handle.message = "Failed (" .. runtime_str .. ")"
-        vim.defer_fn(function() pcall(function() handle:finish() end) end, 1500)
-      end
-      return
+    local handle
+    local ok, fidget_progress = pcall(require, "fidget.progress")
+    if ok then
+      handle = fidget_progress.handle.create({
+        title = string.format("DB [%s]", label),
+        message = string.format("Running query #%d...", current_counter),
+        lsp_client = { name = "Database" },
+      })
     end
 
-    if stdout == "" or stdout:match("^%(0 rows?%)$") or stdout:match("^UPDATE %d+$") or stdout:match("^INSERT %d+") or stdout:match("^DELETE %d+$") then
-      local detail = stdout ~= "" and (stdout .. " | Exec: " .. runtime_str) or ("Exec: " .. runtime_str)
-      require("core.utils").notify("db_query_success_empty", detail)
-      if handle then
-        handle.message = "Done (" .. runtime_str .. ")"
-        vim.defer_fn(function() pcall(function() handle:finish() end) end, 1500)
-      end
-      return
-    end
-
-    result_manager.create({
-      source_buf = bufnr,
-      source_path = sql_source_path,
-      title = query_snippet,
-      lines = output_lines(result.stdout),
-      runtime = runtime_str,
-      filetype = "database_result",
-      open = bufnr ~= nil and result_manager.is_source_active(bufnr),
-    })
-    pcall(function() require("lualine").refresh() end)
-
-    if handle then
-      handle.message = "Done (" .. runtime_str .. ")"
+    local function finish(message)
+      if not handle then return end
+      handle.message = message
       vim.defer_fn(function() pcall(function() handle:finish() end) end, 1500)
     end
-  end))
+
+    local spec, build_error = shared.build_process(db_url, { format = "table" })
+    if not spec then
+      require("core.notify").notify("db_query_failed", build_error)
+      finish("Failed")
+      return
+    end
+
+    local start_time = vim.uv.hrtime()
+    return require("plugins.database.runner").run(spec, {
+      bufnr = bufnr,
+      scope = "query",
+      stdin = query_text,
+    }, function(result)
+      local elapsed = (vim.uv.hrtime() - start_time) / 1e9
+      local runtime_str = string.format("%.3fs", elapsed)
+      if result.output_limit then
+        require("core.notify").notify("db_output_limit")
+        finish("Stopped: output too large")
+        return
+      elseif result.timed_out then
+        require("core.notify").notify("db_query_timeout")
+        finish("Timed out")
+        return
+      elseif result.cancelled then
+        finish("Cancelled")
+        return
+      elseif result.missing or result.busy then
+        finish("Failed")
+        return
+      end
+
+      local stderr = vim.trim(result.stderr or "")
+      local stdout = vim.trim(result.stdout or "")
+      local has_error = result.code ~= 0
+        or stderr:find("ERROR:", 1, true) or stderr:find("Error:", 1, true) or stderr:find("FATAL:", 1, true)
+        or stdout:find("ERROR:", 1, true) or stdout:find("Error:", 1, true) or stdout:find("FATAL:", 1, true)
+
+      if has_error then
+        local err_msg = stderr ~= "" and stderr or (stdout ~= "" and stdout or "Query execution failed.")
+        err_msg = require("plugins.database.uri").redact(err_msg, db_url)
+        require("core.notify").notify("db_query_failed", err_msg:sub(1, 300))
+        finish("Failed (" .. runtime_str .. ")")
+        return
+      end
+
+      if stdout == "" or stdout:match("^%(0 rows?%)$") or stdout:match("^UPDATE %d+$")
+        or stdout:match("^INSERT %d+") or stdout:match("^DELETE %d+$")
+      then
+        local detail = stdout ~= "" and (stdout .. " | Exec: " .. runtime_str) or ("Exec: " .. runtime_str)
+        require("core.notify").notify("db_query_success_empty", detail)
+        finish("Done (" .. runtime_str .. ")")
+        return
+      end
+
+      result_manager.create({
+        source_buf = bufnr,
+        source_path = sql_source_path,
+        title = query_snippet,
+        lines = output_lines(result.stdout),
+        runtime = runtime_str,
+        filetype = "database_result",
+        open = bufnr ~= nil and result_manager.is_source_active(bufnr),
+      })
+      pcall(function() require("lualine").refresh() end)
+      finish("Done (" .. runtime_str .. ")")
+    end)
+  end)
 end
 
 --- Execute current SQL block under cursor
@@ -194,10 +191,8 @@ function M.run_sql_block()
   if not lines or #lines == 0 then return end
   local query_text = table.concat(lines, "\n")
 
-  confirm_prod_action("Execute SQL block", function()
-    flash_highlight(bufnr, start_line, end_line)
-    M.run_query_async(db_url, query_text, bufnr, query_snippet(lines))
-  end)
+  flash_highlight(bufnr, start_line, end_line)
+  M.run_query_async(db_url, query_text, bufnr, query_snippet(lines))
 end
 
 function M.run_visual_selection()
@@ -212,20 +207,18 @@ function M.run_visual_selection()
   local db_url = active_connection(bufnr)
   if not db_url then return end
   local query_text = table.concat(lines, "\n")
-  confirm_prod_action("Run Visual Selection", function()
-    local start_line = math.min(first[2], last[2])
-    local end_line = math.max(first[2], last[2])
-    flash_highlight(bufnr, start_line, end_line)
-    M.run_query_async(db_url, query_text, bufnr, query_snippet(lines))
-  end)
+  local start_line = math.min(first[2], last[2])
+  local end_line = math.max(first[2], last[2])
+  flash_highlight(bufnr, start_line, end_line)
+  M.run_query_async(db_url, query_text, bufnr, query_snippet(lines))
 end
 
 function M.copy_block_as_csv()
-  return require("plugins.database.export").copy_block_as_csv(M.get_sql_block, confirm_prod_action)
+  return require("plugins.database.export").copy_block_as_csv(M.get_sql_block)
 end
 
 function M.copy_block_as_json()
-  return require("plugins.database.export").copy_block_as_json(M.get_sql_block, confirm_prod_action)
+  return require("plugins.database.export").copy_block_as_json(M.get_sql_block)
 end
 
 --- Run EXPLAIN ANALYZE on active SQL block and present performance insights floating window

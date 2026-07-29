@@ -1,79 +1,78 @@
 -- SQLite CLI adapter.
--- SQLite adapter for column and table metadata fetching.
 
-local M = {}
+local M = {
+  name = "sqlite",
+  quote_char = '"',
+}
 
-M.name = "sqlite"
-M.quote_char = '"'
+local delimited = require("plugins.database.delimited")
+local uri = require("plugins.database.uri")
+
+local function quote_literal(value)
+  return "'" .. tostring(value or ""):gsub("'", "''") .. "'"
+end
 
 local function split_table_name(table_name)
-  if not table_name then return nil, nil end
-  local function strip_quotes(str)
-    if not str then return nil end
-    return str:gsub('^"', ''):gsub('"$', '')
-  end
-  if table_name:find(".", 1, true) then
-    local parts = vim.split(table_name, ".", { plain = true })
-    return strip_quotes(parts[1]), strip_quotes(parts[2])
-  end
-  return nil, strip_quotes(table_name)
+  return require("plugins.database.sql").split_table_name(table_name)
 end
 
-function M.build_column_cmd(db_url, table_name)
-  local path = db_url:match("sqlite:///(.+)") or db_url:match("sqlite://(.+)")
+---@param db_url string
+---@param opts? { format?: "table"|"csv" }
+---@return table|nil
+---@return string|nil
+function M.build_process(db_url, opts)
+  opts = opts or {}
+  local path = uri.sqlite_path(db_url)
+  if not path or path == "" then return nil, "Invalid SQLite connection URI" end
+  local cmd = { "sqlite3", "-bail" }
+  if opts.format == "csv" then
+    vim.list_extend(cmd, { "-csv", "-header" })
+  else
+    vim.list_extend(cmd, { "-header", "-column" })
+  end
+  cmd[#cmd + 1] = path
+  return { cmd = cmd, db_url = db_url }
+end
+
+function M.build_column(db_url, table_name)
   local _, tbl = split_table_name(table_name)
-
-  local query = string.format(
-    "SELECT name, type, CASE \"notnull\" WHEN 1 THEN 'NO' ELSE 'YES' END, '' "
-    .. "FROM pragma_table_info('%s');", tbl
-  )
-
-  local cmd = { "sqlite3", path, "-csv", "-header", query }
-
-  local function parse(stdout)
-    local rows, first = {}, true
-    for line in stdout:gmatch("[^\r\n]+") do
-      if first then first = false
-      else
-        local col, typ, nullable, desc =
-          line:match("^([^,]*),([^,]*),([^,]*),?(.*)")
-        if col and col ~= "" then
-          local detail = typ or ""
-          if nullable == "YES" then detail = detail .. " | nullable" end
-          table.insert(rows, { col = col, detail = detail, desc = desc or "" })
-        end
-      end
-    end
-    return rows
-  end
-
-  return cmd, parse
+  local query = "SELECT name, type, CASE \"notnull\" WHEN 1 THEN 'NO' ELSE 'YES' END, '' "
+    .. "FROM pragma_table_info(" .. quote_literal(tbl) .. ");"
+  local spec, err = M.build_process(db_url, { format = "csv" })
+  if spec then spec.stdin = query end
+  return spec, M.parse_columns, err
 end
 
-function M.build_tables_cmd(db_url)
-  local path = db_url:match("sqlite:///(.+)") or db_url:match("sqlite://(.+)")
-  local query = "SELECT 'main' AS table_schema, name AS table_name "
-    .. "FROM sqlite_master "
-    .. "WHERE type='table' AND name NOT LIKE 'sqlite_%' "
-    .. "ORDER BY name;"
-
-  local cmd = { "sqlite3", path, "-csv", "-header", query }
-
-  local function parse(stdout)
-    local tables, first = {}, true
-    for line in stdout:gmatch("[^\r\n]+") do
-      if first then first = false
-      else
-        local schema, name = line:match("^([^,]*),?(.*)")
-        if name and name ~= "" then
-          table.insert(tables, { schema = schema, name = name })
-        end
-      end
+function M.parse_columns(stdout)
+  local data = delimited.parse_csv(stdout)
+  local rows = {}
+  for index = 2, #data do
+    local row = data[index]
+    if row[1] and row[1] ~= "" then
+      local detail = row[2] or ""
+      if row[3] == "YES" then detail = detail .. " | nullable" end
+      rows[#rows + 1] = { col = row[1], detail = detail, desc = row[4] or "" }
     end
-    return tables
   end
+  return rows
+end
 
-  return cmd, parse
+function M.build_tables(db_url)
+  local query = "SELECT 'main' AS table_schema, name AS table_name "
+    .. "FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name;"
+  local spec, err = M.build_process(db_url, { format = "csv" })
+  if spec then spec.stdin = query end
+  return spec, M.parse_tables, err
+end
+
+function M.parse_tables(stdout)
+  local data = delimited.parse_csv(stdout)
+  local tables = {}
+  for index = 2, #data do
+    local row = data[index]
+    if row[2] and row[2] ~= "" then tables[#tables + 1] = { schema = row[1], name = row[2] } end
+  end
+  return tables
 end
 
 return M

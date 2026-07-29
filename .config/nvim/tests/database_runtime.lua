@@ -133,6 +133,7 @@ local expected_sql_maps = {
   [" ri"] = "Inspect DB Schema & Tables (View Only)",
   [" rh"] = "Query Result History",
   [" rx"] = "Clear Query History",
+  [" rk"] = "Cancel Database Query",
   ["K"] = "Show Table Detail (Hover)",
 }
 

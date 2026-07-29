@@ -1,0 +1,146 @@
+-- Bounded, cancellable execution for database CLI processes.
+
+local M = {}
+local jobs = require("plugins.database.jobs")
+
+local function positive_number(value, fallback)
+  value = tonumber(value)
+  return value and value > 0 and value or fallback
+end
+
+function M.max_output_bytes()
+  return positive_number(vim.g.database_max_output_bytes, 8 * 1024 * 1024)
+end
+
+function M.timeout_ms()
+  return positive_number(vim.g.database_query_timeout_ms, 30000)
+end
+
+local function join_chunks(chunks, fallback)
+  if #chunks > 0 then return table.concat(chunks) end
+  return fallback or ""
+end
+
+---@param spec { cmd: string[], env?: table, cleanup?: function, db_url?: string }
+---@param opts? { bufnr?: integer, scope?: string, stdin?: string, max_output_bytes?: integer, timeout_ms?: integer }
+---@param callback fun(result: table)
+---@return table|nil
+function M.run(spec, opts, callback)
+  opts = opts or {}
+  local cmd = spec and spec.cmd
+  if type(cmd) ~= "table" or type(cmd[1]) ~= "string" then
+    if spec and spec.cleanup then spec.cleanup() end
+    callback({ code = -1, stderr = "Invalid database process specification" })
+    return nil
+  end
+  if vim.fn.executable(cmd[1]) ~= 1 then
+    if spec.cleanup then spec.cleanup() end
+    require("core.notify").notify("db_executable_missing", cmd[1])
+    callback({ code = -1, stderr = ("%s is not installed"):format(cmd[1]), missing = true })
+    return nil
+  end
+
+  local bufnr = opts.bufnr or vim.api.nvim_get_current_buf()
+  local scope = opts.scope or "query"
+  if (scope == "query" or scope == "export" or scope == "explain")
+    and jobs.has_for_buf(bufnr, { "query", "export", "explain" })
+  then
+    if spec.cleanup then spec.cleanup() end
+    require("core.notify").notify("db_query_running")
+    callback({ code = -1, stderr = "A database process is already running", busy = true })
+    return nil
+  end
+  if scope == "metadata" and jobs.count(bufnr, scope) >= 4 then
+    if spec.cleanup then spec.cleanup() end
+    callback({ code = -1, stderr = "Too many database metadata processes", busy = true })
+    return nil
+  end
+  local max_bytes = positive_number(opts.max_output_bytes, M.max_output_bytes())
+  local timeout_ms = positive_number(opts.timeout_ms, M.timeout_ms())
+  local stdout_chunks, stderr_chunks = {}, {}
+  local bytes = 0
+  local exceeded, timed_out, cancelled, completed = false, false, false, false
+  local process
+  local timer = vim.uv.new_timer()
+  local tracked = {}
+
+  local function cleanup()
+    if timer and not timer:is_closing() then timer:stop(); timer:close() end
+    if spec.cleanup then
+      spec.cleanup()
+      spec.cleanup = nil
+    end
+  end
+
+  local function stop(reason)
+    if completed then return end
+    if reason == "limit" then exceeded = true
+    elseif reason == "timeout" then timed_out = true
+    elseif reason == "cancelled" then cancelled = true end
+    if process then pcall(function() process:kill(15) end) end
+    cleanup()
+  end
+
+  function tracked:kill()
+    stop("cancelled")
+  end
+
+  local function collect(target, err, data)
+    if err and err ~= "" then
+      stderr_chunks[#stderr_chunks + 1] = tostring(err)
+      bytes = bytes + #tostring(err)
+    end
+    if data and data ~= "" and not exceeded then
+      bytes = bytes + #data
+      if bytes > max_bytes then
+        stop("limit")
+      else
+        target[#target + 1] = data
+      end
+    end
+  end
+
+  timer:start(timeout_ms, 0, vim.schedule_wrap(function() stop("timeout") end))
+
+  local ok, system_result = pcall(vim.system, cmd, {
+    stdin = opts.stdin,
+    text = true,
+    env = spec.env,
+    stdout = function(err, data) collect(stdout_chunks, err, data) end,
+    stderr = function(err, data) collect(stderr_chunks, err, data) end,
+  }, vim.schedule_wrap(function(result)
+    completed = true
+    jobs.untrack(bufnr, tracked, scope)
+    cleanup()
+    result = result or { code = -1 }
+    result.stdout = join_chunks(stdout_chunks, result.stdout)
+    result.stderr = join_chunks(stderr_chunks, result.stderr)
+    result.output_limit = exceeded
+    result.timed_out = timed_out
+    result.cancelled = cancelled
+    callback(result)
+  end))
+
+  if not ok then
+    completed = true
+    cleanup()
+    callback({ code = -1, stderr = tostring(system_result) })
+    return nil
+  end
+
+  process = system_result
+  if exceeded or timed_out or cancelled then pcall(function() process:kill(15) end) end
+  if not completed then jobs.track(bufnr, tracked, scope) end
+  return tracked
+end
+
+---@param bufnr? integer
+function M.cancel(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local count = jobs.kill_for_buf(bufnr, "query")
+  count = count + jobs.kill_for_buf(bufnr, "export")
+  count = count + jobs.kill_for_buf(bufnr, "explain")
+  if count > 0 then require("core.notify").notify("db_query_cancelled") end
+end
+
+return M

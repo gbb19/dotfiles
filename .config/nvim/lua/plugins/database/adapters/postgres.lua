@@ -1,30 +1,54 @@
 -- PostgreSQL CLI adapter.
--- PostgreSQL adapter for column and table metadata fetching.
 
-local M = {}
+local M = {
+  name = "postgres",
+  quote_char = '"',
+}
 
-M.name = "postgres"
-M.quote_char = '"'
+local credentials = require("plugins.database.credentials")
+local delimited = require("plugins.database.delimited")
+local uri = require("plugins.database.uri")
 
-local function split_table_name(table_name)
-  if not table_name then return nil, nil end
-  local function strip_quotes(str)
-    if not str then return nil end
-    return str:gsub('^"', ''):gsub('"$', '')
-  end
-  if table_name:find(".", 1, true) then
-    local parts = vim.split(table_name, ".", { plain = true })
-    return strip_quotes(parts[1]), strip_quotes(parts[2])
-  end
-  return nil, strip_quotes(table_name)
+local function quote_literal(value)
+  return "'" .. tostring(value or ""):gsub("'", "''") .. "'"
 end
 
-function M.build_column_cmd(db_url, table_name)
-  local schema, tbl = split_table_name(table_name)
-  local schema_clause = schema
-    and string.format("AND c.table_schema = '%s'", schema) or ""
+local function split_table_name(table_name)
+  return require("plugins.database.sql").split_table_name(table_name)
+end
 
-  local query = string.format([[
+---@param db_url string
+---@param opts? { format?: "table"|"csv", connect_timeout?: integer }
+---@return table|nil
+---@return string|nil
+function M.build_process(db_url, opts)
+  opts = opts or {}
+  local sanitized, password = uri.without_password(db_url)
+  local cleanup
+  local env = {}
+  if password ~= nil then
+    local path, remove, credential_error = credentials.postgres_passfile(password)
+    if not path then return nil, credential_error end
+    env.PGPASSFILE = path
+    cleanup = remove
+  end
+  if opts.connect_timeout then env.PGCONNECT_TIMEOUT = tostring(opts.connect_timeout) end
+
+  local cmd = { "psql", "-X", "-v", "ON_ERROR_STOP=1" }
+  if opts.format == "csv" then cmd[#cmd + 1] = "--csv" end
+  cmd[#cmd + 1] = sanitized
+  return {
+    cmd = cmd,
+    env = next(env) and env or nil,
+    cleanup = cleanup,
+    db_url = db_url,
+  }
+end
+
+function M.build_column(db_url, table_name)
+  local schema, tbl = split_table_name(table_name)
+  local schema_clause = schema and ("AND c.table_schema = " .. quote_literal(schema)) or ""
+  local query = ([[
 SELECT
     c.column_name,
     CASE
@@ -35,36 +59,33 @@ SELECT
     c.is_nullable,
     coalesce(pg_catalog.col_description(pg_c.oid, c.ordinal_position), '') AS description
 FROM information_schema.columns c
-JOIN pg_catalog.pg_class     pg_c ON pg_c.relname  = c.table_name
-JOIN pg_catalog.pg_namespace pg_n ON pg_n.oid       = pg_c.relnamespace
-                                  AND pg_n.nspname   = c.table_schema
-WHERE c.table_name = '%s' %s
+JOIN pg_catalog.pg_class     pg_c ON pg_c.relname = c.table_name
+JOIN pg_catalog.pg_namespace pg_n ON pg_n.oid = pg_c.relnamespace
+                                  AND pg_n.nspname = c.table_schema
+WHERE c.table_name = %s %s
 ORDER BY c.ordinal_position;
-  ]], tbl, schema_clause)
+  ]]):format(quote_literal(tbl), schema_clause)
 
-  local cmd = { "psql", db_url, "--csv", "-c", query }
-
-  local function parse(stdout)
-    local rows, first = {}, true
-    for line in stdout:gmatch("[^\r\n]+") do
-      if first then first = false  -- skip header row
-      else
-        local col, typ, nullable, desc =
-          line:match("^([^,]*),([^,]*),([^,]*),?(.*)")
-        if col and col ~= "" then
-          local detail = typ or ""
-          if nullable == "YES" then detail = detail .. " | nullable" end
-          table.insert(rows, { col = col, detail = detail, desc = desc or "" })
-        end
-      end
-    end
-    return rows
-  end
-
-  return cmd, parse
+  local spec, err = M.build_process(db_url, { format = "csv", connect_timeout = 3 })
+  if spec then spec.stdin = query end
+  return spec, M.parse_columns, err
 end
 
-function M.build_tables_cmd(db_url)
+function M.parse_columns(stdout)
+  local data = delimited.parse_csv(stdout)
+  local rows = {}
+  for index = 2, #data do
+    local row = data[index]
+    if row[1] and row[1] ~= "" then
+      local detail = row[2] or ""
+      if row[3] == "YES" then detail = detail .. " | nullable" end
+      rows[#rows + 1] = { col = row[1], detail = detail, desc = row[4] or "" }
+    end
+  end
+  return rows
+end
+
+function M.build_tables(db_url)
   local query = [[
 SELECT table_schema, table_name
 FROM information_schema.tables
@@ -79,23 +100,19 @@ AND table_name NOT LIKE '%_columnstore%'
 AND table_name NOT LIKE '%_compressed%'
 ORDER BY table_schema, table_name;
 ]]
-  local cmd = { "psql", db_url, "--csv", "-c", query }
+  local spec, err = M.build_process(db_url, { format = "csv", connect_timeout = 3 })
+  if spec then spec.stdin = query end
+  return spec, M.parse_tables, err
+end
 
-  local function parse(stdout)
-    local tables, first = {}, true
-    for line in stdout:gmatch("[^\r\n]+") do
-      if first then first = false
-      else
-        local schema, name = line:match("^([^,]*),?(.*)")
-        if name and name ~= "" then
-          table.insert(tables, { schema = schema, name = name })
-        end
-      end
-    end
-    return tables
+function M.parse_tables(stdout)
+  local data = delimited.parse_csv(stdout)
+  local tables = {}
+  for index = 2, #data do
+    local row = data[index]
+    if row[2] and row[2] ~= "" then tables[#tables + 1] = { schema = row[1], name = row[2] } end
   end
-
-  return cmd, parse
+  return tables
 end
 
 return M

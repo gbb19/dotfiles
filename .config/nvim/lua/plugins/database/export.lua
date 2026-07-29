@@ -2,19 +2,7 @@
 
 local M = {}
 
-local warned_executables = {}
-local function ensure_executable(cmd, msg_key)
-  if vim.fn.executable(cmd) ~= 1 then
-    if not warned_executables[cmd] then
-      require("core.utils").notify(msg_key)
-      warned_executables[cmd] = true
-    end
-    return false
-  end
-  return true
-end
-
-local function run_export_cmd_async(db_url, is_json, query, action_title, on_done)
+local function run_export_async(db_url, is_json, query, action_title)
   if type(db_url) == "table" then
     db_url = db_url.url or db_url[1]
   end
@@ -25,18 +13,16 @@ local function run_export_cmd_async(db_url, is_json, query, action_title, on_don
   end
 
   local shared = require("plugins.database.shared")
-  local adapter = shared.get_adapter(db_url) or "postgres"
-  local cli_tool = adapter == "sqlite" and "sqlite3" or (adapter == "mysql" and "mysql" or "psql")
-
-  if not ensure_executable(cli_tool, "db_" .. cli_tool .. "_missing") then
+  local adapter = shared.get_adapter(db_url)
+  if not adapter then
+    require("core.notify").notify("db_query_failed", "Unsupported database adapter")
     return
   end
 
   local db_service = vim.b[bufnr].db_service or ""
-  local label = db_service ~= "" and db_service
-    or (db_url:match("[?&]service=([^&#]+)") or db_url:match("^[^?#]*/([^/?#]+)") or "db")
+  local label = db_service ~= "" and db_service or shared.get_service_name(db_url)
 
-  local handle = nil
+  local handle
   local ok, fidget_progress = pcall(require, "fidget.progress")
   if ok then
     handle = fidget_progress.handle.create({
@@ -46,50 +32,66 @@ local function run_export_cmd_async(db_url, is_json, query, action_title, on_don
     })
   end
 
-  local cmd
-  if adapter == "postgres" then
-    if is_json then
-      local json_query = "SELECT json_agg(t) FROM (" .. query .. ") t;"
-      cmd = { "psql", db_url, "-t", "-A", "-c", json_query }
-    else
-      cmd = { "psql", db_url, "--csv", "-c", query }
-    end
-  elseif adapter == "mysql" then
-    if is_json then
-      cmd = { "mysql", "--json", db_url, "-e", query }
-    else
-      cmd = { "mysql", "--batch", "--raw", db_url, "-e", query }
-    end
-  elseif adapter == "sqlite" then
-    local path = db_url:gsub("^sqlite3?://", "")
-    if is_json then
-      cmd = { "sqlite3", "-json", path, query }
-    else
-      cmd = { "sqlite3", "-csv", "-header", path, query }
-    end
-  else
-    cmd = { "psql", db_url, "--csv", "-c", query }
+  local function finish(message)
+    if not handle then return end
+    handle.message = message
+    vim.defer_fn(function() pcall(function() handle:finish() end) end, 1500)
   end
 
-  vim.system(cmd, { text = true }, vim.schedule_wrap(function(result)
-    if result.code ~= 0 then
-      if handle then
-        handle.message = "Failed"
-        vim.defer_fn(function() pcall(function() handle:finish() end) end, 1500)
-      end
-      local err = result.stderr or ""
-      require("core.utils").notify("db_query_failed", err:sub(1, 200))
+  local format = adapter == "mysql" and "machine" or "csv"
+  local spec, build_error = shared.build_process(db_url, { format = format })
+  if not spec then
+    require("core.notify").notify("db_query_failed", build_error)
+    finish("Failed")
+    return
+  end
+
+  require("plugins.database.runner").run(spec, {
+    bufnr = bufnr,
+    scope = "export",
+    stdin = query,
+  }, function(result)
+    if result.output_limit then
+      require("core.notify").notify("db_output_limit")
+      finish("Stopped: output too large")
+      return
+    elseif result.timed_out then
+      require("core.notify").notify("db_query_timeout")
+      finish("Timed out")
+      return
+    elseif result.cancelled or result.missing or result.busy then
+      finish(result.cancelled and "Cancelled" or "Failed")
+      return
+    elseif result.code ~= 0 then
+      local err = require("plugins.database.uri").redact(result.stderr or "", db_url)
+      require("core.notify").notify("db_query_failed", err:sub(1, 200))
+      finish("Failed")
       return
     end
 
-    on_done(result.stdout, handle)
-  end))
+    local delimited = require("plugins.database.delimited")
+    local rows = adapter == "mysql"
+        and delimited.parse_mysql_tsv(result.stdout or "")
+      or delimited.parse_csv(result.stdout or "")
+    if #rows == 0 then
+      finish("Done: no rows")
+      return
+    end
+    local output = is_json and delimited.to_json(rows) or delimited.to_csv(rows)
+    if is_json then
+      require("core.notify").notify("db_copied_json")
+      finish("Copied JSON!")
+    else
+      require("core.notify").notify("db_copied_csv")
+      finish("Copied CSV!")
+    end
+    vim.fn.setreg("+", output)
+  end)
 end
 
 --- Copy SQL results directly to clipboard as CSV.
 --- @param get_sql_block fun(): integer, integer, string[]
---- @param confirm_prod_action fun(action_name: string, callback: function)
-function M.copy_block_as_csv(get_sql_block, confirm_prod_action)
+function M.copy_block_as_csv(get_sql_block)
   local bufnr = vim.api.nvim_get_current_buf()
   local db_url = vim.b[bufnr].db
 
@@ -111,28 +113,14 @@ function M.copy_block_as_csv(get_sql_block, confirm_prod_action)
 
   local query = table.concat(lines, "\n")
 
-  confirm_prod_action("Copy CSV results", function()
-    run_export_cmd_async(db_url, false, query, "Exporting CSV...", function(output, handle)
-      if output and output ~= "" then
-        vim.fn.setreg("+", output)
-        require("core.utils").notify("db_copied_csv")
-        if handle then
-          handle.message = "Copied CSV!"
-          vim.defer_fn(function() pcall(function() handle:finish() end) end, 1500)
-        end
-      else
-        if handle then
-          pcall(function() handle:finish() end)
-        end
-      end
-    end)
+  require("plugins.database.safety").confirm(bufnr, db_url, "Copy CSV results", function()
+    run_export_async(db_url, false, query, "Exporting CSV...")
   end)
 end
 
 --- Copy SQL results directly to clipboard as formatted JSON.
 --- @param get_sql_block fun(): integer, integer, string[]
---- @param confirm_prod_action fun(action_name: string, callback: function)
-function M.copy_block_as_json(get_sql_block, confirm_prod_action)
+function M.copy_block_as_json(get_sql_block)
   local bufnr = vim.api.nvim_get_current_buf()
   local db_url = vim.b[bufnr].db
 
@@ -154,36 +142,8 @@ function M.copy_block_as_json(get_sql_block, confirm_prod_action)
 
   local query = table.concat(lines, "\n")
 
-  confirm_prod_action("Copy JSON results", function()
-    run_export_cmd_async(db_url, true, query, "Exporting JSON...", function(output, handle)
-      if not output or output == "" then
-        if handle then pcall(function() handle:finish() end) end
-        return
-      end
-      output = vim.trim(output)
-
-      if ensure_executable("jq", "db_jq_missing") then
-        if handle then handle.message = "Formatting JSON..." end
-        vim.system({ "jq", "." }, { stdin = output, text = true }, vim.schedule_wrap(function(format_result)
-          if format_result.code == 0 and format_result.stdout then
-            output = format_result.stdout
-          end
-          vim.fn.setreg("+", output)
-          require("core.utils").notify("db_copied_json")
-          if handle then
-            handle.message = "Copied JSON!"
-            vim.defer_fn(function() pcall(function() handle:finish() end) end, 1500)
-          end
-        end))
-      else
-        vim.fn.setreg("+", output)
-        require("core.utils").notify("db_copied_json")
-        if handle then
-          handle.message = "Copied JSON!"
-          vim.defer_fn(function() pcall(function() handle:finish() end) end, 1500)
-        end
-      end
-    end)
+  require("plugins.database.safety").confirm(bufnr, db_url, "Copy JSON results", function()
+    run_export_async(db_url, true, query, "Exporting JSON...")
   end)
 end
 

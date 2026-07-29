@@ -51,9 +51,11 @@ these tools instead of assuming that all plugins use prebuilt binaries.
 - Configured SQL execution calls those CLIs directly and keeps query/EXPLAIN
   history in process-local `nofile` buffers. The configured adapters therefore
   support PostgreSQL, MySQL/MariaDB, and SQLite connections.
-- `jq`: optional JSON formatting and export support.
 - `postgres-language-server`: optional PostgreSQL LSP, installed as
   `postgres_lsp` through Mason.
+
+Connection profile format, credential handling, process limits, and cancellation
+are documented in `docs/database.md`.
 
 ## HTTP and GraphQL requests
 

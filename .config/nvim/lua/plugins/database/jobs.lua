@@ -5,6 +5,26 @@ local M = {}
 ---@type table<integer, table<string, table[]>>
 local active = {}
 
+---@param bufnr integer
+---@param scopes string[]
+---@return boolean
+function M.has_for_buf(bufnr, scopes)
+  local buffer_scopes = active[bufnr]
+  if not buffer_scopes then return false end
+  for _, scope in ipairs(scopes) do
+    if #(buffer_scopes[scope] or {}) > 0 then return true end
+  end
+  return false
+end
+
+---@param bufnr integer
+---@param scope string
+---@return integer
+function M.count(bufnr, scope)
+  local buffer_scopes = active[bufnr]
+  return buffer_scopes and #(buffer_scopes[scope] or {}) or 0
+end
+
 --- Track a background job for a buffer.
 --- @param bufnr integer
 --- @param job table
@@ -40,10 +60,12 @@ end
 --- @param scope? string
 function M.kill_for_buf(bufnr, scope)
   local buffer_scopes = active[bufnr]
-  if not buffer_scopes then return end
+  if not buffer_scopes then return 0 end
+  local count = 0
 
   local function kill_scope(scope_name)
     for _, job in ipairs(buffer_scopes[scope_name] or {}) do
+      count = count + 1
       pcall(function() job:kill(9) end)
     end
     buffer_scopes[scope_name] = nil
@@ -58,6 +80,7 @@ function M.kill_for_buf(bufnr, scope)
     end
     active[bufnr] = nil
   end
+  return count
 end
 
 function M.kill_all()

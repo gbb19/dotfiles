@@ -1,113 +1,112 @@
--- MySQL CLI adapter.
--- MySQL / MariaDB adapter for column and table metadata fetching.
+-- MySQL / MariaDB CLI adapter.
 
-local M = {}
+local M = {
+  name = "mysql",
+  quote_char = "`",
+}
 
-M.name = "mysql"
-M.quote_char = '`'
+local credentials = require("plugins.database.credentials")
+local delimited = require("plugins.database.delimited")
+local uri = require("plugins.database.uri")
 
--- Helper to parse database URL
-local function parse_url(db_url)
-  local user, pass, host, port, database =
-    db_url:match("://([^:@]+):([^@]*)@([^:/?]+):?(%d*)/([^?]*)")
-  if not user then
-    user, host, port, database =
-      db_url:match("://([^@]+)@([^:/?]+):?(%d*)/([^?]*)")
-  end
-  return {
-    user     = user,
-    password = (pass and pass ~= "") and pass or nil,
-    host     = (host and host ~= "") and host or nil,
-    port     = (port and port ~= "") and port or nil,
-    database = (database and database ~= "") and database or nil,
-  }
+local function quote_literal(value)
+  return "'" .. tostring(value or ""):gsub("\\", "\\\\"):gsub("'", "''") .. "'"
 end
 
 local function split_table_name(table_name)
-  if not table_name then return nil, nil end
-  local function strip_quotes(str)
-    if not str then return nil end
-    return str:gsub('^"', ''):gsub('"$', '')
-  end
-  if table_name:find(".", 1, true) then
-    local parts = vim.split(table_name, ".", { plain = true })
-    return strip_quotes(parts[1]), strip_quotes(parts[2])
-  end
-  return nil, strip_quotes(table_name)
+  return require("plugins.database.sql").split_table_name(table_name)
 end
 
-function M.build_column_cmd(db_url, table_name)
-  local schema, tbl = split_table_name(table_name)
-  local p = parse_url(db_url)
+local allowed_query_options = {
+  ["ssl-mode"] = "--ssl-mode=",
+  ["ssl-ca"] = "--ssl-ca=",
+  ["ssl-cert"] = "--ssl-cert=",
+  ["ssl-key"] = "--ssl-key=",
+  protocol = "--protocol=",
+  socket = "--socket=",
+}
 
-  local schema_clause = schema
-    and string.format("AND TABLE_SCHEMA = '%s'", schema)
-    or (p.database and string.format("AND TABLE_SCHEMA = '%s'", p.database) or "")
-
-  local query = string.format(
-    "SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_COMMENT "
-    .. "FROM INFORMATION_SCHEMA.COLUMNS "
-    .. "WHERE TABLE_NAME = '%s' %s ORDER BY ORDINAL_POSITION;",
-    tbl, schema_clause
-  )
+---@param db_url string
+---@param opts? { format?: "table"|"machine", connect_timeout?: integer }
+---@return table|nil
+---@return string|nil
+function M.build_process(db_url, opts)
+  opts = opts or {}
+  local parsed = uri.parse(db_url)
+  if not parsed or (parsed.scheme ~= "mysql" and parsed.scheme ~= "mariadb") then
+    return nil, "Invalid MySQL connection URI"
+  end
 
   local cmd = { "mysql" }
-  if p.user     then vim.list_extend(cmd, { "-u", p.user }) end
-  if p.password then table.insert(cmd, "-p" .. p.password) end
-  if p.host     then vim.list_extend(cmd, { "-h", p.host }) end
-  if p.port     then vim.list_extend(cmd, { "-P", p.port }) end
-  if p.database then table.insert(cmd, p.database) end
-  vim.list_extend(cmd, { "--batch", "--silent", "-e", query })
-
-  local function parse(stdout)
-    local rows, first = {}, true
-    for line in stdout:gmatch("[^\r\n]+") do
-      if first then first = false
-      else
-        local col, typ, nullable, desc =
-          line:match("^([^\t]*)\t([^\t]*)\t([^\t]*)\t?(.*)")
-        if col and col ~= "" then
-          local detail = typ or ""
-          if nullable == "YES" then detail = detail .. " | nullable" end
-          table.insert(rows, { col = col, detail = detail, desc = desc or "" })
-        end
-      end
-    end
-    return rows
+  local cleanup
+  if parsed.raw_password ~= nil then
+    local path, remove, credential_error = credentials.mysql_option_file(parsed.password or "")
+    if not path then return nil, credential_error end
+    cmd[#cmd + 1] = "--defaults-extra-file=" .. path
+    cleanup = remove
   end
+  if parsed.user and parsed.user ~= "" then cmd[#cmd + 1] = "--user=" .. parsed.user end
+  if parsed.host and parsed.host ~= "" then cmd[#cmd + 1] = "--host=" .. parsed.host end
+  if parsed.port then cmd[#cmd + 1] = "--port=" .. parsed.port end
+  if parsed.path and parsed.path ~= "" then cmd[#cmd + 1] = "--database=" .. parsed.path end
+  if opts.connect_timeout then cmd[#cmd + 1] = "--connect-timeout=" .. tostring(opts.connect_timeout) end
+  for key, prefix in pairs(allowed_query_options) do
+    if parsed.query[key] and parsed.query[key] ~= "" then cmd[#cmd + 1] = prefix .. parsed.query[key] end
+  end
+  cmd[#cmd + 1] = "--batch"
+  if opts.format == "table" then cmd[#cmd + 1] = "--table" end
 
-  return cmd, parse
+  return { cmd = cmd, cleanup = cleanup, db_url = db_url }
 end
 
-function M.build_tables_cmd(db_url)
-  local p = parse_url(db_url)
+function M.build_column(db_url, table_name)
+  local schema, tbl = split_table_name(table_name)
+  local parsed = uri.parse(db_url) or {}
+  local schema_name = schema or parsed.path
+  local schema_clause = schema_name and schema_name ~= ""
+      and ("AND TABLE_SCHEMA = " .. quote_literal(schema_name))
+    or ""
+  local query = "SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_COMMENT "
+    .. "FROM INFORMATION_SCHEMA.COLUMNS "
+    .. "WHERE TABLE_NAME = " .. quote_literal(tbl) .. " " .. schema_clause
+    .. " ORDER BY ORDINAL_POSITION;"
+
+  local spec, err = M.build_process(db_url, { format = "machine", connect_timeout = 3 })
+  if spec then spec.stdin = query end
+  return spec, M.parse_columns, err
+end
+
+function M.parse_columns(stdout)
+  local data = delimited.parse_mysql_tsv(stdout)
+  local rows = {}
+  for index = 2, #data do
+    local row = data[index]
+    if row[1] and row[1] ~= "" then
+      local detail = row[2] or ""
+      if row[3] == "YES" then detail = detail .. " | nullable" end
+      rows[#rows + 1] = { col = row[1], detail = detail, desc = row[4] or "" }
+    end
+  end
+  return rows
+end
+
+function M.build_tables(db_url)
   local query = "SELECT TABLE_SCHEMA, TABLE_NAME FROM INFORMATION_SCHEMA.TABLES "
     .. "WHERE TABLE_SCHEMA NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys') "
     .. "ORDER BY TABLE_SCHEMA, TABLE_NAME;"
+  local spec, err = M.build_process(db_url, { format = "machine", connect_timeout = 3 })
+  if spec then spec.stdin = query end
+  return spec, M.parse_tables, err
+end
 
-  local cmd = { "mysql" }
-  if p.user     then vim.list_extend(cmd, { "-u", p.user }) end
-  if p.password then table.insert(cmd, "-p" .. p.password) end
-  if p.host     then vim.list_extend(cmd, { "-h", p.host }) end
-  if p.port     then vim.list_extend(cmd, { "-P", p.port }) end
-  if p.database then table.insert(cmd, p.database) end
-  vim.list_extend(cmd, { "--batch", "--silent", "-e", query })
-
-  local function parse(stdout)
-    local tables, first = {}, true
-    for line in stdout:gmatch("[^\r\n]+") do
-      if first then first = false
-      else
-        local schema, name = line:match("^([^\t]*)\t?(.*)")
-        if name and name ~= "" then
-          table.insert(tables, { schema = schema, name = name })
-        end
-      end
-    end
-    return tables
+function M.parse_tables(stdout)
+  local data = delimited.parse_mysql_tsv(stdout)
+  local tables = {}
+  for index = 2, #data do
+    local row = data[index]
+    if row[2] and row[2] ~= "" then tables[#tables + 1] = { schema = row[1], name = row[2] } end
   end
-
-  return cmd, parse
+  return tables
 end
 
 return M

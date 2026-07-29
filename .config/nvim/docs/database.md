@@ -1,0 +1,85 @@
+# Database workflow
+
+The database tooling is a small Neovim-native client backed by the installed
+`psql`, `mysql`, or `sqlite3` executable. Query, export, metadata, connection
+test, and EXPLAIN operations all use the same bounded process runner. Results
+remain process-local `nofile` buffers and are never written as result files.
+
+## Connection profiles
+
+Put a `.db` file inside the trusted workspace:
+
+```text
+development=postgresql://app@localhost/app_development
+local_mysql=mysql://app@localhost:3306/app_development
+local_sqlite=sqlite:///absolute/path/to/app.db
+```
+
+The search stops at the current workspace root. PostgreSQL service URIs and
+credentials supplied through the clients' standard configuration remain
+supported.
+
+An inline URI password is accepted only when `.db` has no group or world
+permission bits. On macOS or Linux:
+
+```sh
+chmod 600 .db
+```
+
+Inline passwords are removed from process arguments. The client creates a
+mode-`0600` credential file under Neovim's private process runtime directory,
+passes only that file's path to the CLI, and removes it on completion, timeout,
+or cancellation. Prefer `pg_service.conf`/`.pgpass` or MySQL option files when
+credentials should not live in the repository at all.
+
+## Resource limits
+
+Defaults protect the Neovim process from an accidental query returning an
+unbounded result:
+
+- output: 8 MiB per database process;
+- query/export/EXPLAIN timeout: 30 seconds;
+- result history: 10 buffers per SQL source;
+- metadata timeout/output: 10 seconds and 2 MiB;
+- connection test timeout: 5 seconds.
+
+Only one user-triggered query/export/EXPLAIN process may run per SQL buffer,
+and metadata concurrency is capped at four processes per buffer.
+
+Override the user-facing limits before the database module loads:
+
+```lua
+vim.g.database_max_output_bytes = 16 * 1024 * 1024
+vim.g.database_query_timeout_ms = 60000
+vim.g.database_max_history = 20
+```
+
+`<leader>rk` cancels active query, export, and EXPLAIN processes for the SQL
+buffer. Closing the source buffer or Neovim also terminates tracked processes.
+
+CSV and JSON clipboard export use the same escaped tabular stream on every
+adapter. JSON cell values are therefore encoded as strings so identifiers such
+as `001` are not silently coerced to numbers.
+
+The output limit is applied while stdout/stderr are arriving, before the full
+response is materialized. This matters because a result can otherwise exist
+simultaneously as process output, split Lua strings, an original-lines cache,
+and a Neovim buffer; retained history multiplies that memory cost.
+
+## Safety boundaries
+
+- Every execution path checks the profile, service, and URI for a production
+  marker and requires typing `yes`.
+- `EXPLAIN ANALYZE` accepts only conservatively classified read-oriented SQL;
+  write/DDL keywords, including write CTEs, are rejected. PostgreSQL/MySQL run
+  it in a read-only transaction that is rolled back, while SQLite enables
+  `query_only` in the dedicated CLI process.
+- SQL is sent over stdin using an argv array, not through a shell.
+- Metadata identifiers are SQL-literal escaped and CSV/TSV output is parsed
+  with quote/escape awareness.
+- PostgreSQL starts with `-X`, so project/user `psqlrc` behavior cannot alter
+  these non-interactive commands.
+
+This is an application guardrail, not a database authorization boundary. Use a
+read-only database role for production inspection and enforce statement/resource
+limits on the database server as the final control.

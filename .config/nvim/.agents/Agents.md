@@ -272,7 +272,12 @@ optional-feature warning
   `<Plug>` สำหรับทุก personal-config mapping
 - Database tooling ใช้ `<leader>re` เปลี่ยน environment และ result buffer ใช้
   `<leader>bd` ลบ in-memory result; history อยู่เฉพาะ process และไม่มี result
-  file บน disk อย่านำ legacy `<leader>rs` หรือ `<leader>rq` กลับมา
+  file บน disk อย่านำ legacy `<leader>rs` หรือ `<leader>rq` กลับมา;
+  query/export/EXPLAIN/metadata/connection test ต้องผ่าน bounded runner เดียวกัน,
+  password ห้ามอยู่ใน argv/environment และ credential file ชั่วคราวต้องสร้าง
+  เป็น `0600` แล้ว cleanup ทุก terminal path; `<leader>rk` ยกเลิก process ได้,
+  production guard ต้องตรวจ profile/service/URL ที่ execution boundary และ
+  `EXPLAIN ANALYZE` ต้องปฏิเสธ SQL ที่ไม่ใช่ read-only แบบ conservative
 - หลีกเลี่ยงการ override global API ด้วย logic ของ plugin เฉพาะ domain
 - ข้อความผู้ใช้ที่ใช้ซ้ำลงทะเบียนใน `core.notify.messages`
 - raw error detail จาก external process ส่งเป็น argument ให้ notification

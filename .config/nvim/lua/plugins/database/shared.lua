@@ -6,7 +6,7 @@
 local M = {}
 local state = require("plugins.database.state")
 local sql = require("plugins.database.sql")
-local jobs = require("plugins.database.jobs")
+local runner = require("plugins.database.runner")
 
 -- ---------------------------------------------------------------------------
 -- Adapter Registry
@@ -94,23 +94,6 @@ function M.resolve_alias_in_buf(bufnr, alias)
   return sql.resolve_alias(block_lines, alias)
 end
 
--- Helper to warn if an executable is missing (once per session per tool)
-local warned_executables = {}
-local function ensure_executable(cmd_name)
-  if vim.fn.executable(cmd_name) ~= 1 then
-    if not warned_executables[cmd_name] then
-      local msg_key = "db_" .. cmd_name .. "_missing"
-      if cmd_name == "sqlite3" then
-        msg_key = "db_sqlite_missing"
-      end
-      require("core.utils").notify(msg_key)
-      warned_executables[cmd_name] = true
-    end
-    return false
-  end
-  return true
-end
-
 -- ---------------------------------------------------------------------------
 -- Quoting helper
 -- ---------------------------------------------------------------------------
@@ -169,29 +152,25 @@ function M.fetch_columns_async(db_url, table_name, bufnr, on_done)
     return
   end
 
-  local cmd, parse_fn = adapter.build_column_cmd(db_url, table_name)
-  if not cmd or #cmd == 0 then
+  local spec, parse_fn = adapter.build_column(db_url, table_name)
+  if not spec then
     on_done(nil)
     return
   end
 
-  if not ensure_executable(cmd[1]) then
-    on_done(nil)
-    return
-  end
-
-  local job
-  job = vim.system(cmd, { text = true }, vim.schedule_wrap(function(result)
-    jobs.untrack(bufnr, job)
-
-    if result.code ~= 0 or not result.stdout or result.stdout == "" then
+  runner.run(spec, {
+    bufnr = bufnr,
+    scope = "metadata",
+    stdin = spec.stdin,
+    max_output_bytes = 2 * 1024 * 1024,
+    timeout_ms = 10000,
+  }, function(result)
+    if result.code ~= 0 or result.output_limit or result.timed_out or not result.stdout or result.stdout == "" then
       on_done(nil)
       return
     end
     on_done(parse_fn(result.stdout))
-  end))
-
-  jobs.track(bufnr, job)
+  end)
 end
 
 --- Fetch all database tables asynchronously.
@@ -213,29 +192,25 @@ function M.fetch_tables_async(db_url, bufnr, on_done)
     return
   end
 
-  local cmd, parse_fn = adapter.build_tables_cmd(db_url)
-  if not cmd or #cmd == 0 then
+  local spec, parse_fn = adapter.build_tables(db_url)
+  if not spec then
     on_done(nil)
     return
   end
 
-  if not ensure_executable(cmd[1]) then
-    on_done(nil)
-    return
-  end
-
-  local job
-  job = vim.system(cmd, { text = true }, vim.schedule_wrap(function(result)
-    jobs.untrack(bufnr, job)
-
-    if result.code ~= 0 or not result.stdout or result.stdout == "" then
+  runner.run(spec, {
+    bufnr = bufnr,
+    scope = "metadata",
+    stdin = spec.stdin,
+    max_output_bytes = 2 * 1024 * 1024,
+    timeout_ms = 10000,
+  }, function(result)
+    if result.code ~= 0 or result.output_limit or result.timed_out or not result.stdout or result.stdout == "" then
       on_done(nil)
       return
     end
     on_done(parse_fn(result.stdout))
-  end))
-
-  jobs.track(bufnr, job)
+  end)
 end
 
 -- ---------------------------------------------------------------------------
@@ -325,25 +300,16 @@ function M.set_user_closed(sql_path, closed)
   return require("plugins.database.results").set_user_closed(sql_path, closed)
 end
 
---- Build CLI command for executing query based on database adapter with strict error stop flags.
-function M.build_cli_cmd(db_url)
+---Build a credential-safe CLI process specification.
+---@param db_url string|table
+---@param opts? table
+---@return table|nil
+---@return string|nil
+function M.build_process(db_url, opts)
   db_url = type(db_url) == "table" and (db_url.url or db_url[1] or "") or tostring(db_url)
-  local adapter = M.get_adapter(db_url)
-  if adapter == "postgres" then
-    return { "psql", "-v", "ON_ERROR_STOP=1", db_url }
-  elseif adapter == "mysql" then
-    return { "mysql", "--abort-on-error", "--table", db_url }
-  elseif adapter == "sqlite" then
-    local path = db_url:gsub("^sqlite3?://", "")
-    return { "sqlite3", "-bail", "-header", "-column", path }
-  elseif adapter == "duckdb" then
-    local path = db_url:gsub("^duckdb://", "")
-    return { "duckdb", "-bail", path }
-  elseif adapter == "mssql" or adapter == "sqlserver" then
-    return { "sqlcmd", "-b", db_url }
-  else
-    return { "psql", "-v", "ON_ERROR_STOP=1", db_url }
-  end
+  local adapter = adapters[M.get_adapter(db_url)]
+  if not adapter then return nil, "Unsupported database adapter" end
+  return adapter.build_process(db_url, opts)
 end
 
 return setmetatable(M, {

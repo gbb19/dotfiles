@@ -24,10 +24,12 @@ The suite currently covers:
   availability.
 - Static and live Snacks resume-state behavior plus clear-search arguments.
 - Database tooling's in-memory `nofile` result ownership/history, source-pane
-  restoration, dependency cycles, SQL parsing/export behavior, normal and
-  visual execution mappings, immediate SQL-buffer loading, and buffer-local
-  keymap contracts including `<leader>re` environment switching and
-  `<leader>bd` result deletion.
+  restoration, bounded history/process output/timeouts/concurrency, private
+  credential-file cleanup, argv redaction, production and read-only EXPLAIN
+  guards, URI and quoted CSV/TSV parsing, dependency cycles, SQL parsing/export
+  behavior, normal and visual execution mappings, immediate SQL-buffer loading,
+  and buffer-local keymap contracts including `<leader>re` environment
+  switching, `<leader>rk` cancellation, and `<leader>bd` result deletion.
 - Native LSP configuration, Mason server-name validity, SQL completion context,
   and cross-buffer completion-cache isolation.
 - Kulala options, HTTP-buffer keymaps, public/private environment inheritance,

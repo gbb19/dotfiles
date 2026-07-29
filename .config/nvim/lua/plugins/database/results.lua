@@ -54,6 +54,24 @@ local function compact_owner(owner)
   return owner
 end
 
+local function history_limit()
+  local configured = tonumber(vim.g.database_max_history)
+  if configured and configured >= 1 then return math.floor(configured) end
+  return 10
+end
+
+local function enforce_history_limit(owner)
+  state.is_deleting_result = true
+  while #owner.entries > history_limit() do
+    local expired = table.remove(owner.entries, 1)
+    state.entries_by_buf[expired.bufnr] = nil
+    if vim.api.nvim_buf_is_valid(expired.bufnr) then
+      pcall(vim.api.nvim_buf_delete, expired.bufnr, { force = true })
+    end
+  end
+  state.is_deleting_result = false
+end
+
 ---@param source_buf? integer
 ---@param source_path? string
 ---@param create? boolean
@@ -248,6 +266,7 @@ function M.create(opts)
   vim.bo[entry.bufnr].readonly = true
 
   if opts.open ~= false then M.show(entry) end
+  enforce_history_limit(owner)
   return entry
 end
 

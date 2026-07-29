@@ -28,6 +28,7 @@ for script in \
   tests/database_statusline.lua \
   tests/database_dependencies.lua \
   tests/database_sql.lua \
+  tests/database_security.lua \
   tests/database_runtime.lua \
   tests/database_immediate_load.lua \
   tests/lsp_config.lua \

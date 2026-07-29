@@ -21,49 +21,77 @@ function M.run(verbose, get_sql_block, flash_highlight)
   if not lines or #lines == 0 then return end
   local query_text = table.concat(lines, "\n")
 
-  flash_highlight(bufnr, start_line, end_line)
+  local safety = require("plugins.database.safety")
+  if not safety.is_explain_safe(query_text) then
+    require("core.notify").notify("db_explain_unsafe")
+    return
+  end
 
   local shared = require("plugins.database.shared")
-  local adapter = shared.get_adapter(db_url) or "postgres"
+  local adapter = shared.get_adapter(db_url)
+  if not adapter then
+    require("core.notify").notify("db_query_failed", "Unsupported database adapter")
+    return
+  end
 
+  local query_body = vim.trim(query_text):gsub(";%s*$", "")
   local explain_sql
   if adapter == "postgres" then
-    explain_sql = verbose and ("EXPLAIN (ANALYZE, COSTS, VERBOSE, BUFFERS) " .. query_text)
-      or ("EXPLAIN (ANALYZE, COSTS, BUFFERS) " .. query_text)
+    local statement = verbose and ("EXPLAIN (ANALYZE, COSTS, VERBOSE, BUFFERS) " .. query_body)
+      or ("EXPLAIN (ANALYZE, COSTS, BUFFERS) " .. query_body)
+    explain_sql = "BEGIN TRANSACTION READ ONLY;\n" .. statement .. ";\nROLLBACK;"
   elseif adapter == "mysql" then
-    explain_sql = "EXPLAIN ANALYZE " .. query_text
+    explain_sql = "START TRANSACTION READ ONLY;\nEXPLAIN ANALYZE " .. query_body .. ";\nROLLBACK;"
   elseif adapter == "sqlite" then
-    explain_sql = "EXPLAIN QUERY PLAN " .. query_text
+    explain_sql = "PRAGMA query_only=ON;\nEXPLAIN QUERY PLAN " .. query_body .. ";"
   else
     explain_sql = "EXPLAIN ANALYZE " .. query_text
   end
 
-  local db_service = vim.b[bufnr].db_service or ""
-  local label = db_service ~= "" and db_service
-    or (db_url:match("[?&]service=([^&#]+)") or db_url:match("^[^?#]*/([^/?#]+)") or "db")
+  local function execute()
+    flash_highlight(bufnr, start_line, end_line)
 
-  local handle = nil
-  local ok, fidget_progress = pcall(require, "fidget.progress")
-  if ok then
-    handle = fidget_progress.handle.create({
-      title      = string.format("DB [%s]", label),
-      message    = verbose and "Analyzing performance (EXPLAIN VERBOSE)..." or "Analyzing performance (EXPLAIN)...",
-      lsp_client = { name = "Database" },
-    })
-  end
+    local db_service = vim.b[bufnr].db_service or ""
+    local label = db_service ~= "" and db_service or shared.get_service_name(db_url)
 
-  local cmd = shared.build_cli_cmd(db_url)
-  local start_time = vim.uv.hrtime()
+    local handle
+    local ok, fidget_progress = pcall(require, "fidget.progress")
+    if ok then
+      handle = fidget_progress.handle.create({
+        title = string.format("DB [%s]", label),
+        message = verbose and "Analyzing performance (EXPLAIN VERBOSE)..." or "Analyzing performance (EXPLAIN)...",
+        lsp_client = { name = "Database" },
+      })
+    end
 
-  vim.system(cmd, { stdin = explain_sql, text = true }, vim.schedule_wrap(function(result)
+    local spec, build_error = shared.build_process(db_url, { format = "table" })
+    if not spec then
+      require("core.notify").notify("db_query_failed", build_error)
+      if handle then pcall(function() handle:finish() end) end
+      return
+    end
+    local start_time = vim.uv.hrtime()
+
+    require("plugins.database.runner").run(spec, {
+      bufnr = bufnr,
+      scope = "explain",
+      stdin = explain_sql,
+    }, function(result)
     local elapsed = (vim.uv.hrtime() - start_time) / 1e9
     local runtime_str = string.format("%.3fs", elapsed)
 
-    if result.code ~= 0 then
-      local err_msg = (result.stderr and result.stderr ~= "") and result.stderr or "EXPLAIN analysis failed."
-      require("core.utils").notify("db_query_failed", err_msg:sub(1, 300))
+    if result.output_limit or result.timed_out or result.cancelled or result.code ~= 0 then
+      local key = result.output_limit and "db_output_limit"
+        or (result.timed_out and "db_query_timeout" or nil)
+      if key then
+        require("core.notify").notify(key)
+      elseif not result.cancelled and not result.missing and not result.busy then
+        local err_msg = (result.stderr and result.stderr ~= "") and result.stderr or "EXPLAIN analysis failed."
+        err_msg = require("plugins.database.uri").redact(err_msg, db_url)
+        require("core.notify").notify("db_query_failed", err_msg:sub(1, 300))
+      end
       if handle then
-        handle.message = "Failed (" .. runtime_str .. ")"
+        handle.message = result.cancelled and "Cancelled" or ("Failed (" .. runtime_str .. ")")
         vim.defer_fn(function() pcall(function() handle:finish() end) end, 1500)
       end
       return
@@ -83,6 +111,8 @@ function M.run(verbose, get_sql_block, flash_highlight)
       if trimmed ~= "QUERY PLAN"
         and not trimmed:match("^[-+%s]+$")
         and not trimmed:match("^%(%d+%s+rows?%)$")
+        and trimmed ~= "BEGIN"
+        and trimmed ~= "ROLLBACK"
         and trimmed ~= ""
       then
         table.insert(clean_tree_lines, l)
@@ -205,7 +235,10 @@ function M.run(verbose, get_sql_block, flash_highlight)
         vim.cmd([[highlight default link ExplainSection Statement]])
       end)
     end
-  end))
+    end)
+  end
+
+  safety.confirm(bufnr, db_url, "Run EXPLAIN ANALYZE", execute)
 end
 
 return M

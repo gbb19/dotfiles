@@ -31,6 +31,7 @@ function M.setup_sql(args, handlers)
   vim.keymap.set("n", "<leader>ri", require("plugins.database.picker").inspect_tables, vim.tbl_extend("force", opts, { desc = "Inspect DB Schema & Tables (View Only)" }))
   vim.keymap.set("n", "<leader>rh", require("plugins.database.history").switch_result_history, vim.tbl_extend("force", opts, { desc = "Query Result History" }))
   vim.keymap.set("n", "<leader>rx", require("plugins.database.history").clear_all_results, vim.tbl_extend("force", opts, { desc = "Clear Query History" }))
+  vim.keymap.set("n", "<leader>rk", function() require("plugins.database.runner").cancel(bufnr) end, vim.tbl_extend("force", opts, { desc = "Cancel Database Query" }))
 end
 
 local function map_result_history(direction)
