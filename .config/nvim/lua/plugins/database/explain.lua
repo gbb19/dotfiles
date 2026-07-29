@@ -115,6 +115,7 @@ function M.run(verbose, get_sql_block, flash_highlight)
     end
 
     local raw_output = (result.stdout and result.stdout ~= "") and result.stdout or "No explain output"
+    local output_bytes = #(result.stdout or "")
     local output_lines = vim.split(raw_output, "\n", { plain = true })
 
     local clean_tree_lines = {}
@@ -206,6 +207,7 @@ function M.run(verbose, get_sql_block, flash_highlight)
       title = tag,
       lines = report_lines,
       runtime = string.format("%.3fs", elapsed),
+      output_bytes = output_bytes,
       filetype = "database_explain",
       open = result_manager.is_source_active(bufnr),
       request = request,

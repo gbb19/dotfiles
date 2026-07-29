@@ -65,7 +65,13 @@ check(statusline.runtime() == "Exec: 0.125s", "result runtime should be formatte
 check(vim.b[result_buf].db_runtime == nil, "rendering runtime must not mutate buffer state")
 
 vim.b[result_buf].db_runtime = "0.500s"
-check(statusline.runtime() == "Exec: 0.500s", "preformatted runtime should take precedence")
+vim.b[result_buf].db_output_bytes = 1536
+check(
+  statusline.runtime() == "Exec: 0.500s | Output: 1.5 KiB",
+  "runtime and output size should share the result winbar"
+)
+check(statusline.format_bytes(0) == "0 B", "zero-byte output formatting changed")
+check(statusline.format_bytes(1024 * 1024) == "1.00 MiB", "MiB output formatting changed")
 
 vim.bo[result_buf].filetype = "lua"
 check(statusline.target_buffer() == nil, "unrelated buffers should not resolve a Database target")

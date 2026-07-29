@@ -21,6 +21,7 @@ local M = {}
 ---@field title string
 ---@field filetype "database_result"|"database_explain"
 ---@field runtime string
+---@field output_bytes integer
 ---@field owner DatabaseResultOwner
 
 ---@type table<string, DatabaseResultOwner>

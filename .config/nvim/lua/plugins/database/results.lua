@@ -265,6 +265,7 @@ end
 ---  title?: string,
 ---  lines: string[],
 ---  runtime?: string,
+---  output_bytes?: integer,
 ---  filetype?: "database_result"|"database_explain",
 ---  open?: boolean,
 ---  request?: DatabaseResultRequest,
@@ -282,6 +283,7 @@ function M.create(opts)
     title = vim.trim(tostring(opts.title or "query")),
     filetype = opts.filetype == "database_explain" and "database_explain" or "database_result",
     runtime = tostring(opts.runtime or ""),
+    output_bytes = math.max(0, math.floor(tonumber(opts.output_bytes) or 0)),
     owner = owner,
   }
   if entry.title == "" then entry.title = "query" end
@@ -307,6 +309,7 @@ function M.create(opts)
   vim.b[entry.bufnr].sql_source_buf = owner.source_buf
   vim.b[entry.bufnr].sql_source_path = owner.source_path
   vim.b[entry.bufnr].db_runtime = entry.runtime
+  vim.b[entry.bufnr].db_output_bytes = entry.output_bytes
   vim.b[entry.bufnr].original_lines = vim.deepcopy(opts.lines)
   vim.api.nvim_buf_set_lines(entry.bufnr, 0, -1, false, opts.lines)
   vim.bo[entry.bufnr].filetype = entry.filetype

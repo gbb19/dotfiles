@@ -160,6 +160,7 @@ function M.run_query_async(db_url, query_text, bufnr, query_snippet)
 
       local stderr = vim.trim(result.stderr or "")
       local stdout = vim.trim(result.stdout or "")
+      local output_bytes = #(result.stdout or "")
       local has_error = result.code ~= 0
         or stderr:find("ERROR:", 1, true) or stderr:find("Error:", 1, true) or stderr:find("FATAL:", 1, true)
         or stdout:find("ERROR:", 1, true) or stdout:find("Error:", 1, true) or stdout:find("FATAL:", 1, true)
@@ -177,7 +178,10 @@ function M.run_query_async(db_url, query_text, bufnr, query_snippet)
         or stdout:match("^INSERT %d+") or stdout:match("^DELETE %d+$")
       then
         release_request()
-        local detail = stdout ~= "" and (stdout .. " | Exec: " .. runtime_str) or ("Exec: " .. runtime_str)
+        local size = require("plugins.database.statusline").format_bytes(output_bytes)
+        local detail = stdout ~= ""
+            and (stdout .. " | Exec: " .. runtime_str .. " | Output: " .. size)
+          or ("Exec: " .. runtime_str .. " | Output: " .. size)
         require("core.notify").notify("db_query_success_empty", detail)
         finish("Done (" .. runtime_str .. ")")
         return
@@ -189,6 +193,7 @@ function M.run_query_async(db_url, query_text, bufnr, query_snippet)
         title = query_snippet,
         lines = output_lines(result.stdout),
         runtime = runtime_str,
+        output_bytes = output_bytes,
         filetype = "database_result",
         open = bufnr ~= nil and result_manager.is_source_active(bufnr),
         request = request,

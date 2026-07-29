@@ -7,6 +7,15 @@ local result_filetypes = {
   database_explain = true,
 }
 
+---@param bytes number
+---@return string
+function M.format_bytes(bytes)
+  bytes = math.max(0, math.floor(tonumber(bytes) or 0))
+  if bytes < 1024 then return ("%d B"):format(bytes) end
+  if bytes < 1024 * 1024 then return ("%.1f KiB"):format(bytes / 1024) end
+  return ("%.2f MiB"):format(bytes / (1024 * 1024))
+end
+
 local function is_production(name)
   return type(name) == "string" and name:lower():find("prod", 1, true) ~= nil
 end
@@ -97,7 +106,14 @@ function M.runtime()
     local raw_runtime = tonumber(vim.b[bufnr].db.runtime)
     if raw_runtime then runtime = string.format("%.3fs", raw_runtime) end
   end
-  return type(runtime) == "string" and runtime ~= "" and ("Exec: " .. runtime) or ""
+  if type(runtime) ~= "string" or runtime == "" then return "" end
+
+  local output_bytes = tonumber(vim.b[bufnr].db_output_bytes)
+  if output_bytes == nil and type(vim.b[bufnr].db) == "table" then
+    output_bytes = tonumber(vim.b[bufnr].db.output_bytes)
+  end
+  local output = output_bytes and (" | Output: " .. M.format_bytes(output_bytes)) or ""
+  return "Exec: " .. runtime .. output
 end
 
 return M

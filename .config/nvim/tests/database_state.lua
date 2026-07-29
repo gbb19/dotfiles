@@ -28,6 +28,7 @@ local first = results.create({
   title = "select users",
   lines = { "id | name", "---+-----", "1  | Ada" },
   runtime = "0.125s",
+  output_bytes = 42,
   filetype = "database_result",
   open = false,
 })
@@ -54,6 +55,7 @@ check(first.counter == 1 and second.counter == 2, "result counters should be mon
 check(results.active_for_source(sql_buf) == second, "the newest result should become active")
 check(#history.get_results(sql_buf) == 2, "in-memory history should contain both results")
 check(vim.b[first.bufnr].db_runtime == "0.125s", "runtime metadata should be stored on the result buffer")
+check(vim.b[first.bufnr].db_output_bytes == 42, "output-size metadata should be stored on the result buffer")
 check(
   vim.deep_equal(vim.b[first.bufnr].original_lines, { "id | name", "---+-----", "1  | Ada" }),
   "untruncated result lines should remain available to cell actions"

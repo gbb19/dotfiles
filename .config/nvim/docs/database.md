@@ -51,6 +51,8 @@ clipboard unpredictably. Metadata concurrency is capped at four per buffer.
 Each result-producing request reserves its sequence number when it starts.
 History therefore follows launch order even when later queries finish first,
 and a late older result cannot replace the newest requested result in the pane.
+The result winbar shows both execution time and raw CLI output size, for example
+`Exec: 0.125s | Output: 42.3 KiB`.
 
 Override the user-facing limits before the database module loads:
 
