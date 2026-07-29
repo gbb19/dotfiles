@@ -1,34 +1,30 @@
 local M = {}
 
----@type table<string, any>
-M.query_handles = {}
+---@class DadbodResultOwner
+---@field key string
+---@field source_buf integer|nil
+---@field source_path string
+---@field counter integer
+---@field entries DadbodResultEntry[]
+---@field active DadbodResultEntry|nil
 
----@type table<string, integer>
-M.sql_source_by_output = {}
+---@class DadbodResultEntry
+---@field bufnr integer
+---@field counter integer
+---@field title string
+---@field filetype "dbout"|"explain"
+---@field runtime string
+---@field owner DadbodResultOwner
 
----@type table<string, string>
-M.last_result_by_sql = {}
+---@type table<string, DadbodResultOwner>
+M.owners = {}
 
----@type string|nil
-M.last_dbout_dir = nil
+---@type table<integer, DadbodResultEntry>
+M.entries_by_buf = {}
 
 ---@type table<string, boolean>
 M.user_closed_by_sql = {}
 
 M.is_deleting_result = false
-
----Update or invalidate the cached last result for an SQL source file.
----@param sql_path string|nil
----@param result_path string|nil
-function M.update_last_result(sql_path, result_path)
-  if not sql_path or sql_path == "" then
-    return
-  end
-  if result_path and result_path ~= "" and vim.fn.filereadable(result_path) == 1 then
-    M.last_result_by_sql[sql_path] = result_path
-  else
-    M.last_result_by_sql[sql_path] = nil
-  end
-end
 
 return M

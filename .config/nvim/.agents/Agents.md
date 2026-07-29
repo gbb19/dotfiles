@@ -249,9 +249,10 @@ nvim-treesitter main ต้องใช้:
   เปลี่ยน และห้าม throw Lua error ให้ผู้ใช้เห็น stack trace; `DirChangedPre`
   ต้อง save source session ก่อนเปลี่ยน cwd และ modified buffers ต้อง block
   การเปลี่ยน cwd; canonical path ใต้ private process-scoped `stdpath("run")`
-  เป็น internal artifact ไม่ใช่ workspace transition เพื่อให้ generated
-  preview เช่น Dadbod `.dbout` อยู่ใน UI เดิม แต่ต้อง resolve existing symlink
-  ก่อนตรวจเพื่อไม่ให้ symlink ที่ชี้ออกนอก runtime bypass boundary
+  เป็น internal artifact ไม่ใช่ workspace transition สำหรับไฟล์ชั่วคราวที่
+  config/plugin เป็นเจ้าของ แต่ต้อง resolve existing symlink ก่อนตรวจเพื่อ
+  ไม่ให้ symlink ที่ชี้ออกนอก runtime bypass boundary; Dadbod result ปกติเป็น
+  unlisted `nofile` buffer และต้องไม่สร้างไฟล์ `.dbout`
 - persistent trust update ต้อง lock, re-read และ atomic replace เพื่อไม่ให้
   Neovim หลาย instance ทำ lost update; session-only trust ต้องใช้ single-use
   grant ที่ consume และล้างจาก environment ก่อน plugin setup
@@ -269,8 +270,8 @@ optional-feature warning
 - ตรวจ duplicate/conflict ใน mode และ scope ที่เกี่ยวข้อง; ไม่จำเป็นต้องใช้
   `<Plug>` สำหรับทุก personal-config mapping
 - Dadbod ใช้ `<leader>re` เปลี่ยน database environment และ dbout buffer ใช้
-  `<leader>bd` ลบ result พร้อมไฟล์ history; อย่านำ legacy `<leader>rs` หรือ
-  `<leader>rq` กลับมา
+  `<leader>bd` ลบ in-memory result; history อยู่เฉพาะ process และไม่มี result
+  file บน disk อย่านำ legacy `<leader>rs` หรือ `<leader>rq` กลับมา
 - หลีกเลี่ยงการ override global API ด้วย logic ของ plugin เฉพาะ domain
 - ข้อความผู้ใช้ที่ใช้ซ้ำลงทะเบียนใน `core.notify.messages`
 - raw error detail จาก external process ส่งเป็น argument ให้ notification
@@ -298,7 +299,8 @@ terminal buffers รองรับผ่าน `sessionoptions` ของ auto-
 Kulala UI session restoration ถูกปิดไว้เพื่อหลีกเลี่ยง ordering ระหว่าง
 filetype lazy loading กับ auto-session และ `kulala_ui`/`kulala_ws_input`
 รวมถึง generated `kulala_result` buffers ถูกปิดก่อน save session ส่วน runtime
-globals ของ `kulala-core` persist แยกจาก editor session
+globals ของ `kulala-core` persist แยกจาก editor session Dadbod `dbout` และ
+`explain` เป็น transient `nofile` buffers และต้องถูกปิดก่อน save เช่นกัน
 
 ## 11. Definition of Done
 

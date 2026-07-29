@@ -9,23 +9,17 @@ vim.pack.add({
   "https://github.com/tpope/vim-dadbod",
 })
 
--- Suppress dadbod's built-in 'DB: Running query...' / 'DB: Query finished' echo messages
--- so we can replace them with Fidget spinner progress instead.
+-- Keep manual :DB compatibility quiet; configured keymaps use the in-memory
+-- CLI runner and Fidget progress instead.
 vim.g.db_ui_disable_info_notifications = 1
 
 local M = {}
-local state = require("plugins.dadbod.state")
 
 -- Create custom setup autocommand group
 local group = vim.api.nvim_create_augroup("DadbodCustomSetup", { clear = true })
 
 function M.show_table_detail()
   return require("plugins.dadbod.hover").show_table_detail()
-end
-
---- Updates or invalidates the cached last dbout file path for a SQL buffer
-function M.update_last_result(sql_path, result_path)
-  state.update_last_result(sql_path, result_path)
 end
 
 function M.open_last_result()
@@ -49,7 +43,7 @@ require("plugins.dadbod.autocmds").setup({
   setup_sql = setup_sql_buffer,
 })
 
--- Force Neovim to always route *.dbout files to the "dbout" filetype.
+-- Keep manually opened legacy/upstream *.dbout files compatible with result tools.
 vim.filetype.add({
   pattern = {
     [".*%.dbout"] = "dbout",
@@ -66,17 +60,17 @@ M.inspect_tables = function() require("plugins.dadbod.picker").inspect_tables() 
 M.switch_result_history = function() require("plugins.dadbod.history").switch_result_history() end
 M.clear_all_results = function() require("plugins.dadbod.history").clear_all_results() end
 
--- Handle immediate load case if the buffer is already SQL or dbout
+-- Handle immediate load when the current buffer already belongs to this workflow.
 if vim.bo.filetype == "sql" then
   setup_sql_buffer()
-elseif vim.bo.filetype == "dbout" then
+elseif vim.bo.filetype == "dbout" or vim.bo.filetype == "explain" then
   require("plugins.dadbod.buffers").setup_dbout()
   require("plugins.dadbod.rename").setup(0)
 end
 
 vim.api.nvim_create_autocmd("FileType", {
   group = group,
-  pattern = "dbout",
+  pattern = { "dbout", "explain" },
   callback = function(args)
     require("plugins.dadbod.rename").setup(args.buf)
   end,

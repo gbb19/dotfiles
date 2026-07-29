@@ -125,6 +125,7 @@ M.messages = {
   db_yanked_json                 = { "Yanked cell as formatted JSON", levels.INFO },
   db_executable_missing          = { "Executable not found for DB connection test", levels.WARN },
   db_operation_cancelled         = { "Operation cancelled", levels.WARN },
+  db_result_renamed              = { "Query result renamed to", levels.INFO },
   db_deleted_result              = { "Deleted query result", levels.INFO },
   db_no_results_in_history       = { "No query results found in history", levels.INFO },
   db_no_results_to_clear         = { "No query results found to clear", levels.INFO },

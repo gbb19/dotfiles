@@ -1,307 +1,161 @@
--- lua/plugins/dadbod/history.lua
--- Disk-based query result history manager, status index popups, and cleanup.
+-- In-memory query result history, navigation, and cleanup.
 
 local M = {}
 local state = require("plugins.dadbod.state")
 local results = require("plugins.dadbod.results")
 
---- Helper to retrieve the list of Result_*.dbout files on disk in chronological order
---- @param current_path string|nil
---- @return table[]  list of { path, filename, counter }
-function M.get_result_files(current_path)
-  local dir
-  local bufnr = vim.api.nvim_get_current_buf()
-  local ft = vim.bo[bufnr].filetype
+local history_win
+local history_buf
 
-  if ft == "dbout" and current_path and current_path ~= "" then
-    dir = vim.fn.fnamemodify(current_path, ":h")
-  elseif ft == "sql" then
-    local sql_path = vim.api.nvim_buf_get_name(bufnr)
-    dir = results.get_subdir_for_sql(sql_path, bufnr)
-  else
-    dir = state.last_dbout_dir
-  end
-
-  if not dir or dir == "" then
-    return {}
-  end
-
-  local files = vim.fn.glob(dir .. "/Result_*.dbout", true, true)
-  local result_files = {}
-  for _, file in ipairs(files) do
-    local filename = vim.fn.fnamemodify(file, ":t")
-    local counter = tonumber(filename:match("^Result_(%d+)_"))
-    if counter then
-      table.insert(result_files, { path = file, filename = filename, counter = counter })
-    end
-  end
-  table.sort(result_files, function(a, b) return a.counter < b.counter end)
-  return result_files
+---@param bufnr? integer
+---@return DadbodResultEntry[]
+function M.get_results(bufnr)
+  return results.entries(bufnr)
 end
 
-local history_win = nil
-local history_buf = nil
+---Compatibility name for callers that only need the ordered history list.
+M.get_result_files = M.get_results
 
---- Show an elegant rounded float popup listing all history items and highlighting the current one
---- @param result_files table[]
---- @param current_path string
-function M.show_history_popup(result_files, current_path)
-  if #result_files == 0 then return end
-
-  -- Close existing popup window if open
-  if history_win and vim.api.nvim_win_is_valid(history_win) then
-    vim.api.nvim_win_close(history_win, true)
-  end
-
-  -- Create history scratch buffer if needed
+---@param entries DadbodResultEntry[]
+---@param current_buf integer
+function M.show_history_popup(entries, current_buf)
+  if #entries == 0 then return end
+  if history_win and vim.api.nvim_win_is_valid(history_win) then vim.api.nvim_win_close(history_win, true) end
   if not history_buf or not vim.api.nvim_buf_is_valid(history_buf) then
     history_buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[history_buf].buftype = "nofile"
+    vim.bo[history_buf].bufhidden = "wipe"
   end
 
   local lines = {}
-  local current_idx = 1
-  for idx, item in ipairs(result_files) do
-    local display_name = item.filename:gsub("%.dbout$", ""):gsub("^Result_%d+_", ""):gsub("_", " ")
-    if item.path == current_path then
-      current_idx = idx
-      table.insert(lines, string.format("➔ [%d] %s", item.counter, display_name))
-    else
-      table.insert(lines, string.format("  [%d] %s", item.counter, display_name))
-    end
+  local current_index = 1
+  for index, entry in ipairs(entries) do
+    local marker = entry.bufnr == current_buf and "➔" or " "
+    if entry.bufnr == current_buf then current_index = index end
+    lines[#lines + 1] = ("%s [%d] %s"):format(marker, entry.counter, entry.title)
   end
-
+  vim.bo[history_buf].modifiable = true
   vim.api.nvim_buf_set_lines(history_buf, 0, -1, false, lines)
+  vim.bo[history_buf].modifiable = false
 
-  -- Calculate dimensions
-  local max_len = 30
-  for _, line in ipairs(lines) do
-    max_len = math.max(max_len, #line)
-  end
-  local width = max_len + 4
-  local height = #lines
-
-  local editor_width = vim.o.columns
-  local editor_height = vim.o.lines
-
-  local row = editor_height - height - 4 -- above statusline
-  local col = editor_width - width - 4   -- bottom-right
-
-  local opts = {
+  local width = 30
+  for _, line in ipairs(lines) do width = math.max(width, vim.fn.strdisplaywidth(line) + 4) end
+  width = math.min(width, math.max(20, vim.o.columns - 4))
+  local height = math.min(#lines, math.max(1, vim.o.lines - 4))
+  history_win = vim.api.nvim_open_win(history_buf, false, {
     relative = "editor",
     width = width,
     height = height,
-    row = row,
-    col = col,
+    row = math.max(0, vim.o.lines - height - 4),
+    col = math.max(0, vim.o.columns - width - 4),
     style = "minimal",
     border = "rounded",
     title = " Query History ",
     title_pos = "center",
-  }
+  })
 
-  history_win = vim.api.nvim_open_win(history_buf, false, opts)
+  local namespace = vim.api.nvim_create_namespace("dbout_history_popup")
+  vim.api.nvim_buf_clear_namespace(history_buf, namespace, 0, -1)
+  vim.api.nvim_buf_add_highlight(history_buf, namespace, "CursorLine", current_index - 1, 0, -1)
 
-  local ns_id = vim.api.nvim_create_namespace("dbout_history_popup")
-  vim.api.nvim_buf_clear_namespace(history_buf, ns_id, 0, -1)
-  vim.api.nvim_buf_add_highlight(history_buf, ns_id, "CursorLine", current_idx - 1, 0, -1)
-
-  -- Auto-close timer (2.5 seconds)
-  local timer = vim.loop.new_timer()
+  local timer = vim.uv.new_timer()
   timer:start(2500, 0, vim.schedule_wrap(function()
-    if history_win and vim.api.nvim_win_is_valid(history_win) then
-      vim.api.nvim_win_close(history_win, true)
-    end
-    if not timer:is_closing() then
-      timer:close()
-    end
+    if history_win and vim.api.nvim_win_is_valid(history_win) then vim.api.nvim_win_close(history_win, true) end
+    if not timer:is_closing() then timer:close() end
   end))
 end
 
---- Delete the current result file on disk, close its buffer, and switch to next/prev
+---@param direction -1|1
+function M.cycle(direction)
+  local bufnr = vim.api.nvim_get_current_buf()
+  local entries = M.get_results(bufnr)
+  if #entries == 0 then return end
+
+  local current_index
+  for index, entry in ipairs(entries) do
+    if entry.bufnr == bufnr then
+      current_index = index
+      break
+    end
+  end
+  if not current_index then return end
+
+  local target_index = current_index + direction
+  if target_index < 1 then target_index = #entries end
+  if target_index > #entries then target_index = 1 end
+  local target = entries[target_index]
+  results.set_win_buf_safely(0, target.bufnr)
+  target.owner.active = target
+  M.show_history_popup(entries, target.bufnr)
+end
+
 function M.delete_current_result()
   local bufnr = vim.api.nvim_get_current_buf()
-  if vim.bo[bufnr].filetype ~= "dbout" then
+  if not results.is_result_buffer(bufnr) then
     vim.cmd("close")
     return
   end
 
-  local current_path = vim.api.nvim_buf_get_name(bufnr)
-  local result_files = M.get_result_files(current_path)
-
-  local current_idx = nil
-  for idx, item in ipairs(result_files) do
-    if item.path == current_path then
-      current_idx = idx
-      break
-    end
-  end
-
-  local target_buf = nil
-  local sql_path = vim.b[bufnr].sql_source_path
-  if current_idx and #result_files > 1 then
-    local target_item = result_files[current_idx + 1] or result_files[current_idx - 1]
-    if target_item then
-      local tb = vim.fn.bufnr(target_item.path)
-      if tb == -1 then
-        target_buf = vim.fn.bufadd(target_item.path)
-      else
-        target_buf = tb
-      end
-      if sql_path then
-        vim.b[target_buf].sql_source_path = sql_path
-      end
-    end
-  end
-
-  local shared = require("plugins.dadbod.shared")
   state.is_deleting_result = true
-
-  -- Delete physical file on disk if path exists
-  if current_path and current_path ~= "" then
-    pcall(os.remove, current_path)
-  end
-
-  -- Update the shared result cache so deleted files are invalidated
-  if sql_path then
-    local new_last = (target_buf and vim.api.nvim_buf_is_valid(target_buf)) and vim.api.nvim_buf_get_name(target_buf) or nil
-    state.update_last_result(sql_path, new_last)
-    if not new_last then
-      shared.set_user_closed(sql_path, true)
-    end
-  end
-
-  -- Switch buffer or close window if no remaining results for this SQL buffer
+  local replacement = results.remove(bufnr)
   local win = vim.api.nvim_get_current_win()
-  if target_buf and vim.api.nvim_buf_is_valid(target_buf) then
-    shared.set_win_buf_safely(win, target_buf)
-  else
-    pcall(vim.cmd, "close")
+  if replacement then
+    results.set_win_buf_safely(win, replacement.bufnr)
+  elseif vim.api.nvim_win_is_valid(win) then
+    vim.wo[win].winfixbuf = false
+    pcall(vim.api.nvim_win_close, win, true)
   end
-
-  -- Wipe out buffer
-  pcall(vim.cmd, "bwipeout! " .. bufnr)
+  if vim.api.nvim_buf_is_valid(bufnr) then pcall(vim.api.nvim_buf_delete, bufnr, { force = true }) end
   state.is_deleting_result = false
   require("core.utils").notify("db_deleted_result")
 end
 
---- Interactively choose and switch to a query result from disk history
 function M.switch_result_history()
-  local current_path = vim.api.nvim_buf_get_name(0)
-  local result_files = M.get_result_files(current_path)
-
-  if #result_files == 0 then
+  local entries = M.get_results()
+  if #entries == 0 then
     require("core.utils").notify("db_no_results_in_history")
     return
   end
 
   local items = {}
-  local choice_to_path = {}
-  for _, item in ipairs(result_files) do
-    local display_name = item.filename:gsub("%.dbout$", ""):gsub("^Result_%d+_", ""):gsub("_", " ")
-    local menu_item = string.format("[%d] %s", item.counter, display_name)
-    table.insert(items, menu_item)
-    choice_to_path[menu_item] = item.path
+  for _, entry in ipairs(entries) do
+    items[#items + 1] = {
+      text = ("[%d] %s"):format(entry.counter, entry.title),
+      entry = entry,
+    }
   end
-
   vim.ui.select(items, {
     prompt = "Select Query Result:",
+    format_item = function(item) return item.text end,
   }, function(choice)
-    if not choice then return end
-    local target_path = choice_to_path[choice]
-    if target_path then
-      local cur_buf = vim.api.nvim_get_current_buf()
-      local cur_sql_path = vim.b[cur_buf].sql_source_path
-      if vim.bo[cur_buf].filetype == "sql" then
-        cur_sql_path = vim.api.nvim_buf_get_name(cur_buf)
-      end
-
-      local target_buf = vim.fn.bufnr(target_path)
-      if target_buf == -1 then
-        target_buf = vim.fn.bufadd(target_path)
-      end
-
-      if cur_sql_path then
-        vim.b[target_buf].sql_source_path = cur_sql_path
-      end
-
-      -- First, check if target_buf is already open in any window
-      local target_wins = vim.fn.win_findbuf(target_buf)
-      if #target_wins > 0 then
-        vim.api.nvim_set_current_win(target_wins[1])
-        return
-      end
-
-      -- If not, find if there is ANY window currently displaying a dbout buffer
-      local dbout_win = nil
-      for _, win in ipairs(vim.api.nvim_list_wins()) do
-        local buf = vim.api.nvim_win_get_buf(win)
-        if vim.bo[buf].filetype == "dbout" then
-          dbout_win = win
-          break
-        end
-      end
-
-      if dbout_win then
-        require("plugins.dadbod.shared").set_win_buf_safely(dbout_win, target_buf)
-        vim.api.nvim_set_current_win(dbout_win)
-      else
-        vim.cmd("vertical split")
-        local new_win = vim.api.nvim_get_current_win()
-        require("plugins.dadbod.shared").set_win_buf_safely(new_win, target_buf)
-      end
-    end
+    if choice and choice.entry then results.show(choice.entry, { focus = true }) end
   end)
 end
 
---- Clear all result files in history from disk and wipeout all associated Neovim buffers
 function M.clear_all_results()
-  local current_path = vim.api.nvim_buf_get_name(0)
-  local result_files = M.get_result_files(current_path)
-
-  if #result_files == 0 then
+  local owner = results.owner_for_buffer()
+  local entries = owner and owner.entries or {}
+  if #entries == 0 then
     require("core.utils").notify("db_no_results_to_clear")
     return
   end
 
   vim.ui.select({ "Yes, clear all history", "No, cancel" }, {
-    prompt = string.format("Are you sure you want to delete all %d query results?", #result_files),
+    prompt = ("Are you sure you want to delete all %d query results?"):format(#entries),
   }, function(choice)
     if choice ~= "Yes, clear all history" then return end
 
-    -- Close any open dbout windows
-    for _, win in ipairs(vim.api.nvim_list_wins()) do
-      local buf = vim.api.nvim_win_get_buf(win)
-      if vim.bo[buf].filetype == "dbout" then
-        pcall(vim.api.nvim_win_close, win, true)
+    local result_win = results.result_window()
+    if result_win then
+      local displayed = results.entry(vim.api.nvim_win_get_buf(result_win))
+      if displayed and displayed.owner == owner then
+        vim.wo[result_win].winfixbuf = false
+        pcall(vim.api.nvim_win_close, result_win, true)
       end
     end
-
-    -- Delete physical files and wipe out Neovim buffers
-    local count = 0
-    for _, item in ipairs(result_files) do
-      os.remove(item.path)
-      count = count + 1
-
-      local bufnr = vim.fn.bufnr(item.path)
-      if bufnr ~= -1 then
-        vim.cmd("bwipeout! " .. bufnr)
-      end
-    end
-
-    require("core.utils").notify("db_cleared_all_results", string.format("(%d results)", count))
+    local count = results.clear(owner)
+    require("core.utils").notify("db_cleared_all_results", ("(%d results)"):format(count))
   end)
 end
 
-return setmetatable(M, {
-  __index = function(_, key)
-    if key == "last_dbout_dir" then
-      return state.last_dbout_dir
-    end
-  end,
-  __newindex = function(_, key, value)
-    if key == "last_dbout_dir" then
-      state.last_dbout_dir = value
-    else
-      rawset(M, key, value)
-    end
-  end,
-})
+return M

@@ -4,6 +4,44 @@
 local M = {}
 local sql = require("plugins.dadbod.sql")
 
+local function query_snippet(lines)
+  for _, line in ipairs(lines) do
+    local trimmed = vim.trim(line)
+    if trimmed ~= "" and not vim.startswith(trimmed, "--") and not vim.startswith(trimmed, "/*") then
+      local snippet = trimmed:gsub("%s+", " "):sub(1, 30)
+      snippet = snippet:gsub("[^%w%s_-]", ""):gsub("%s+", "_")
+      return snippet ~= "" and snippet or "query"
+    end
+  end
+  return "query"
+end
+
+local function active_connection(bufnr)
+  local status = vim.b[bufnr].db_connection_status
+  if status == "connecting" then
+    require("core.utils").notify("db_connecting")
+    return nil
+  end
+  if status == "failed" then
+    require("core.utils").notify("db_connection_blocked")
+    return nil
+  end
+
+  local db_url = vim.b[bufnr].db
+  if type(db_url) == "table" then db_url = db_url.url or db_url[1] end
+  if not db_url or db_url == "" then
+    require("core.utils").notify("db_no_connection")
+    return nil
+  end
+  return db_url
+end
+
+local function output_lines(output)
+  local lines = vim.split(output or "", "\n", { plain = true })
+  while #lines > 1 and lines[#lines] == "" do table.remove(lines) end
+  return lines
+end
+
 --- Flash highlight lines temporarily in buffer to indicate execution
 local function flash_highlight(bufnr, start_line, end_line)
   local ns = vim.api.nvim_create_namespace("db_flash")
@@ -75,21 +113,9 @@ function M.run_query_async(db_url, query_text, bufnr, query_snippet)
 
   local sql_source_path = (bufnr and vim.api.nvim_buf_is_valid(bufnr)) and vim.api.nvim_buf_get_name(bufnr) or ""
   local shared = require("plugins.dadbod.shared")
-  local subdir = shared.get_subdir_for_sql(sql_source_path, bufnr)
-    or vim.fs.joinpath(require("plugins.dadbod.results").output_root(), "query")
-  vim.fn.mkdir(subdir, "p")
-
-  -- Determine next result counter
-  local files = vim.fn.glob(subdir .. "/Result_*.dbout", true, true)
-  local max_counter = 0
-  for _, f in ipairs(files) do
-    local n = tonumber(vim.fn.fnamemodify(f, ":t"):match("^Result_(%d+)_"))
-    if n and n > max_counter then max_counter = n end
-  end
-  local current_counter = max_counter + 1
-
-  local new_filename = string.format("Result_%d_%s.dbout", current_counter, query_snippet)
-  local new_path = subdir .. "/" .. new_filename
+  local result_manager = require("plugins.dadbod.results")
+  local owner = result_manager.owner(bufnr, sql_source_path, false)
+  local current_counter = owner and (owner.counter + 1) or 1
 
   -- Fidget progress spinner handle
   local db_service = (bufnr and vim.api.nvim_buf_is_valid(bufnr)) and (vim.b[bufnr].db_service or "") or ""
@@ -109,7 +135,7 @@ function M.run_query_async(db_url, query_text, bufnr, query_snippet)
   local cmd = shared.build_cli_cmd(db_url)
   local start_time = vim.uv.hrtime()
 
-  vim.system(cmd, { stdin = query_text, text = true }, vim.schedule_wrap(function(result)
+  return vim.system(cmd, { stdin = query_text, text = true }, vim.schedule_wrap(function(result)
     local elapsed = (vim.uv.hrtime() - start_time) / 1e9
     local runtime_str = string.format("%.3fs", elapsed)
 
@@ -140,21 +166,16 @@ function M.run_query_async(db_url, query_text, bufnr, query_snippet)
       return
     end
 
-    local f = io.open(new_path, "w")
-    if f then
-      f:write(result.stdout)
-      f:close()
-    end
-
-    shared.show_result_in_window(new_path, subdir, sql_source_path)
-
-    local target_buf = vim.fn.bufnr(new_path)
-    if target_buf ~= -1 then
-      vim.b[target_buf].db_runtime = runtime_str
-      vim.b[target_buf].sql_source_path = sql_source_path
-      vim.b[target_buf].original_lines = vim.split(result.stdout, "\n", { plain = true })
-      pcall(function() require("lualine").refresh() end)
-    end
+    result_manager.create({
+      source_buf = bufnr,
+      source_path = sql_source_path,
+      title = query_snippet,
+      lines = output_lines(result.stdout),
+      runtime = runtime_str,
+      filetype = "dbout",
+      open = bufnr ~= nil and result_manager.is_source_active(bufnr),
+    })
+    pcall(function() require("lualine").refresh() end)
 
     if handle then
       handle.message = "Done (" .. runtime_str .. ")"
@@ -166,20 +187,8 @@ end
 --- Execute current SQL block under cursor
 function M.run_sql_block()
   local bufnr = vim.api.nvim_get_current_buf()
-  local status = vim.b[bufnr].db_connection_status
-  if status == "connecting" then
-    require("core.utils").notify("db_connecting")
-    return
-  end
-
-  local db_url = vim.b[bufnr].db
-  if type(db_url) == "table" then
-    db_url = db_url.url or db_url[1]
-  end
-  if not db_url or db_url == "" then
-    require("core.utils").notify(status == "failed" and "db_connection_blocked" or "db_no_connection")
-    return
-  end
+  local db_url = active_connection(bufnr)
+  if not db_url then return end
 
   local start_line, end_line, lines = M.get_sql_block()
   if not lines or #lines == 0 then return end
@@ -187,17 +196,27 @@ function M.run_sql_block()
 
   confirm_prod_action("Execute SQL block", function()
     flash_highlight(bufnr, start_line, end_line)
+    M.run_query_async(db_url, query_text, bufnr, query_snippet(lines))
+  end)
+end
 
-    local query_snippet = "query"
-    for _, line in ipairs(lines) do
-      local trimmed = vim.trim(line)
-      if trimmed ~= "" and not vim.startswith(trimmed, "--") and not vim.startswith(trimmed, "/*") then
-        query_snippet = trimmed:gsub("%s+", " "):sub(1, 30)
-        break
-      end
-    end
+function M.run_visual_selection()
+  local bufnr = vim.api.nvim_get_current_buf()
+  local mode = vim.fn.mode()
+  local first = vim.fn.getpos("v")
+  local last = vim.fn.getpos(".")
+  local lines = vim.fn.getregion(first, last, { type = mode })
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "x", false)
+  if not lines or #lines == 0 then return end
 
-    M.run_query_async(db_url, query_text, bufnr, query_snippet)
+  local db_url = active_connection(bufnr)
+  if not db_url then return end
+  local query_text = table.concat(lines, "\n")
+  confirm_prod_action("Run Visual Selection", function()
+    local start_line = math.min(first[2], last[2])
+    local end_line = math.max(first[2], last[2])
+    flash_highlight(bufnr, start_line, end_line)
+    M.run_query_async(db_url, query_text, bufnr, query_snippet(lines))
   end)
 end
 

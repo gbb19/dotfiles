@@ -1,295 +1,339 @@
--- Result path resolution and on-disk result discovery.
+-- In-memory Dadbod result ownership and pane presentation.
 
 local M = {}
 local state = require("plugins.dadbod.state")
 
----Return the private process-scoped root for generated Dadbod results.
----@return string
-function M.output_root()
-  return vim.fs.joinpath(vim.fn.stdpath("run"), "dadbodout")
+local result_filetypes = {
+  dbout = true,
+  explain = true,
+}
+
+local function normalize_source_path(path)
+  if type(path) ~= "string" or path == "" then return "" end
+  return vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
 end
 
---- Get the stable, absolute query result subdirectory for an SQL file.
---- @param sql_path string
---- @param bufnr integer|nil
---- @return string|nil
-function M.get_subdir_for_sql(sql_path, bufnr)
-  if not sql_path or sql_path == "" then return nil end
-
-  local sql_key
-  local db_file = vim.fs.find(".db", {
-    upward = true,
-    path = vim.fs.dirname(sql_path),
-  })[1]
-  if db_file then
-    local db_dir = vim.fn.fnamemodify(db_file, ":h")
-    if vim.startswith(sql_path, db_dir .. "/") then
-      local rel = sql_path:sub(#db_dir + 2)
-      sql_key = rel:gsub("%.sql$", ""):gsub("[/\\]", "_")
-    end
+local function source_identity(source_buf, source_path)
+  if source_buf and vim.api.nvim_buf_is_valid(source_buf) then
+    local buffer_path = vim.api.nvim_buf_get_name(source_buf)
+    if buffer_path ~= "" then source_path = buffer_path end
   end
-  sql_key = sql_key or vim.fn.fnamemodify(sql_path, ":t:r")
-
-  local target_buf = bufnr or vim.fn.bufnr(sql_path)
-  local db_service = ""
-  if target_buf and target_buf > 0 and vim.api.nvim_buf_is_valid(target_buf) then
-    db_service = vim.b[target_buf].db_service or ""
-  elseif target_buf == 0 then
-    db_service = vim.b.db_service or ""
-  end
-
-  local safe_service = db_service ~= "" and db_service:gsub("[^%w%-_]", "_") or nil
-  local safe_sql_key = sql_key:gsub("[^%w%-_]", "_")
-
-  local base_dir = M.output_root()
-  return safe_service
-    and (base_dir .. "/" .. safe_service .. "/" .. safe_sql_key)
-    or (base_dir .. "/" .. safe_sql_key)
+  source_path = normalize_source_path(source_path)
+  local key = source_path ~= "" and source_path or ("buffer:%s"):format(tostring(source_buf or "unknown"))
+  return key, source_path
 end
 
---- Return the newest numbered result in a directory.
---- @param subdir string|nil
---- @return string|nil
-function M.get_latest_result(subdir)
-  if not subdir or subdir == "" then return nil end
-  local files = vim.fn.glob(subdir .. "/Result_*.dbout", true, true)
-  local best_counter, best_path = -1, nil
-  for _, file in ipairs(files) do
-    if vim.fn.filereadable(file) == 1 then
-      local counter = tonumber(vim.fn.fnamemodify(file, ":t"):match("^Result_(%d+)_"))
-      if counter and counter > best_counter then
-        best_counter, best_path = counter, file
-      end
-    end
-  end
-  return best_path
+local function slug(value)
+  value = vim.trim(tostring(value or "result"))
+  value = value:gsub("[^%w%s_-]", ""):gsub("%s+", "-"):gsub("-+", "-")
+  return value ~= "" and value or "result"
 end
 
---- Find the SQL source whose result directory contains a dbout path.
---- @param dbout_path string
---- @return string|nil
-function M.find_sql_path_for_dbout(dbout_path)
-  if not dbout_path or dbout_path == "" then return nil end
-  local dbout_dir = vim.fn.fnamemodify(dbout_path, ":h")
-
-  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].filetype == "sql" then
-      local sql_path = vim.api.nvim_buf_get_name(bufnr)
-      if sql_path and sql_path ~= "" and M.get_subdir_for_sql(sql_path, bufnr) == dbout_dir then
-        return sql_path
-      end
-    end
-  end
-  return nil
+local function result_uri(entry)
+  local owner = entry.owner
+  local source = owner.source_path ~= "" and vim.fn.fnamemodify(owner.source_path, ":t:r") or owner.key
+  return ("dadbod-result://%s-%s/%03d-%s"):format(
+    slug(source),
+    tostring(owner.source_buf or 0),
+    entry.counter,
+    slug(entry.title)
+  )
 end
 
---- Safely set a buffer in a window while preserving winfixbuf behavior.
---- @param win integer
---- @param target_buf integer
---- @return boolean
-function M.set_win_buf_safely(win, target_buf)
-  if not win or win == 0 then
-    win = vim.api.nvim_get_current_win()
-  end
-  if not vim.api.nvim_win_is_valid(win) then return false end
-
-  local was_fixed = vim.wo[win].winfixbuf
-  if was_fixed then
-    vim.wo[win].winfixbuf = false
-  end
-
-  local ok = pcall(vim.api.nvim_win_set_buf, win, target_buf)
-
-  if vim.api.nvim_win_is_valid(win) then
-    local filetype = vim.bo[target_buf].filetype
-    if filetype == "dbout" or filetype == "explain" or was_fixed then
-      vim.wo[win].winfixbuf = true
-    end
-  end
-  return ok
+local function valid_entry(entry)
+  return entry and vim.api.nvim_buf_is_valid(entry.bufnr)
 end
 
-M.user_closed_by_sql = state.user_closed_by_sql
-
-function M.is_user_closed(sql_path)
-  if not sql_path or sql_path == "" then return false end
-  return M.user_closed_by_sql[sql_path] == true
+local function compact_owner(owner)
+  local entries = {}
+  for _, entry in ipairs(owner.entries) do
+    if valid_entry(entry) then entries[#entries + 1] = entry else state.entries_by_buf[entry.bufnr] = nil end
+  end
+  owner.entries = entries
+  if not valid_entry(owner.active) then owner.active = entries[#entries] end
+  return owner
 end
 
-function M.set_user_closed(sql_path, closed)
-  if not sql_path or sql_path == "" then return end
-  if closed then
-    M.user_closed_by_sql[sql_path] = true
-  else
-    M.user_closed_by_sql[sql_path] = nil
-  end
-end
-
---- Open a result in a reusable dbout window while preserving editor focus.
-function M.show_result_in_window(result_path, subdir, sql_source_path)
-  local target_buf = vim.fn.bufnr(result_path)
-  local sql_src = sql_source_path
-  if not sql_src and target_buf ~= -1 then
-    sql_src = vim.b[target_buf].sql_source_path
-  end
-  if sql_src and sql_src ~= "" then
-    M.set_user_closed(sql_src, false)
-  end
-
-  local orig_win = vim.api.nvim_get_current_win()
-  state.last_dbout_dir = subdir
-
-  if target_buf == -1 then
-    target_buf = vim.fn.bufadd(result_path)
-    vim.fn.bufload(target_buf)
-  end
-
-  if sql_src and sql_src ~= "" then
-    vim.b[target_buf].sql_source_path = sql_src
-  end
-
-  local wins = vim.fn.win_findbuf(target_buf)
-  if #wins > 0 then
-    if vim.api.nvim_win_is_valid(orig_win) then
-      vim.api.nvim_set_current_win(orig_win)
-    end
-    return
-  end
-
-  for _, win in ipairs(vim.api.nvim_list_wins()) do
-    local filetype = vim.bo[vim.api.nvim_win_get_buf(win)].filetype
-    if filetype == "dbout" or filetype == "explain" then
-      M.set_win_buf_safely(win, target_buf)
-      if vim.api.nvim_win_is_valid(orig_win) then
-        vim.api.nvim_set_current_win(orig_win)
-      end
-      return
-    end
-  end
-
-  vim.cmd("vertical split")
-  M.set_win_buf_safely(vim.api.nvim_get_current_win(), target_buf)
-
-  if vim.api.nvim_win_is_valid(orig_win) then
-    vim.api.nvim_set_current_win(orig_win)
-  end
-end
-
---- Rename and register a Dadbod output after DBExecutePost.
---- @param args table
-function M.handle_execute_post(args)
-  local file_path = args.match:match("^(.*)/DBExecutePost$")
-  if not file_path then return end
-
-  local bufnr = vim.fn.bufnr(file_path)
-  if bufnr == -1 then return end
-
-  local filename = vim.fn.fnamemodify(file_path, ":t")
-  if filename:match("^Result_%d+_") then return end
-
-  local query_snippet = "query"
-  local db_input = vim.b[bufnr].db_input
-  if db_input and vim.fn.filereadable(db_input) == 1 then
-    local lines = vim.fn.readfile(db_input, "", 5)
-    for _, line in ipairs(lines) do
-      local trimmed = vim.trim(line)
-      if trimmed ~= "" and not vim.startswith(trimmed, "--") and not vim.startswith(trimmed, "/*") then
-        query_snippet = trimmed:gsub("%s+", " "):sub(1, 30)
+---@param source_buf? integer
+---@param source_path? string
+---@param create? boolean
+---@return DadbodResultOwner|nil
+function M.owner(source_buf, source_path, create)
+  local key, normalized_path = source_identity(source_buf, source_path)
+  local owner = state.owners[key]
+  if not owner and source_buf then
+    for existing_key, candidate in pairs(state.owners) do
+      if candidate.source_buf == source_buf then
+        owner = candidate
+        if existing_key ~= key then
+          state.owners[existing_key] = nil
+          state.owners[key] = owner
+          state.user_closed_by_sql[key] = state.user_closed_by_sql[existing_key]
+          state.user_closed_by_sql[existing_key] = nil
+          owner.key = key
+          owner.source_path = normalized_path
+        end
         break
       end
     end
   end
-  query_snippet = query_snippet:gsub("[^%w%s_-]", ""):gsub("%s+", "_")
-
-  local dir = vim.fn.fnamemodify(file_path, ":h")
-  local ext = vim.fn.fnamemodify(file_path, ":e")
-  local sql_source_bufnr = state.sql_source_by_output[file_path]
-  state.sql_source_by_output[file_path] = nil
-  local sql_source_path = (sql_source_bufnr and sql_source_bufnr ~= -1)
-    and vim.api.nvim_buf_get_name(sql_source_bufnr)
-    or ""
-
-  local subdir = M.get_subdir_for_sql(sql_source_path, sql_source_bufnr) or (dir .. "/query")
-  vim.fn.mkdir(subdir, "p")
-
-  local files = vim.fn.glob(subdir .. "/Result_*.dbout", true, true)
-  local max_counter = 0
-  for _, file in ipairs(files) do
-    local counter = tonumber(vim.fn.fnamemodify(file, ":t"):match("^Result_(%d+)_"))
-    if counter and counter > max_counter then max_counter = counter end
+  if not owner and create then
+    owner = {
+      key = key,
+      source_buf = source_buf,
+      source_path = normalized_path,
+      counter = 0,
+      entries = {},
+      active = nil,
+    }
+    state.owners[key] = owner
+  elseif owner and source_buf and vim.api.nvim_buf_is_valid(source_buf) then
+    owner.source_buf = source_buf
   end
+  return owner and compact_owner(owner) or nil
+end
 
-  local new_filename = string.format("Result_%d_%s.%s", max_counter + 1, query_snippet, ext)
-  local new_path = subdir .. "/" .. new_filename
-  local save_eventignore = vim.o.eventignore
-  vim.o.eventignore = "all"
+---@param bufnr? integer
+---@return DadbodResultEntry|nil
+function M.entry(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local entry = state.entries_by_buf[bufnr]
+  return valid_entry(entry) and entry or nil
+end
 
-  local move_ok = os.rename(file_path, new_path)
-  if not move_ok then
-    local uv = vim.uv or vim.loop
-    local copy_ok, copy_err = uv.fs_copyfile(file_path, new_path)
-    if copy_ok then
-      uv.fs_unlink(file_path)
-    else
-      require("core.utils").notify("error_disk_rename", tostring(copy_err))
-    end
+---@param bufnr? integer
+---@return DadbodResultOwner|nil
+function M.owner_for_buffer(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local entry = M.entry(bufnr)
+  if entry then return compact_owner(entry.owner) end
+  if not vim.api.nvim_buf_is_valid(bufnr) or vim.bo[bufnr].filetype ~= "sql" then return nil end
+  return M.owner(bufnr, vim.api.nvim_buf_get_name(bufnr), false)
+end
+
+---@param bufnr? integer
+---@return DadbodResultEntry[]
+function M.entries(bufnr)
+  local owner = M.owner_for_buffer(bufnr)
+  return owner and owner.entries or {}
+end
+
+---@param source_buf integer
+---@return DadbodResultEntry|nil
+function M.active_for_source(source_buf)
+  local owner = M.owner(source_buf, vim.api.nvim_buf_get_name(source_buf), false)
+  return owner and owner.active or nil
+end
+
+---@param bufnr? integer
+---@return boolean
+function M.is_result_buffer(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  return vim.api.nvim_buf_is_valid(bufnr)
+    and result_filetypes[vim.bo[bufnr].filetype] == true
+    and M.entry(bufnr) ~= nil
+end
+
+---Safely set a result buffer into a window while preserving winfixbuf.
+---@param win integer
+---@param target_buf integer
+---@return boolean
+function M.set_win_buf_safely(win, target_buf)
+  if not win or win == 0 then win = vim.api.nvim_get_current_win() end
+  if not vim.api.nvim_win_is_valid(win) or not vim.api.nvim_buf_is_valid(target_buf) then return false end
+
+  local was_fixed = vim.wo[win].winfixbuf
+  if was_fixed then vim.wo[win].winfixbuf = false end
+  local ok = pcall(vim.api.nvim_win_set_buf, win, target_buf)
+  if vim.api.nvim_win_is_valid(win) then
+    vim.wo[win].winfixbuf = M.is_result_buffer(target_buf) or was_fixed
+    if M.is_result_buffer(target_buf) then vim.wo[win].wrap = false end
   end
+  return ok
+end
 
-  local existing_buf = vim.fn.bufnr(new_path)
-  if existing_buf ~= -1 and existing_buf ~= bufnr then
-    pcall(vim.cmd, "bwipeout! " .. existing_buf)
-  end
-  vim.api.nvim_buf_set_name(bufnr, new_path)
-  vim.o.eventignore = save_eventignore
-
-  vim.bo[bufnr].modified = false
-  vim.bo[bufnr].bufhidden = ""
-  vim.bo[bufnr].buflisted = false
-
-  if sql_source_path ~= "" then
-    vim.b[bufnr].sql_source_path = sql_source_path
-    state.last_result_by_sql[sql_source_path] = new_path
-  end
-  state.last_dbout_dir = subdir
-
-  local db = vim.b[bufnr].db or {}
-  if type(db) == "table" then
-    db.output = new_path
-    vim.b[bufnr].db = db
-  end
-
-  local db_info = vim.b[bufnr].db or {}
-  local runtime = type(db_info) == "table" and db_info.runtime
-  if runtime then
-    vim.b[bufnr].db_runtime = string.format("%.3fs", runtime)
-    pcall(function() require("lualine").refresh() end)
-  end
-
-  if state.query_handles[file_path] then
-    local handle = state.query_handles[file_path]
-    state.query_handles[file_path] = nil
-    handle.message = runtime and string.format("Done in %.3fs", runtime) or "Done"
-    vim.defer_fn(function()
-      pcall(function() handle:finish() end)
-    end, 1500)
+---@return integer|nil
+function M.result_window()
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.api.nvim_win_is_valid(win) and M.is_result_buffer(vim.api.nvim_win_get_buf(win)) then return win end
   end
 end
 
---- Open the latest result associated with the current SQL buffer.
-function M.open_last()
-  local sql_path = vim.api.nvim_buf_get_name(0)
-  local subdir = M.get_subdir_for_sql(sql_path, 0)
-  if not subdir then
-    require("core.utils").notify("db_no_results_in_history")
-    return
+---Show an existing result in the reusable result pane.
+---@param target DadbodResultEntry|integer
+---@param opts? { focus?: boolean }
+---@return integer|nil win
+function M.show(target, opts)
+  opts = opts or {}
+  local entry = type(target) == "table" and target or M.entry(target)
+  if not valid_entry(entry) then return nil end
+  entry.owner.active = entry
+  state.user_closed_by_sql[entry.owner.key] = nil
+
+  local original_win = vim.api.nvim_get_current_win()
+  local target_wins = vim.fn.win_findbuf(entry.bufnr)
+  local win = target_wins[1] or M.result_window()
+  if win then
+    M.set_win_buf_safely(win, entry.bufnr)
+  else
+    vim.cmd("vertical split")
+    win = vim.api.nvim_get_current_win()
+    M.set_win_buf_safely(win, entry.bufnr)
   end
 
-  local latest = state.last_result_by_sql[sql_path] or M.get_latest_result(subdir)
-  if not latest then
+  if opts.focus then
+    if vim.api.nvim_win_is_valid(win) then vim.api.nvim_set_current_win(win) end
+  elseif vim.api.nvim_win_is_valid(original_win) then
+    vim.api.nvim_set_current_win(original_win)
+  end
+  return win
+end
+
+---@param source_buf integer
+---@return boolean
+function M.is_source_active(source_buf)
+  if not vim.api.nvim_buf_is_valid(source_buf) then return false end
+  local current = vim.api.nvim_get_current_buf()
+  if current == source_buf then return true end
+  local entry = M.entry(current)
+  return entry ~= nil and entry.owner.source_buf == source_buf
+end
+
+---@param opts {
+---  source_buf?: integer,
+---  source_path?: string,
+---  title?: string,
+---  lines: string[],
+---  runtime?: string,
+---  filetype?: "dbout"|"explain",
+---  open?: boolean,
+---}
+---@return DadbodResultEntry
+function M.create(opts)
+  vim.validate("opts", opts, "table")
+  vim.validate("opts.lines", opts.lines, "table")
+
+  local owner = assert(M.owner(opts.source_buf, opts.source_path, true))
+  owner.counter = owner.counter + 1
+  local entry = {
+    bufnr = vim.api.nvim_create_buf(false, true),
+    counter = owner.counter,
+    title = vim.trim(tostring(opts.title or "query")),
+    filetype = opts.filetype == "explain" and "explain" or "dbout",
+    runtime = tostring(opts.runtime or ""),
+    owner = owner,
+  }
+  if entry.title == "" then entry.title = "query" end
+
+  owner.entries[#owner.entries + 1] = entry
+  owner.active = entry
+  state.entries_by_buf[entry.bufnr] = entry
+
+  vim.api.nvim_buf_set_name(entry.bufnr, result_uri(entry))
+  vim.bo[entry.bufnr].bufhidden = "hide"
+  vim.bo[entry.bufnr].buflisted = false
+  vim.bo[entry.bufnr].buftype = "nofile"
+  vim.bo[entry.bufnr].swapfile = false
+  vim.bo[entry.bufnr].undofile = false
+  vim.b[entry.bufnr].dadbod_result = true
+  vim.b[entry.bufnr].dadbod_result_title = entry.title
+  vim.b[entry.bufnr].sql_source_buf = owner.source_buf
+  vim.b[entry.bufnr].sql_source_path = owner.source_path
+  vim.b[entry.bufnr].db_runtime = entry.runtime
+  vim.b[entry.bufnr].original_lines = vim.deepcopy(opts.lines)
+  vim.api.nvim_buf_set_lines(entry.bufnr, 0, -1, false, opts.lines)
+  vim.bo[entry.bufnr].filetype = entry.filetype
+  vim.bo[entry.bufnr].modified = false
+  vim.bo[entry.bufnr].modifiable = false
+  vim.bo[entry.bufnr].readonly = true
+
+  if opts.open ~= false then M.show(entry) end
+  return entry
+end
+
+---@param bufnr integer
+---@return DadbodResultEntry|nil replacement
+function M.remove(bufnr)
+  local entry = M.entry(bufnr)
+  if not entry then return nil end
+  local owner = compact_owner(entry.owner)
+  local index
+  for i, candidate in ipairs(owner.entries) do
+    if candidate == entry then
+      index = i
+      break
+    end
+  end
+  if not index then return nil end
+
+  table.remove(owner.entries, index)
+  state.entries_by_buf[bufnr] = nil
+  local replacement = owner.entries[index] or owner.entries[index - 1]
+  owner.active = replacement
+  if #owner.entries == 0 then state.user_closed_by_sql[owner.key] = true end
+  return replacement
+end
+
+---@param owner DadbodResultOwner
+---@return integer count
+function M.clear(owner)
+  owner = compact_owner(owner)
+  local entries = {}
+  for _, entry in ipairs(owner.entries) do entries[#entries + 1] = entry end
+  owner.entries = {}
+  owner.active = nil
+  state.user_closed_by_sql[owner.key] = true
+
+  state.is_deleting_result = true
+  for _, entry in ipairs(entries) do
+    state.entries_by_buf[entry.bufnr] = nil
+    if vim.api.nvim_buf_is_valid(entry.bufnr) then
+      pcall(vim.api.nvim_buf_delete, entry.bufnr, { force = true })
+    end
+  end
+  state.is_deleting_result = false
+  return #entries
+end
+
+---@param bufnr integer
+---@param title string
+---@return boolean
+function M.rename(bufnr, title)
+  local entry = M.entry(bufnr)
+  title = vim.trim(tostring(title or ""))
+  if not entry or title == "" then return false end
+  entry.title = title
+  vim.b[bufnr].dadbod_result_title = title
+  vim.api.nvim_buf_set_name(bufnr, result_uri(entry))
+  return true
+end
+
+---@param source integer|string
+---@return boolean
+function M.is_user_closed(source)
+  local key = type(source) == "number"
+      and select(1, source_identity(source, vim.api.nvim_buf_is_valid(source) and vim.api.nvim_buf_get_name(source) or ""))
+    or select(1, source_identity(nil, source))
+  return state.user_closed_by_sql[key] == true
+end
+
+---@param source integer|string
+---@param closed boolean
+function M.set_user_closed(source, closed)
+  local key = type(source) == "number"
+      and select(1, source_identity(source, vim.api.nvim_buf_is_valid(source) and vim.api.nvim_buf_get_name(source) or ""))
+    or select(1, source_identity(nil, source))
+  state.user_closed_by_sql[key] = closed and true or nil
+end
+
+function M.open_last()
+  local source_buf = vim.api.nvim_get_current_buf()
+  local entry = M.active_for_source(source_buf)
+  if not entry then
     require("core.utils").notify("db_no_results_in_history")
     return
   end
-  M.show_result_in_window(latest, subdir, sql_path)
+  M.show(entry)
 end
 
 return M

@@ -20,6 +20,9 @@ function M.target_buffer(bufnr)
   if vim.bo[bufnr].filetype == "sql" then return bufnr end
   if not result_filetypes[vim.bo[bufnr].filetype] then return nil end
 
+  local source_bufnr = tonumber(vim.b[bufnr].sql_source_buf)
+  if source_bufnr and vim.api.nvim_buf_is_valid(source_bufnr) then return source_bufnr end
+
   local sql_path = vim.b[bufnr].sql_source_path
   if type(sql_path) ~= "string" or sql_path == "" then return nil end
   local sql_bufnr = vim.fn.bufnr(sql_path)

@@ -315,14 +315,6 @@ function M.set_win_buf_safely(win, target_buf)
   return require("plugins.dadbod.results").set_win_buf_safely(win, target_buf)
 end
 
---- Get the stable, absolute query result subdirectory path for a given SQL file.
---- @param sql_path string
---- @param bufnr integer|nil
---- @return string|nil
-function M.get_subdir_for_sql(sql_path, bufnr)
-  return require("plugins.dadbod.results").get_subdir_for_sql(sql_path, bufnr)
-end
-
 M.user_closed_by_sql = state.user_closed_by_sql
 
 function M.is_user_closed(sql_path)
@@ -332,13 +324,6 @@ end
 function M.set_user_closed(sql_path, closed)
   return require("plugins.dadbod.results").set_user_closed(sql_path, closed)
 end
-
---- Open `result_path` in a dbout window, reusing an existing one when possible.
---- Preserves original active window focus so the user's cursor remains in their SQL editor.
-function M.show_result_in_window(result_path, subdir, sql_source_path)
-  return require("plugins.dadbod.results").show_result_in_window(result_path, subdir, sql_source_path)
-end
-
 
 --- Build CLI command for executing query based on database adapter with strict error stop flags.
 function M.build_cli_cmd(db_url)
@@ -359,11 +344,6 @@ function M.build_cli_cmd(db_url)
   else
     return { "psql", "-v", "ON_ERROR_STOP=1", db_url }
   end
-end
-
---- Try to find the matching SQL source path for a given dbout buffer path by matching their result directories
-function M.find_sql_path_for_dbout(dbout_path)
-  return require("plugins.dadbod.results").find_sql_path_for_dbout(dbout_path)
 end
 
 return setmetatable(M, {

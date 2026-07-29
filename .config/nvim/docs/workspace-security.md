@@ -35,11 +35,15 @@ auto-session identity unchanged. Exit the nested editor with `:q`; its terminal
 closes automatically.
 
 Canonical paths inside Neovim's private, process-scoped `stdpath("run")` are
-treated as internal artifacts rather than workspaces. This preserves plugin
-previews such as Dadbod's generated `.dbout` buffers in the current UI.
-Existing symlinks are resolved before this check, so a link escaping the
-runtime directory still crosses the normal workspace boundary. Dadbod also
-stores its renamed result history under `stdpath("run")/dadbodout`.
+treated as internal artifacts rather than workspaces. This supports temporary
+files explicitly owned by the config or a plugin. Existing symlinks are
+resolved before this check, so a link escaping the runtime directory still
+crosses the normal workspace boundary.
+
+Configured Dadbod queries do not use that exception: query and EXPLAIN output
+is stored in unlisted `nofile` buffers named with `dadbod-result://` URIs.
+Result history therefore remains in memory for the current Neovim process and
+never enters workspace classification.
 
 ## Safe Mode boundary
 

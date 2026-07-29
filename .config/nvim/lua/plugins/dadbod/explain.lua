@@ -157,38 +157,19 @@ function M.run(verbose, get_sql_block, flash_highlight)
       table.insert(report_lines, l)
     end
 
-    local sql_source_path = vim.api.nvim_buf_get_name(bufnr)
-    local subdir = shared.get_subdir_for_sql(sql_source_path, bufnr)
-      or vim.fs.joinpath(require("plugins.dadbod.results").output_root(), "query")
-    vim.fn.mkdir(subdir, "p")
-
-    local files = vim.fn.glob(subdir .. "/Result_*.dbout", true, true)
-    local max_counter = 0
-    for _, f in ipairs(files) do
-      local n = tonumber(vim.fn.fnamemodify(f, ":t"):match("^Result_(%d+)_"))
-      if n and n > max_counter then max_counter = n end
-    end
-    local current_counter = max_counter + 1
-
     local tag = verbose and "EXPLAIN_VERBOSE" or "EXPLAIN"
-    local new_filename = string.format("Result_%d_%s.dbout", current_counter, tag)
-    local new_path = subdir .. "/" .. new_filename
-
-    local report_text = table.concat(report_lines, "\n")
-    local f = io.open(new_path, "w")
-    if f then
-      f:write(report_text)
-      f:close()
-    end
-
-    shared.show_result_in_window(new_path, subdir, sql_source_path)
-
-    local target_buf = vim.fn.bufnr(new_path)
-    if target_buf ~= -1 then
-      vim.b[target_buf].db_runtime = string.format("%.3fs", elapsed)
-      vim.b[target_buf].sql_source_path = sql_source_path
-      vim.b[target_buf].original_lines = report_lines
-      vim.bo[target_buf].filetype = "explain"
+    local result_manager = require("plugins.dadbod.results")
+    local entry = result_manager.create({
+      source_buf = bufnr,
+      source_path = vim.api.nvim_buf_get_name(bufnr),
+      title = tag,
+      lines = report_lines,
+      runtime = string.format("%.3fs", elapsed),
+      filetype = "explain",
+      open = result_manager.is_source_active(bufnr),
+    })
+    local target_buf = entry.bufnr
+    if vim.api.nvim_buf_is_valid(target_buf) then
       pcall(function() require("lualine").refresh() end)
 
       local target_wins = vim.fn.win_findbuf(target_buf)

@@ -33,6 +33,7 @@ for _, name in ipairs({
   "get_sql_block",
   "run_query_async",
   "run_sql_block",
+  "run_visual_selection",
   "copy_block_as_csv",
   "copy_block_as_json",
   "explain_query",
@@ -49,7 +50,7 @@ for _, name in ipairs({
 end
 
 local dbout_buf = vim.api.nvim_create_buf(false, true)
-vim.api.nvim_buf_set_name(dbout_buf, "/tmp/Result_1_users.dbout")
+vim.api.nvim_buf_set_name(dbout_buf, "dadbod-result://runtime/001-users")
 vim.api.nvim_set_current_buf(dbout_buf)
 vim.bo[dbout_buf].filetype = "dbout"
 vim.api.nvim_buf_set_lines(dbout_buf, 0, -1, false, {
@@ -62,6 +63,7 @@ vim.b[dbout_buf].original_lines = {
   "---+-------",
   "1  | O'Neil",
 }
+vim.b[dbout_buf].dadbod_result_title = "SELECT_FROM_users"
 vim.api.nvim_win_set_cursor(0, { 3, 0 })
 
 local expected_dbout_maps = {
@@ -80,7 +82,7 @@ local expected_dbout_maps = {
   [" ys"] = "Yank Rows as SQL INSERT Statement",
   [" yc"] = "Yank Rows as CSV",
   [" rc"] = "Yank Rows as CSV",
-  [" bd"] = "Delete Result Buffer & File",
+  [" bd"] = "Delete Result Buffer",
   ["[b"] = "Previous Result Buffer",
   ["]b"] = "Next Result Buffer",
   [" rh"] = "Query Result History",
@@ -141,6 +143,14 @@ for lhs, description in pairs(expected_sql_maps) do
   check(sql_maps[lhs] == description, ("SQL buffer keymap changed: %s"):format(lhs))
 end
 check(sql_maps[" rs"] == nil, "legacy <leader>rs environment keymap should be removed")
+
+local visual_run
+for _, map in ipairs(vim.api.nvim_buf_get_keymap(sql_buf, "v")) do
+  if map.lhs == " rr" then visual_run = map end
+end
+check(visual_run and type(visual_run.callback) == "function", "visual SQL execution should use a Lua callback")
+check(visual_run and visual_run.desc == "Run SQL Selection", "visual SQL execution description changed")
+check(not visual_run or not tostring(visual_run.rhs or ""):find("DB", 1, true), "visual SQL execution must not call native :DB")
 
 vim.api.nvim_buf_delete(sql_buf, { force = true })
 

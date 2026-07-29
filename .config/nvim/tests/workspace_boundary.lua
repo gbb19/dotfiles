@@ -26,8 +26,8 @@ local ok, err = xpcall(function()
     nested_call = { path = path, root = root }
   end
 
-  -- Dadbod and similar plugins use process-owned runtime files for previews.
-  -- They are managed artifacts, not workspace transitions.
+  -- Config/plugin-owned runtime files are managed artifacts, not workspace
+  -- transitions. Dadbod results themselves are now in-memory nofile buffers.
   local runtime_result = vim.fn.tempname() .. ".dbout"
   vim.fn.writefile({ "id | name", "1  | Ada" }, runtime_result)
   vim.cmd.pedit(vim.fn.fnameescape(runtime_result))

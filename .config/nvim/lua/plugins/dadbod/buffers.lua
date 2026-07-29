@@ -17,40 +17,7 @@ function M.setup_sql(args, handlers)
 
   local opts = { buffer = bufnr, silent = true }
   vim.keymap.set("n", "<leader>rr", require("plugins.dadbod.query").run_sql_block, vim.tbl_extend("force", opts, { desc = "Run SQL Block" }))
-  vim.keymap.set("v", "<leader>rr", function()
-    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<ESC>", true, false, true), "x", false)
-
-    local status = vim.b[bufnr].db_connection_status
-    if status == "connecting" then
-      require("core.utils").notify("db_connecting")
-      return
-    end
-    if status == "failed" then
-      require("core.utils").notify("db_connection_blocked")
-      return
-    end
-
-    local db_url = vim.b[bufnr].db
-    if not db_url or db_url == "" or (type(db_url) == "table" and not next(db_url)) then
-      require("core.utils").notify("db_no_connection")
-      return
-    end
-
-    local url_str = type(db_url) == "table" and (db_url.url or db_url[1] or "") or tostring(db_url)
-    local is_prod = url_str:match("prod") or url_str:match("production")
-    local function execute()
-      vim.cmd("vertical '<,'>DB")
-    end
-    if is_prod then
-      vim.ui.input({
-        prompt = "WARNING: Production DB! Confirm 'Run Visual Selection' by typing 'yes': ",
-      }, function(input)
-        if input and input:lower() == "yes" then execute() else require("core.utils").notify("db_operation_cancelled") end
-      end)
-    else
-      execute()
-    end
-  end, vim.tbl_extend("force", opts, { desc = "Run Selection (DB)" }))
+  vim.keymap.set("v", "<leader>rr", require("plugins.dadbod.query").run_visual_selection, vim.tbl_extend("force", opts, { desc = "Run SQL Selection" }))
 
   vim.keymap.set({ "n", "v" }, "<leader>rc", require("plugins.dadbod.query").copy_block_as_csv, vim.tbl_extend("force", opts, { desc = "Copy Results as CSV" }))
   vim.keymap.set({ "n", "v" }, "<leader>rj", require("plugins.dadbod.query").copy_block_as_json, vim.tbl_extend("force", opts, { desc = "Copy Results as JSON" }))
@@ -66,39 +33,8 @@ function M.setup_sql(args, handlers)
   vim.keymap.set("n", "<leader>rx", require("plugins.dadbod.history").clear_all_results, vim.tbl_extend("force", opts, { desc = "Clear Query History" }))
 end
 
-local function map_result_history(bufnr, direction)
-  local current_path = vim.api.nvim_buf_get_name(0)
-  local history = require("plugins.dadbod.history")
-  local result_files = history.get_result_files(current_path)
-  if #result_files == 0 then return end
-
-  local current_idx
-  for index, item in ipairs(result_files) do
-    if item.path == current_path then
-      current_idx = index
-      break
-    end
-  end
-  if not current_idx then return end
-
-  local target_idx = current_idx + direction
-  if target_idx == 0 then target_idx = #result_files end
-  if target_idx > #result_files then target_idx = 1 end
-
-  local target = result_files[target_idx]
-  local target_buf = vim.fn.bufnr(target.path)
-  if target_buf == -1 then
-    target_buf = vim.fn.bufadd(target.path)
-    vim.fn.bufload(target_buf)
-  end
-
-  local current_sql = vim.b[bufnr].sql_source_path
-  if current_sql then
-    vim.b[target_buf].sql_source_path = current_sql
-  end
-
-  require("plugins.dadbod.results").set_win_buf_safely(0, target_buf)
-  history.show_history_popup(result_files, target.path)
+local function map_result_history(direction)
+  require("plugins.dadbod.history").cycle(direction)
 end
 
 --- Configure a dbout result buffer and its local mappings.
@@ -106,7 +42,6 @@ end
 function M.setup_dbout(args)
   local bufnr = args and args.buf or vim.api.nvim_get_current_buf()
   require("plugins.dadbod.format").truncate_dbout_buffer(bufnr)
-  vim.cmd("setlocal nowrap")
 
   local wins = vim.fn.win_findbuf(bufnr)
   if #wins > 0 then
@@ -115,6 +50,7 @@ function M.setup_dbout(args)
     for _, win in ipairs(wins) do
       if vim.api.nvim_win_is_valid(win) then
         vim.wo[win].winfixbuf = true
+        vim.wo[win].wrap = false
       end
     end
   end
@@ -140,9 +76,9 @@ function M.setup_dbout(args)
   vim.keymap.set({ "n", "x" }, "<leader>yc", cell.yank_csv, vim.tbl_extend("force", opts, { desc = "Yank Rows as CSV" }))
   vim.keymap.set({ "n", "x" }, "<leader>rc", cell.yank_csv, vim.tbl_extend("force", opts, { desc = "Yank Rows as CSV" }))
   vim.keymap.set("x", "yic", cell.yank_csv, vim.tbl_extend("force", opts, { desc = "Yank Rows as CSV" }))
-  vim.keymap.set("n", "<leader>bd", history.delete_current_result, vim.tbl_extend("force", opts, { desc = "Delete Result Buffer & File" }))
-  vim.keymap.set("n", "[b", function() map_result_history(bufnr, -1) end, vim.tbl_extend("force", opts, { desc = "Previous Result Buffer" }))
-  vim.keymap.set("n", "]b", function() map_result_history(bufnr, 1) end, vim.tbl_extend("force", opts, { desc = "Next Result Buffer" }))
+  vim.keymap.set("n", "<leader>bd", history.delete_current_result, vim.tbl_extend("force", opts, { desc = "Delete Result Buffer" }))
+  vim.keymap.set("n", "[b", function() map_result_history(-1) end, vim.tbl_extend("force", opts, { desc = "Previous Result Buffer" }))
+  vim.keymap.set("n", "]b", function() map_result_history(1) end, vim.tbl_extend("force", opts, { desc = "Next Result Buffer" }))
   vim.keymap.set("n", "<leader>rh", history.switch_result_history, vim.tbl_extend("force", opts, { desc = "Query Result History" }))
   vim.keymap.set("n", "<leader>rx", history.clear_all_results, vim.tbl_extend("force", opts, { desc = "Clear Query History" }))
 end

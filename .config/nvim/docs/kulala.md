@@ -100,8 +100,9 @@ non-production environment แรกตามชื่อ และเลือ�
 เมื่อ request สำเร็จ config จะย้าย response จาก transient upstream UI ไปเป็น
 unlisted `kulala_result` buffer ที่มีชื่อจาก source file, ลำดับ history และชื่อ
 request เช่น `kulala-result://orders-12/003-Create-Order` แต่ละ `.http` buffer
-มี history ของตัวเองและใช้ result window ร่วมกันแบบเดียวกับ Dadbod โดยไม่เขียน
-response ลง disk หรือ session Result เหล่านี้ไม่แสดงปนใน bufferline หรือ
+มี history ของตัวเองและใช้ result window ร่วมกันแบบเดียวกับ Dadbod ทั้งสอง
+workflow เก็บ result ปกติใน `nofile` buffer โดยไม่เขียน response ลง disk หรือ
+session Result เหล่านี้ไม่แสดงปนใน bufferline หรือ
 `<leader>fb`; เปิดและสลับผ่าน result workflow ด้านล่างเท่านั้น
 
 เมื่อสลับระหว่าง `.http`/`.rest` buffers result window จะตาม source ปัจจุบัน:

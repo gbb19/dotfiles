@@ -1,34 +1,26 @@
 local M = {}
 
 function M.rename_current_result()
-  require("core.files").rename_current_buffer({
+  local bufnr = vim.api.nvim_get_current_buf()
+  local entry = require("plugins.dadbod.results").entry(bufnr)
+  if not entry then return end
+
+  vim.ui.input({
     prompt = "Enter new result name: ",
-    buflisted = false,
-    display_name = function(filename)
-      return filename:gsub("%.dbout$", ""):gsub("^Result_%d+_", ""):gsub("_", " ")
-    end,
-    build_filename = function(input, current_filename, extension)
-      local clean_name = input:gsub("[^%w%s_-]", ""):gsub("%s+", "_")
-      local counter = current_filename:match("^Result_(%d+)_")
-      if counter then
-        return string.format("Result_%s_%s.%s", counter, clean_name, extension)
-      end
-      return string.format("Result_%s.%s", clean_name, extension)
-    end,
-    after_rename = function(bufnr, new_path)
-      local db = vim.b[bufnr].db or {}
-      if type(db) == "table" then
-        db.output = new_path
-        vim.b[bufnr].db = db
-      end
-    end,
-  })
+    default = entry.title,
+  }, function(input)
+    input = input and vim.trim(input) or ""
+    if input == "" or not vim.api.nvim_buf_is_valid(bufnr) then return end
+    if require("plugins.dadbod.results").rename(bufnr, input) then
+      require("core.utils").notify("db_result_renamed", input)
+    end
+  end)
 end
 
 function M.setup(bufnr)
   vim.keymap.set("n", "<leader>br", M.rename_current_result, {
     buffer = bufnr,
-    desc = "Rename Buffer/File",
+    desc = "Rename Result",
   })
 end
 

@@ -416,8 +416,19 @@ function M.yank_insert_statements()
   -- Try to deduce table name from sql_source_path or filename
   local table_name = "table_name"
   local sql_path = vim.b[bufnr].sql_source_path
-  if sql_path and vim.fn.filereadable(sql_path) == 1 then
-    local sql_lines = vim.fn.readfile(sql_path)
+  local sql_bufnr = tonumber(vim.b[bufnr].sql_source_buf)
+  local sql_lines
+  if sql_bufnr and vim.api.nvim_buf_is_valid(sql_bufnr) then
+    sql_lines = vim.api.nvim_buf_get_lines(sql_bufnr, 0, -1, false)
+  elseif sql_path and vim.fn.bufnr(sql_path) >= 0 then
+    sql_bufnr = vim.fn.bufnr(sql_path)
+    if vim.api.nvim_buf_is_valid(sql_bufnr) then
+      sql_lines = vim.api.nvim_buf_get_lines(sql_bufnr, 0, -1, false)
+    end
+  elseif sql_path and vim.fn.filereadable(sql_path) == 1 then
+    sql_lines = vim.fn.readfile(sql_path)
+  end
+  if sql_lines then
     local sql_content = table.concat(sql_lines, "\n")
     local from_tbl = sql_content:match("[Ff][Rr][Oo][Mm]%s+([%w_%.]+)")
     if from_tbl then
@@ -427,7 +438,7 @@ function M.yank_insert_statements()
   end
 
   if table_name == "table_name" then
-    local fname = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(bufnr), ":t")
+    local fname = vim.b[bufnr].dadbod_result_title or vim.fn.fnamemodify(vim.api.nvim_buf_get_name(bufnr), ":t")
     local from_fn = fname:match("[Ff][Rr][Oo][Mm]_([%w_]+)") or fname:match("Result_%d+_(%w+)")
     if from_fn and from_fn:lower() ~= "query" and from_fn:lower() ~= "select" then
       table_name = from_fn

@@ -5,7 +5,7 @@
 ---@type LanguageConfig
 return {
   lsp = {
-    servers = {}, -- Handled entirely by vim-dadbod-completion (no heavy LSP needed)
+    servers = {}, -- Completion comes from the custom Dadbod Blink sources.
     mason   = { "postgres_lsp" },
   },
   formatters = {
