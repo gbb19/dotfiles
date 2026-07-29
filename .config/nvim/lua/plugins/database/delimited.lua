@@ -94,15 +94,11 @@ function M.to_csv(rows)
   return table.concat(lines, "\n")
 end
 
----@param value any
----@return string
-function M.pretty_json(value)
-  local compact = type(value) == "string" and vim.json.encode(vim.json.decode(value)) or vim.json.encode(value)
+local function compact_json_text(value)
   local output = {}
-  local indent = 0
   local quoted, escaped = false, false
-  for index = 1, #compact do
-    local char = compact:sub(index, index)
+  for index = 1, #value do
+    local char = value:sub(index, index)
     if quoted then
       output[#output + 1] = char
       if escaped then escaped = false
@@ -111,6 +107,42 @@ function M.pretty_json(value)
     elseif char == '"' then
       quoted = true
       output[#output + 1] = char
+    elseif not char:match("%s") then
+      output[#output + 1] = char
+    end
+  end
+  return table.concat(output)
+end
+
+---@param value any
+---@return string
+function M.pretty_json(value)
+  local compact
+  if type(value) == "string" then
+    vim.json.decode(value) -- validate before formatting
+    compact = compact_json_text(value)
+  else
+    compact = vim.json.encode(value)
+  end
+
+  local output = {}
+  local indent = 0
+  local quoted, escaped = false, false
+  local index = 1
+  while index <= #compact do
+    local char = compact:sub(index, index)
+    local next_char = compact:sub(index + 1, index + 1)
+    if quoted then
+      output[#output + 1] = char
+      if escaped then escaped = false
+      elseif char == "\\" then escaped = true
+      elseif char == '"' then quoted = false end
+    elseif char == '"' then
+      quoted = true
+      output[#output + 1] = char
+    elseif (char == "{" and next_char == "}") or (char == "[" and next_char == "]") then
+      output[#output + 1] = char .. next_char
+      index = index + 1
     elseif char == "{" or char == "[" then
       indent = indent + 1
       output[#output + 1] = char .. "\n" .. string.rep("  ", indent)
@@ -124,8 +156,20 @@ function M.pretty_json(value)
     else
       output[#output + 1] = char
     end
+    index = index + 1
   end
   return table.concat(output)
+end
+
+local function json_cell(value)
+  value = tostring(value or "")
+  local candidate = vim.trim(value)
+  local first, last = candidate:sub(1, 1), candidate:sub(-1, -1)
+  if (first == "{" and last == "}") or (first == "[" and last == "]") then
+    local valid = pcall(vim.json.decode, candidate)
+    if valid then return compact_json_text(candidate) end
+  end
+  return vim.json.encode(value)
 end
 
 ---@param rows string[][]
@@ -134,11 +178,13 @@ function M.to_json(rows)
   local header = rows[1] or {}
   local objects = {}
   for row_index = 2, #rows do
-    local object = {}
-    for column_index, name in ipairs(header) do object[name] = rows[row_index][column_index] end
-    objects[#objects + 1] = object
+    local fields = {}
+    for column_index, name in ipairs(header) do
+      fields[#fields + 1] = vim.json.encode(tostring(name)) .. ":" .. json_cell(rows[row_index][column_index])
+    end
+    objects[#objects + 1] = "{" .. table.concat(fields, ",") .. "}"
   end
-  return M.pretty_json(objects)
+  return M.pretty_json("[" .. table.concat(objects, ",") .. "]")
 end
 
 return M

@@ -70,6 +70,10 @@ buffer. Closing the source buffer or Neovim also terminates tracked processes.
 CSV and JSON clipboard export use the same escaped tabular stream on every
 adapter. JSON cell values are therefore encoded as strings so identifiers such
 as `001` are not silently coerced to numbers.
+In a result buffer, `<leader>yc` yanks the current/selected rows as CSV and
+`<leader>yj` yanks them as formatted JSON. JSON keys retain the query-column
+order, and valid object/array values such as PostgreSQL `json`/`jsonb` cells are
+embedded as nested JSON rather than escaped a second time.
 
 The output limit is applied while stdout/stderr are arriving, before the full
 response is materialized. This matters because a result can otherwise exist

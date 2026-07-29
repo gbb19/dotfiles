@@ -1,6 +1,7 @@
 -- Characterize SQL parsing and database export behavior.
 local query = require("plugins.database.query")
 local shared = require("plugins.database.shared")
+local export = require("plugins.database.export")
 
 local failures = {}
 local assertions = 0
@@ -91,6 +92,30 @@ check(schema == "sales", "quoted schema parsing changed")
 check(table_name == "Order", "quoted table parsing changed")
 check(shared.quote_identifier("Order", "postgres") == '"Order"', "quoted identifier behavior changed")
 check(shared.quote_identifier('"Order"', "postgres") == '"Order"', "existing identifier quotes changed")
+
+local ordered_json = export.build_json(
+  { "z_column", "a_column", "payload", "items" },
+  { { "1", "2", '{"notes": ""}', '[1, {"ok": true}]' } }
+)
+local z_position = ordered_json:find('"z_column"', 1, true)
+local a_position = ordered_json:find('"a_column"', 1, true)
+local payload_position = ordered_json:find('"payload"', 1, true)
+local items_position = ordered_json:find('"items"', 1, true)
+check(
+  z_position < a_position and a_position < payload_position and payload_position < items_position,
+  "JSON export should retain query column order"
+)
+local decoded_json = vim.json.decode(ordered_json)
+check(
+  decoded_json[1].payload.notes == ""
+    and decoded_json[1].items[1] == 1
+    and decoded_json[1].items[2].ok == true,
+  "JSON object and array cells should be embedded instead of escaped as strings"
+)
+check(
+  not ordered_json:find('\\"notes\\"', 1, true),
+  "JSON object cells should not be double-encoded"
+)
 
 vim.api.nvim_buf_delete(bufnr, { force = true })
 

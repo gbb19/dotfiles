@@ -46,6 +46,7 @@ for _, name in ipairs({
   "yank_in_clause",
   "yank_insert_statements",
   "yank_csv",
+  "yank_json",
 }) do
   check(type(cell[name]) == "function", ("Database cell export API changed: %s"):format(name))
 end
@@ -82,6 +83,7 @@ local expected_result_maps = {
   ["yis"] = "Yank Rows as SQL INSERT Statement",
   [" ys"] = "Yank Rows as SQL INSERT Statement",
   [" yc"] = "Yank Rows as CSV",
+  [" yj"] = "Yank Rows as JSON",
   [" rc"] = "Yank Rows as CSV",
   [" bd"] = "Delete Result Buffer",
   ["[b"] = "Previous Result Buffer",
@@ -112,6 +114,13 @@ check(
 
 cell.yank_csv()
 check(vim.fn.getreg('"') == "id,name\n1,O'Neil", "database result CSV generation changed")
+
+cell.yank_json()
+local json_rows = vim.json.decode(vim.fn.getreg('"'))
+check(
+  #json_rows == 1 and json_rows[1].id == "1" and json_rows[1].name == "O'Neil",
+  "database result JSON generation changed"
+)
 
 vim.wo.winfixbuf = false
 vim.api.nvim_buf_delete(result_buf, { force = true })

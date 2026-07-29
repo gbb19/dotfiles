@@ -454,12 +454,10 @@ function M.yank_insert_statements()
   require("core.utils").notify("db_copied_insert_statement", string.format("%d row(s) into %s", #selected_rows, table_name))
 end
 
---- Extract rows under the cursor or visual selection in a database result and copy as CSV.
-function M.yank_csv()
+local function selected_result_rows()
   local bufnr = vim.api.nvim_get_current_buf()
-  if vim.bo[bufnr].filetype ~= "database_result" then return end
+  if vim.bo[bufnr].filetype ~= "database_result" then return nil, nil end
 
-  -- Exit visual mode if active to update '< and '> marks
   local mode = vim.fn.mode()
   local is_visual = mode:match("[vV\16]") ~= nil
   if is_visual then
@@ -477,9 +475,8 @@ function M.yank_csv()
   end
 
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-  if #lines < 3 then return end
+  if #lines < 3 then return nil, nil end
 
-  -- Parse header row (line 1) to get column names
   local header_line = lines[1]
   local col_names = {}
   if header_line:match("|") then
@@ -493,9 +490,8 @@ function M.yank_csv()
     table.insert(col_names, vim.trim(header_line))
   end
 
-  if #col_names == 0 then return end
+  if #col_names == 0 then return nil, nil end
 
-  -- Retrieve un-truncated original lines if available
   local original_lines = vim.b[bufnr].original_lines or lines
 
   local selected_rows = {}
@@ -519,14 +515,31 @@ function M.yank_csv()
 
   if #selected_rows == 0 then
     require("core.utils").notify("db_empty_cell")
-    return
+    return nil, nil
   end
+  return col_names, selected_rows
+end
 
+--- Extract rows under the cursor or visual selection and copy as CSV.
+function M.yank_csv()
+  local col_names, selected_rows = selected_result_rows()
+  if not col_names then return end
   local csv_content = require("plugins.database.export").build_csv(col_names, selected_rows)
   vim.fn.setreg("+", csv_content)
   vim.fn.setreg('"', csv_content)
 
   require("core.utils").notify("db_copied_csv")
+end
+
+--- Extract rows under the cursor or visual selection and copy as formatted JSON.
+function M.yank_json()
+  local col_names, selected_rows = selected_result_rows()
+  if not col_names then return end
+  local json_content = require("plugins.database.export").build_json(col_names, selected_rows)
+  vim.fn.setreg("+", json_content)
+  vim.fn.setreg('"', json_content)
+
+  require("core.utils").notify("db_copied_json")
 end
 
 return M

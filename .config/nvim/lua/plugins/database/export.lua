@@ -221,4 +221,14 @@ function M.build_csv(column_names, rows)
   return table.concat(csv_lines, "\n")
 end
 
+--- Build formatted JSON objects from result headers and raw rows.
+--- @param column_names string[]
+--- @param rows string[][]
+--- @return string
+function M.build_json(column_names, rows)
+  local tabular = { column_names }
+  for _, row in ipairs(rows) do tabular[#tabular + 1] = row end
+  return require("plugins.database.delimited").to_json(tabular)
+end
+
 return M
