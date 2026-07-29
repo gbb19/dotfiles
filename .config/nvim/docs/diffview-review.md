@@ -1,0 +1,56 @@
+# Persistent Diffview code reviews
+
+Diffview branch and working-tree views keep reviewed-file state across closing
+the view and restarting Neovim. State is isolated by Git common directory,
+current branch, and the comparison passed to `:DiffviewOpen`, such as
+`origin/main...`.
+
+## Usage
+
+| Context | Key | Action |
+|---|---|---|
+| File panel | `v` | Toggle the selected file's reviewed state |
+| Diff buffer | `<leader>v` | Toggle the open file's reviewed state |
+| Either | `<M-u>` | Select from the remaining unreviewed files |
+| Either | `<M-r>` | Resume the last file, falling back to the first unreviewed file |
+
+The file panel shows a check mark beside reviewed entries and a
+`Review <reviewed>/<total>` counter. Marking a file advances to the next
+unreviewed entry instead of cycling through files that are already complete.
+
+## Change detection
+
+A reviewed record contains a fingerprint of the actual Git endpoints for that
+file, not only its path or the branch's commit SHA. The fingerprint includes
+the entry kind/status, old and new paths, blob identities, and file mode.
+
+Diffview's `files_updated` event revalidates records while a view is open, and
+opening the comparison again revalidates persisted records. Consequently:
+
+- A new/rebased commit that leaves the file's compared blobs unchanged keeps
+  its reviewed mark.
+- A commit, index update, or working-tree edit that changes the file's diff
+  removes its reviewed mark.
+- A newly changed file starts unreviewed.
+- A file no longer present in the comparison is not counted in progress.
+- A rename is a distinct review entry because its old and new paths form part
+  of its identity.
+
+This content-aware behavior avoids invalidating an entire review after an
+unrelated commit while preventing a stale mark from hiding a changed diff.
+
+## Storage and safety
+
+Review records are stored outside the repository under:
+
+```text
+stdpath("state")/diffview-review/<review-id>.json
+```
+
+The directory is mode `0700` and state files are mode `0600`. Updates use a
+per-review lock and atomic replacement so concurrent Neovim processes do not
+silently overwrite each other. Git commands use argument arrays and run only
+inside a trusted workspace.
+
+The state deliberately contains repository/branch/comparison identifiers and
+relative file paths, but no file contents or diff patches.

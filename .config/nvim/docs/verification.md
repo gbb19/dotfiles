@@ -23,6 +23,10 @@ The suite currently covers:
   preservation, local exclude policy, create/remove guards, and native restart
   availability.
 - Static and live Snacks resume-state behavior plus clear-search arguments.
+- Persistent Diffview review state, private atomic storage, restart recovery,
+  content-aware invalidation after relevant commits, preservation across
+  unrelated commits, new/removed diff-file progress, and unreviewed/resume
+  keymap contracts.
 - Database tooling's in-memory `nofile` result ownership/history, source-pane
   restoration, launch-ordered concurrent results, bounded history/process
   output/timeouts/concurrency, private

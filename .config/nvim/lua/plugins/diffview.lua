@@ -7,25 +7,16 @@ local diffview_ok, diffview = pcall(require, "diffview")
 if diffview_ok then
   local utils = require("core.utils")
   local actions = require("diffview.actions")
-
-  -- Global session state for viewed files in PR/code reviews
-  _G.diffview_viewed_files = _G.diffview_viewed_files or {}
-
-  local ns = vim.api.nvim_create_namespace("diffview_viewed_files")
+  local review = require("plugins.diffview.review")
+  local ns = vim.api.nvim_create_namespace("diffview_review")
 
   local is_updating = false
 
-  local function update_viewed_extmarks()
+  local function update_review_extmarks(view)
     if is_updating then return end
     is_updating = true
 
-    local lib_ok, lib = pcall(require, "diffview.lib")
-    if not lib_ok then
-      is_updating = false
-      return
-    end
-    local view = lib.get_current_view()
-    if not view or not view.panel or not view.panel:buf_loaded() then
+    if not review.supports(view) or not view.panel:buf_loaded() then
       is_updating = false
       return
     end
@@ -38,9 +29,9 @@ if diffview_ok then
       vim.api.nvim_buf_attach(buf, false, {
         on_lines = function()
           vim.schedule(function()
-            pcall(update_viewed_extmarks)
+            pcall(update_review_extmarks, view)
           end)
-        end
+        end,
       })
     end
 
@@ -67,7 +58,7 @@ if diffview_ok then
       for _, file_list in ipairs(comp_lists) do
         for _, comp_struct in ipairs(file_list) do
           local f = comp_struct.comp.context
-          if f and _G.diffview_viewed_files[f.absolute_path] then
+          if f and review.is_reviewed(view, f) then
             pcall(vim.api.nvim_buf_set_extmark, buf, ns, comp_struct.comp.lstart, 0, {
               virt_text = { { "✓ ", "DiagnosticOk" } },
               virt_text_pos = "inline",
@@ -80,7 +71,7 @@ if diffview_ok then
         if comp_struct.comp then
           comp_struct.comp:deep_some(function(cur)
             local f = cur.context
-            if f and _G.diffview_viewed_files[f.absolute_path] then
+            if f and review.is_reviewed(view, f) then
               pcall(vim.api.nvim_buf_set_extmark, buf, ns, cur.lstart, 0, {
                 virt_text = { { "✓ ", "DiagnosticOk" } },
                 virt_text_pos = "inline",
@@ -92,7 +83,22 @@ if diffview_ok then
       end
     end
 
+    if vim.api.nvim_buf_line_count(buf) > 0 then
+      local reviewed, total, validating = review.progress(view)
+      local label = (" Review %d/%d%s "):format(reviewed, total, validating and " · checking" or "")
+      pcall(vim.api.nvim_buf_set_extmark, buf, ns, 0, 0, {
+        virt_text = { { label, validating and "Comment" or "DiffviewFilePanelCounter" } },
+        virt_text_pos = "right_align",
+      })
+    end
+
     is_updating = false
+  end
+
+  local function select_review_file(view, file)
+    if not file then return end
+    review.remember(view, file)
+    view:set_file(file, true, true)
   end
 
   local function toggle_viewed()
@@ -104,19 +110,56 @@ if diffview_ok then
     local file = view:infer_cur_file()
     if not file then return end
 
-    local path = file.absolute_path
-    _G.diffview_viewed_files[path] = not _G.diffview_viewed_files[path]
+    review.toggle(view, file, function(reviewed, error)
+      if error then
+        utils.notify("diffview_action_failed", error)
+        return
+      end
+      update_review_extmarks(view)
+      if reviewed then
+        select_review_file(view, review.next_unreviewed(view, file))
+      else
+        review.remember(view, file)
+      end
+    end)
+  end
 
-    update_viewed_extmarks()
-
-    local basename = vim.fs.basename(path)
-    if _G.diffview_viewed_files[path] then
-      utils.notify("diffview_reviewed", basename)
-      -- Auto cycle to the next file
-      actions.select_next_entry()
-    else
-      utils.notify("diffview_unreviewed", basename)
+  local function select_unreviewed()
+    local lib_ok, lib = pcall(require, "diffview.lib")
+    if not lib_ok then return end
+    local view = lib.get_current_view()
+    if not review.supports(view) then return end
+    local choices = review.unreviewed(view)
+    if #choices == 0 then
+      local count, total = review.progress(view)
+      utils.notify("diffview_review_complete", ("%d/%d files"):format(count, total))
+      return
     end
+    vim.ui.select(choices, {
+      prompt = "Unreviewed files:",
+      format_item = function(file)
+        local kind = file.kind and file.kind ~= "working" and (" [" .. file.kind .. "]") or ""
+        return file.path .. kind
+      end,
+    }, function(file)
+      select_review_file(view, file)
+    end)
+  end
+
+  local function resume_review()
+    local lib_ok, lib = pcall(require, "diffview.lib")
+    if not lib_ok then return end
+    local view = lib.get_current_view()
+    if not review.supports(view) then return end
+    local file = review.resume_file(view)
+    if not file then
+      file = review.unreviewed(view)[1]
+    end
+    if not file then
+      utils.notify("diffview_review_complete")
+      return
+    end
+    select_review_file(view, file)
   end
 
   local function show_file_name()
@@ -155,6 +198,7 @@ if diffview_ok then
 
   diffview.setup({
     enhanced_diff_hl = true,
+    use_icons = false,
 
     view = {
       default = {
@@ -182,6 +226,8 @@ if diffview_ok then
         { "n", "<C-d>", actions.scroll_view(0.25), { desc = "Scroll the diff view down" } },
         { "n", "<C-u>", actions.scroll_view(-0.25), { desc = "Scroll the diff view up" } },
         { "n", "v", toggle_viewed, { desc = "Toggle file reviewed status" } },
+        { "n", "<M-u>", select_unreviewed, { desc = "Select unreviewed file" } },
+        { "n", "<M-r>", resume_review, { desc = "Resume code review" } },
       },
       -- Diff buffers: open file in the pre-diffview editing window
       view = {
@@ -192,6 +238,8 @@ if diffview_ok then
           end
         end, { desc = "Open file for editing (pre-diffview window)" } },
         { "n", "<leader>v", toggle_viewed, { desc = "Toggle file reviewed status" } },
+        { "n", "<M-u>", select_unreviewed, { desc = "Select unreviewed file" } },
+        { "n", "<M-r>", resume_review, { desc = "Resume code review" } },
       },
       -- File history panel
       file_history_panel = {
@@ -207,6 +255,28 @@ if diffview_ok then
     },
 
     hooks = {
+      view_opened = function(view)
+        review.attach(view, function()
+          vim.schedule(function()
+            if review.supports(view) then pcall(update_review_extmarks, view) end
+          end)
+        end)
+      end,
+      view_leave = function(view)
+        if review.supports(view) then review.remember(view, view:infer_cur_file()) end
+      end,
+      view_enter = function(view)
+        if review.supports(view) then review.refresh(view) end
+      end,
+      view_closed = function(view)
+        if review.supports(view) then
+          review.remember(view, view:infer_cur_file())
+          review.detach(view)
+        end
+      end,
+      view_post_layout = function(view)
+        if review.supports(view) then pcall(update_review_extmarks, view) end
+      end,
       diff_buf_read = function()
         -- Disable folding so full file content is always visible
         vim.opt_local.foldenable = false
@@ -271,19 +341,4 @@ if diffview_ok then
     end,
   })
 
-  -- Hook redraws on Diffview layout updates
-  vim.api.nvim_create_autocmd("User", {
-    pattern = "DiffviewViewPostLayout",
-    callback = function()
-      pcall(update_viewed_extmarks)
-    end,
-  })
-
-  -- Reset viewed files state on Diffview close
-  vim.api.nvim_create_autocmd("User", {
-    pattern = "DiffviewViewClosed",
-    callback = function()
-      _G.diffview_viewed_files = {}
-    end,
-  })
 end

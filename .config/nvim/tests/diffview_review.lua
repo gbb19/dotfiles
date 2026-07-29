@@ -1,0 +1,198 @@
+local review = require("plugins.diffview.review")
+
+local assertions = 0
+local failures = {}
+
+local function check(condition, message)
+  assertions = assertions + 1
+  if not condition then failures[#failures + 1] = message end
+end
+
+local function run(args, cwd)
+  local command = { "git" }
+  vim.list_extend(command, args)
+  local result = vim.system(command, { cwd = cwd, text = true }):wait()
+  assert(result.code == 0, vim.trim(result.stderr or result.stdout or "git failed"))
+  return vim.trim(result.stdout or "")
+end
+
+local temp_root = ("/tmp/nvim-diffview-review-%d-%d"):format(vim.fn.getpid(), vim.uv.hrtime())
+local repo = vim.fs.joinpath(temp_root, "repo")
+local state_root = vim.fs.joinpath(temp_root, "state")
+vim.fn.mkdir(repo, "p")
+review._test.set_storage_root(state_root)
+
+run({ "init", "-q" }, repo)
+run({ "config", "user.email", "review@example.invalid" }, repo)
+run({ "config", "user.name", "Review Test" }, repo)
+run({ "config", "commit.gpgsign", "false" }, repo)
+vim.fn.writefile({ "base" }, vim.fs.joinpath(repo, "review.txt"))
+run({ "add", "review.txt" }, repo)
+run({ "commit", "-q", "-m", "base" }, repo)
+local base = run({ "rev-parse", "HEAD" }, repo)
+
+run({ "checkout", "-q", "-b", "feature/review" }, repo)
+vim.fn.writefile({ "feature" }, vim.fs.joinpath(repo, "review.txt"))
+run({ "add", "review.txt" }, repo)
+run({ "commit", "-q", "-m", "change reviewed file" }, repo)
+local head = run({ "rev-parse", "HEAD" }, repo)
+
+local current_files
+local function make_view()
+  local emitter = {}
+  function emitter:on(event, callback)
+    if event == "files_updated" then self.files_updated = callback end
+  end
+  local panel = {}
+  function panel:ordered_file_list() return current_files end
+  return {
+    adapter = { ctx = { toplevel = repo } },
+    emitter = emitter,
+    files = {},
+    left = { commit = base },
+    right = { commit = head },
+    rev_arg = "main...feature/review",
+    panel = panel,
+  }
+end
+
+local reviewed_file = {
+  kind = "working",
+  status = "M",
+  path = "review.txt",
+  oldpath = "review.txt",
+  revs = {
+    a = { commit = base },
+    b = { commit = head },
+  },
+}
+current_files = { reviewed_file }
+
+local function refresh(view)
+  local done = false
+  review.refresh(view, function() done = true end)
+  check(vim.wait(3000, function() return done end, 10), "review refresh should finish")
+end
+
+local function toggle(view)
+  local done, marked, detail = false, nil, nil
+  review.toggle(view, reviewed_file, function(value, error)
+    marked, detail, done = value, error, true
+  end)
+  check(vim.wait(3000, function() return done end, 10), "review toggle should finish")
+  check(detail == nil, "review toggle failed: " .. tostring(detail))
+  return marked
+end
+
+local view = make_view()
+refresh(view)
+check(toggle(view), "first toggle should mark the file reviewed")
+check(review.is_reviewed(view, reviewed_file), "marked file should be reviewed in the active view")
+local reviewed, total = review.progress(view)
+check(reviewed == 1 and total == 1, "review progress should count the marked file")
+
+local state_path = review._test.state_path(view)
+check(type(state_path) == "string" and vim.fn.filereadable(state_path) == 1, "review state should persist to disk")
+local state_stat = state_path and vim.uv.fs_stat(state_path)
+check(state_stat and state_stat.mode % 512 == 384, "review state should be private (0600)")
+
+review._test.reset_runtime()
+view = make_view()
+local event_refreshes = 0
+review.attach(view, function(session)
+  if not session.validating then event_refreshes = event_refreshes + 1 end
+end)
+check(
+  vim.wait(3000, function() return event_refreshes > 0 end, 10),
+  "attaching a real view lifecycle should complete its initial refresh"
+)
+check(review.is_reviewed(view, reviewed_file), "review mark should survive a new runtime")
+
+vim.fn.writefile({ "unrelated" }, vim.fs.joinpath(repo, "other.txt"))
+run({ "add", "other.txt" }, repo)
+run({ "commit", "-q", "-m", "unrelated commit" }, repo)
+head = run({ "rev-parse", "HEAD" }, repo)
+reviewed_file.revs.b.commit = head
+view.right.commit = head
+refresh(view)
+check(
+  review.is_reviewed(view, reviewed_file),
+  "an unrelated commit should preserve a reviewed file whose endpoint blobs did not change"
+)
+
+vim.fn.writefile({ "feature changed again" }, vim.fs.joinpath(repo, "review.txt"))
+run({ "add", "review.txt" }, repo)
+run({ "commit", "-q", "-m", "change reviewed diff" }, repo)
+head = run({ "rev-parse", "HEAD" }, repo)
+reviewed_file.revs.b.commit = head
+view.right.commit = head
+local before_event = event_refreshes
+view.emitter.files_updated()
+check(
+  vim.wait(3000, function() return event_refreshes > before_event end, 10),
+  "Diffview files_updated should trigger fingerprint revalidation"
+)
+check(not review.is_reviewed(view, reviewed_file), "a commit that changes the reviewed diff should invalidate its mark")
+reviewed, total = review.progress(view)
+check(reviewed == 0 and total == 1, "invalidated files should return to unreviewed progress")
+
+check(toggle(view), "the changed diff should be reviewable again")
+local added_file = {
+  kind = "working",
+  status = "A",
+  path = "added.txt",
+  oldpath = "added.txt",
+  revs = {
+    a = { commit = base },
+    b = { commit = head },
+  },
+}
+vim.fn.writefile({ "added" }, vim.fs.joinpath(repo, "added.txt"))
+run({ "add", "added.txt" }, repo)
+run({ "commit", "-q", "-m", "add another file" }, repo)
+head = run({ "rev-parse", "HEAD" }, repo)
+reviewed_file.revs.b.commit = head
+added_file.revs.b.commit = head
+view.right.commit = head
+current_files = { reviewed_file, added_file }
+refresh(view)
+reviewed, total = review.progress(view)
+check(reviewed == 1 and total == 2, "newly added diff files should appear as unreviewed")
+check(review.next_unreviewed(view, reviewed_file) == added_file, "next review navigation should skip reviewed files")
+
+current_files = { added_file }
+refresh(view)
+reviewed, total = review.progress(view)
+check(reviewed == 0 and total == 1, "files removed from the diff should no longer count toward progress")
+
+vim.fn.delete(temp_root, "rf")
+review._test.set_storage_root(nil)
+review._test.reset_runtime()
+
+require("plugins.diffview")
+local diffview_config = require("diffview.config").get_config()
+check(diffview_config.use_icons == false, "Diffview should not require nvim-web-devicons")
+check(type(diffview_config.hooks.view_opened) == "function", "Diffview should attach persistent review state on open")
+check(type(diffview_config.hooks.view_closed) == "function", "Diffview should preserve review position before close")
+
+local function has_mapping(group, lhs, description)
+  for _, mapping in ipairs(diffview_config.keymaps[group] or {}) do
+    if mapping[2] == lhs and mapping[4] and mapping[4].desc == description then return true end
+  end
+  return false
+end
+
+check(has_mapping("file_panel", "v", "Toggle file reviewed status"), "file panel should retain its review toggle")
+check(has_mapping("file_panel", "<M-u>", "Select unreviewed file"), "file panel should expose unreviewed navigation")
+check(has_mapping("file_panel", "<M-r>", "Resume code review"), "file panel should expose review resume")
+
+if #failures > 0 then
+  io.stderr:write(("Diffview review test failed (%d/%d):\n- %s\n"):format(
+    #failures,
+    assertions,
+    table.concat(failures, "\n- ")
+  ))
+  vim.cmd("cquit 1")
+end
+
+print(("Diffview review test passed: %d assertions"):format(assertions))

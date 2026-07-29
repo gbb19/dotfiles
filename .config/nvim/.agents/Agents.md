@@ -293,6 +293,14 @@ optional-feature warning
   production guard ต้องตรวจ profile/service/URL ที่ execution boundary และ
   `EXPLAIN ANALYZE` ต้องปฏิเสธ SQL ที่ไม่ใช่ read-only แบบ conservative
 - หลีกเลี่ยงการ override global API ด้วย logic ของ plugin เฉพาะ domain
+- `plugins.diffview.review` เป็น owner ของ persistent reviewed-file state;
+  identity ต้องแยกตาม Git common directory, branch และ comparison ส่วน
+  reviewed mark ต้อง validate จาก per-entry Git endpoint fingerprint
+  (path/status/blob/mode) ทุกครั้งที่เปิด view และเมื่อ Diffview emit
+  `files_updated` เพื่อให้ unrelated commit คง mark เดิม แต่ diff ที่เปลี่ยน,
+  file ใหม่ หรือ rename ไม่รับ stale mark; state อยู่ใต้ `stdpath("state")`
+  แบบ `0600`, update ด้วย lock + atomic replace และห้ามเก็บ file contents
+  หรือ patch
 - ข้อความผู้ใช้ที่ใช้ซ้ำลงทะเบียนใน `core.notify.messages`
 - raw error detail จาก external process ส่งเป็น argument ให้ notification
   owner ได้ ไม่ต้องลงทะเบียนข้อความ dynamic ทุกค่า

@@ -30,6 +30,7 @@ local modules = {
   "plugins.kulala.schema",
   "plugins.kulala.statusline",
   "plugins.diffview.actions",
+  "plugins.diffview.review",
   "core.commands",
   "core.autocmds",
   "core.files",
