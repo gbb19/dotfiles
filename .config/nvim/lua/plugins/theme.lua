@@ -33,6 +33,9 @@ local onedark_highlights = {
   -- 2. Floating Windows
   NormalFloat = { bg = onedark_colors.bg1 },
   FloatBorder = { fg = onedark_colors.border, bg = onedark_colors.bg1 },
+  BlinkCmpMenuBorder = { fg = onedark_colors.border, bg = onedark_colors.bg1 },
+  BlinkCmpDocBorder = { fg = onedark_colors.border, bg = onedark_colors.bg1 },
+  BlinkCmpSignatureHelpBorder = { fg = onedark_colors.border, bg = onedark_colors.bg1 },
 
   -- 3. Underlines for Diagnostics (Curly error lens underlines)
   DiagnosticUnderlineError = { fmt = "undercurl", sp = "$red" },
@@ -45,6 +48,7 @@ local onedark_highlights = {
   SnacksIndentScope = { fg = "#5c6370" },
 
   -- 5. Snacks Picker
+  SnacksPickerBorder = { fg = onedark_colors.border },
   SnacksPickerListCursorLine = { bg = onedark_colors.bg_select, fg = "#ffffff", bold = true },
   SnacksPickerMatch = { fg = "$blue", bold = true },
   SnacksPickerSearch = { bg = onedark_colors.bg_search, fg = "$yellow", bold = true },
