@@ -204,6 +204,10 @@ function M.jump_column(direction)
         break
       end
     end
+    -- The last column has no trailing pipe to jump to. Treat the end of the
+    -- row as one final navigation stop so a wide last cell can scroll fully
+    -- into view; Shift-Tab naturally returns to that column's start.
+    if not target_col then target_col = #line end
   else -- prev
     for i = #pipes, 1, -1 do
       local pipe_col = pipes[i]
@@ -214,10 +218,9 @@ function M.jump_column(direction)
     end
   end
 
-  if target_col then
-    target_col = math.min(target_col, #line)
-    vim.api.nvim_win_set_cursor(0, { row, target_col })
-  end
+  if not target_col then return end
+  target_col = math.min(target_col, #line)
+  vim.api.nvim_win_set_cursor(0, { row, target_col })
 end
 
 return M

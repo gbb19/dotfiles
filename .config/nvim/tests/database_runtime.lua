@@ -103,6 +103,19 @@ for lhs, description in pairs(expected_result_maps) do
 end
 check(result_maps[" rq"] == nil, "legacy <leader>rq result deletion keymap should be removed")
 
+local format = require("plugins.database.format")
+vim.api.nvim_win_set_cursor(0, { 3, 0 })
+format.jump_column("next")
+check(vim.api.nvim_win_get_cursor(0)[2] == 5, "Tab should move to the next result column")
+format.jump_column("next")
+check(
+  vim.api.nvim_win_get_cursor(0)[2] == #vim.api.nvim_get_current_line() - 1,
+  "Tab from the last column should move to the row's right edge"
+)
+format.jump_column("prev")
+check(vim.api.nvim_win_get_cursor(0)[2] == 5, "Shift-Tab from the right edge should return to the last column")
+vim.api.nvim_win_set_cursor(0, { 3, 0 })
+
 cell.yank_in_clause()
 check(vim.fn.getreg('"') == "id IN (1)", "SQL IN-clause generation changed")
 

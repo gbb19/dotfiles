@@ -74,6 +74,9 @@ In a result buffer, `<leader>yc` yanks the current/selected rows as CSV and
 `<leader>yj` yanks them as formatted JSON. JSON keys retain the query-column
 order, and valid object/array values such as PostgreSQL `json`/`jsonb` cells are
 embedded as nested JSON rather than escaped a second time.
+`<Tab>` moves through column starts and has one additional stop at the right
+edge of the row, allowing the complete final column to scroll into view;
+`<S-Tab>` moves back to the final column start.
 
 The output limit is applied while stdout/stderr are arriving, before the full
 response is materialized. This matters because a result can otherwise exist
