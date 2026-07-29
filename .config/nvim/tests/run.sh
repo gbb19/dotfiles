@@ -25,6 +25,7 @@ for script in \
   tests/overseer_workspace.lua \
   tests/dap_config.lua \
   tests/dadbod_state.lua \
+  tests/dadbod_statusline.lua \
   tests/dadbod_dependencies.lua \
   tests/dadbod_sql.lua \
   tests/dadbod_runtime.lua \

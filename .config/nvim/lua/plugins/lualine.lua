@@ -4,6 +4,7 @@ vim.pack.add({
 })
 
 local kulala_statusline = require("plugins.kulala.statusline")
+local dadbod_statusline = require("plugins.dadbod.statusline")
 local worktree_statusline = require("plugins.lualine.worktree")
 local workspace_security = require("core.workspace_security")
 
@@ -14,90 +15,6 @@ local function git_blame()
     return ""
   end
   return blame
-end
-
--- Resolve active SQL buffer target (whether focused in SQL editor or dbout result window)
-local function get_sql_target_buf()
-  local cur_buf = vim.api.nvim_get_current_buf()
-  if vim.bo[cur_buf].filetype == "sql" then
-    return cur_buf
-  end
-  if vim.bo[cur_buf].filetype == "dbout" or vim.bo[cur_buf].filetype == "explain" then
-    local sql_path = vim.b[cur_buf].sql_source_path
-    if sql_path and sql_path ~= "" then
-      local b = vim.fn.bufnr(sql_path)
-      if b ~= -1 and vim.api.nvim_buf_is_valid(b) then
-        return b
-      end
-    end
-  end
-  return nil
-end
-
--- Custom DB status component (embeds atomic statusline highlight codes for 100% instant color sync)
-local function db_status()
-  local target_buf = get_sql_target_buf()
-  if not target_buf then
-    return ""
-  end
-
-  local profile = vim.b[target_buf].db_profile
-  local service = vim.b[target_buf].db_service
-  if not profile or profile == "" then
-    return "%#LualineGitBlame#󰆼 NONE%*"
-  end
-
-  local name = profile:upper()
-  if (profile:lower() == "default" or profile:lower() == "none") and service and service ~= "" then
-    name = service:upper()
-  end
-
-  local status = vim.b[target_buf].db_connection_status or "connected"
-
-  local status_suffix = ""
-  local hl_group = "DiagnosticInfo"
-
-  if status == "connecting" then
-    status_suffix = " [connecting...]"
-    hl_group = "DiagnosticWarn"
-  elseif status == "failed" then
-    status_suffix = " [failed]"
-    hl_group = "DiagnosticError"
-  elseif status == "connected" then
-    status_suffix = " [connected]"
-    local is_prod = name:lower():match("prod") or name:lower():match("production")
-    if is_prod then
-      hl_group = "DiagnosticError"
-    else
-      hl_group = "DiagnosticInfo"
-    end
-  end
-
-  local is_prod = name:lower():match("prod") or name:lower():match("production")
-  local warning_suffix = is_prod and " WARNING" or ""
-  local raw_text = "󰆼 " .. name .. status_suffix .. warning_suffix
-
-  return string.format("%%#%s#%s%%*", hl_group, raw_text)
-end
-
--- Custom DB runtime component (only displays on dbout and explain buffers)
-local function db_runtime()
-  local ft = vim.bo.filetype
-  if ft ~= "dbout" and ft ~= "explain" then
-    return ""
-  end
-  local runtime = vim.b.db_runtime
-  if not runtime or runtime == "" then
-    local db_info = vim.b.db
-    if type(db_info) == "table" and db_info.runtime then
-      runtime = string.format("%.3fs", db_info.runtime)
-      vim.b.db_runtime = runtime
-    end
-  end
-  if runtime and runtime ~= "" then
-    return "Exec: " .. runtime
-  end
-  return ""
 end
 
 -- Configure lualine
@@ -167,7 +84,10 @@ lualine.setup({
         cond = workspace_security.is_trusted,
         color = kulala_statusline.color,
       },
-      db_status,
+      {
+        dadbod_statusline.status,
+        color = dadbod_statusline.color,
+      },
       {
         git_blame,
         color = "LualineGitBlame", -- Defined centrally in lua/plugins/theme.lua
@@ -185,7 +105,7 @@ lualine.setup({
         color = { gui = "bold" },
       },
       {
-        db_runtime,
+        dadbod_statusline.runtime,
         color = "LualineGitBlame", -- Soft, subtle dimmed gray (reused from theme.lua)
       },
     },
@@ -198,7 +118,7 @@ lualine.setup({
         color = "LualineGitBlame", -- Reuse dimmed gray defined in theme.lua
       },
       {
-        db_runtime,
+        dadbod_statusline.runtime,
         color = "LualineGitBlame",
       },
     },
