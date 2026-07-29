@@ -95,7 +95,7 @@ git-gc() {
     return 1
   }
 
-  local tmp
+  local tmp rc
   tmp=$(mktemp) || return 1
 
   agy \
@@ -107,25 +107,20 @@ git-gc() {
       git diff --cached
     )" > "$tmp"
 
-  [[ -s "$tmp" ]] || {
+  if [[ ! -s "$tmp" ]]; then
     rm -f "$tmp"
     echo "Failed to generate commit message"
     return 1
-  }
-  echo "---- Commit Message ----"
-  echo "$(cat "$tmp")"
-  echo "------------------------"
-  "${EDITOR:-vim}" "$tmp" || {
-    rm -f "$tmp"
-    echo "Commit aborted"
-    return 1
-  }
+  fi
 
-  git commit -F "$tmp"
-  local rc=$?
+  echo "---- Commit Message ----"
+  cat "$tmp"
+  echo "------------------------"
+
+  git commit --edit --file "$tmp"
+  rc=$?
 
   rm -f "$tmp"
-
   return $rc
 }
 
