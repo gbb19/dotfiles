@@ -7,8 +7,13 @@ local M = {}
 ---@field source_buf integer|nil
 ---@field source_path string
 ---@field counter integer
+---@field pending table<integer, boolean>
 ---@field entries DatabaseResultEntry[]
 ---@field active DatabaseResultEntry|nil
+
+---@class DatabaseResultRequest
+---@field owner DatabaseResultOwner
+---@field counter integer
 
 ---@class DatabaseResultEntry
 ---@field bufnr integer

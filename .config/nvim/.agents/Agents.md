@@ -276,6 +276,8 @@ optional-feature warning
   query/export/EXPLAIN/metadata/connection test ต้องผ่าน bounded runner เดียวกัน,
   password ห้ามอยู่ใน argv/environment และ credential file ชั่วคราวต้องสร้าง
   เป็น `0600` แล้ว cleanup ทุก terminal path; `<leader>rk` ยกเลิก process ได้,
+  concurrent query/EXPLAIN ต้องจอง result sequence ตอนเริ่มและเก็บ history ตาม
+  launch order ห้ามให้ late older result แย่ง active pane จาก request ที่ใหม่กว่า,
   production guard ต้องตรวจ profile/service/URL ที่ execution boundary และ
   `EXPLAIN ANALYZE` ต้องปฏิเสธ SQL ที่ไม่ใช่ read-only แบบ conservative
 - หลีกเลี่ยงการ override global API ด้วย logic ของ plugin เฉพาะ domain

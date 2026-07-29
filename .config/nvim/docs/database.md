@@ -43,8 +43,14 @@ unbounded result:
 - metadata timeout/output: 10 seconds and 2 MiB;
 - connection test timeout: 5 seconds.
 
-Only one user-triggered query/export/EXPLAIN process may run per SQL buffer,
-and metadata concurrency is capped at four processes per buffer.
+Query and EXPLAIN may run concurrently, with a default maximum of three
+interactive database processes per SQL buffer and six across Neovim. Export is
+limited to one per buffer so two out-of-order completions cannot overwrite the
+clipboard unpredictably. Metadata concurrency is capped at four per buffer.
+
+Each result-producing request reserves its sequence number when it starts.
+History therefore follows launch order even when later queries finish first,
+and a late older result cannot replace the newest requested result in the pane.
 
 Override the user-facing limits before the database module loads:
 
@@ -52,6 +58,8 @@ Override the user-facing limits before the database module loads:
 vim.g.database_max_output_bytes = 16 * 1024 * 1024
 vim.g.database_query_timeout_ms = 60000
 vim.g.database_max_history = 20
+vim.g.database_max_concurrent_per_buffer = 4
+vim.g.database_max_concurrent = 8
 ```
 
 `<leader>rk` cancels active query, export, and EXPLAIN processes for the SQL

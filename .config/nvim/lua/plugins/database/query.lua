@@ -91,20 +91,11 @@ function M.run_query_async(db_url, query_text, bufnr, query_snippet)
     local sql_source_path = (bufnr and vim.api.nvim_buf_is_valid(bufnr)) and vim.api.nvim_buf_get_name(bufnr) or ""
     local shared = require("plugins.database.shared")
     local result_manager = require("plugins.database.results")
-    local owner = result_manager.owner(bufnr, sql_source_path, false)
-    local current_counter = owner and (owner.counter + 1) or 1
     local db_service = (bufnr and vim.api.nvim_buf_is_valid(bufnr)) and (vim.b[bufnr].db_service or "") or ""
     local label = db_service ~= "" and db_service or shared.get_service_name(db_url)
 
     local handle
-    local ok, fidget_progress = pcall(require, "fidget.progress")
-    if ok then
-      handle = fidget_progress.handle.create({
-        title = string.format("DB [%s]", label),
-        message = string.format("Running query #%d...", current_counter),
-        lsp_client = { name = "Database" },
-      })
-    end
+    local request
 
     local function finish(message)
       if not handle then return end
@@ -124,21 +115,45 @@ function M.run_query_async(db_url, query_text, bufnr, query_snippet)
       bufnr = bufnr,
       scope = "query",
       stdin = query_text,
+      on_start = function()
+        request = result_manager.reserve(bufnr, sql_source_path)
+        local ok, fidget_progress = pcall(require, "fidget.progress")
+        if ok then
+          handle = fidget_progress.handle.create({
+            title = string.format("DB [%s]", label),
+            message = string.format("Running query #%d...", request.counter),
+            lsp_client = { name = "Database" },
+          })
+        end
+      end,
     }, function(result)
       local elapsed = (vim.uv.hrtime() - start_time) / 1e9
       local runtime_str = string.format("%.3fs", elapsed)
+      local function release_request()
+        if request then
+          result_manager.release(request, {
+            open = bufnr ~= nil
+              and vim.api.nvim_buf_is_valid(bufnr)
+              and result_manager.is_source_active(bufnr),
+          })
+        end
+      end
       if result.output_limit then
+        release_request()
         require("core.notify").notify("db_output_limit")
         finish("Stopped: output too large")
         return
       elseif result.timed_out then
+        release_request()
         require("core.notify").notify("db_query_timeout")
         finish("Timed out")
         return
       elseif result.cancelled then
+        release_request()
         finish("Cancelled")
         return
       elseif result.missing or result.busy then
+        release_request()
         finish("Failed")
         return
       end
@@ -150,6 +165,7 @@ function M.run_query_async(db_url, query_text, bufnr, query_snippet)
         or stdout:find("ERROR:", 1, true) or stdout:find("Error:", 1, true) or stdout:find("FATAL:", 1, true)
 
       if has_error then
+        release_request()
         local err_msg = stderr ~= "" and stderr or (stdout ~= "" and stdout or "Query execution failed.")
         err_msg = require("plugins.database.uri").redact(err_msg, db_url)
         require("core.notify").notify("db_query_failed", err_msg:sub(1, 300))
@@ -160,6 +176,7 @@ function M.run_query_async(db_url, query_text, bufnr, query_snippet)
       if stdout == "" or stdout:match("^%(0 rows?%)$") or stdout:match("^UPDATE %d+$")
         or stdout:match("^INSERT %d+") or stdout:match("^DELETE %d+$")
       then
+        release_request()
         local detail = stdout ~= "" and (stdout .. " | Exec: " .. runtime_str) or ("Exec: " .. runtime_str)
         require("core.notify").notify("db_query_success_empty", detail)
         finish("Done (" .. runtime_str .. ")")
@@ -174,6 +191,7 @@ function M.run_query_async(db_url, query_text, bufnr, query_snippet)
         runtime = runtime_str,
         filetype = "database_result",
         open = bufnr ~= nil and result_manager.is_source_active(bufnr),
+        request = request,
       })
       pcall(function() require("lualine").refresh() end)
       finish("Done (" .. runtime_str .. ")")

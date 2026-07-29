@@ -114,6 +114,64 @@ check(results.clear(owner) == 1, "clear should report the number of removed in-m
 check(#history.get_results(sql_buf) == 0, "clear should empty in-memory history")
 check(not vim.api.nvim_buf_is_valid(first.bufnr), "clear should wipe result buffers")
 
+local request_one = results.reserve(sql_buf, vim.api.nvim_buf_get_name(sql_buf))
+local request_two = results.reserve(sql_buf, vim.api.nvim_buf_get_name(sql_buf))
+local request_three = results.reserve(sql_buf, vim.api.nvim_buf_get_name(sql_buf))
+local out_of_order_two = results.create({
+  source_buf = sql_buf,
+  title = "second request",
+  lines = { "second" },
+  request = request_two,
+  open = false,
+})
+check(
+  results.active_for_source(sql_buf) == nil,
+  "an earlier completed request should wait while a later request is pending"
+)
+local out_of_order_three = results.create({
+  source_buf = sql_buf,
+  title = "third request",
+  lines = { "third" },
+  request = request_three,
+  open = false,
+})
+local out_of_order_one = results.create({
+  source_buf = sql_buf,
+  title = "first request",
+  lines = { "first" },
+  request = request_one,
+  open = false,
+})
+local ordered = history.get_results(sql_buf)
+check(
+  ordered[1] == out_of_order_one
+    and ordered[2] == out_of_order_two
+    and ordered[3] == out_of_order_three,
+  "concurrent results should retain launch order instead of completion order"
+)
+check(
+  results.active_for_source(sql_buf) == out_of_order_three,
+  "a late older result must not replace the latest requested result"
+)
+results.clear(results.owner_for_buffer(sql_buf))
+
+local successful_request = results.reserve(sql_buf, vim.api.nvim_buf_get_name(sql_buf))
+local failed_later_request = results.reserve(sql_buf, vim.api.nvim_buf_get_name(sql_buf))
+local successful_entry = results.create({
+  source_buf = sql_buf,
+  title = "successful request",
+  lines = { "success" },
+  request = successful_request,
+  open = false,
+})
+check(results.active_for_source(sql_buf) == nil, "a pending later request should defer result activation")
+results.release(failed_later_request, { open = false })
+check(
+  results.active_for_source(sql_buf) == successful_entry,
+  "failure of the latest request should promote the newest successful result"
+)
+results.clear(results.owner_for_buffer(sql_buf))
+
 local original_system = vim.system
 local captured_stdin
 vim.system = function(_, opts, callback)

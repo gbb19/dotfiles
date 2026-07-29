@@ -22,7 +22,7 @@ local function join_chunks(chunks, fallback)
 end
 
 ---@param spec { cmd: string[], env?: table, cleanup?: function, db_url?: string }
----@param opts? { bufnr?: integer, scope?: string, stdin?: string, max_output_bytes?: integer, timeout_ms?: integer }
+---@param opts? { bufnr?: integer, scope?: string, stdin?: string, max_output_bytes?: integer, timeout_ms?: integer, on_start?: function }
 ---@param callback fun(result: table)
 ---@return table|nil
 function M.run(spec, opts, callback)
@@ -42,12 +42,23 @@ function M.run(spec, opts, callback)
 
   local bufnr = opts.bufnr or vim.api.nvim_get_current_buf()
   local scope = opts.scope or "query"
-  if (scope == "query" or scope == "export" or scope == "explain")
-    and jobs.has_for_buf(bufnr, { "query", "export", "explain" })
-  then
+  local interactive_scopes = { "query", "export", "explain" }
+  local is_interactive = scope == "query" or scope == "export" or scope == "explain"
+  local per_buffer_limit = positive_number(vim.g.database_max_concurrent_per_buffer, 3)
+  local global_limit = positive_number(vim.g.database_max_concurrent, 6)
+  local at_limit = is_interactive
+    and (
+      jobs.count_all(interactive_scopes) >= global_limit
+      or (
+        jobs.count(bufnr, "query") + jobs.count(bufnr, "export") + jobs.count(bufnr, "explain")
+        >= per_buffer_limit
+      )
+    )
+  local export_busy = scope == "export" and jobs.has_for_buf(bufnr, { "export" })
+  if at_limit or export_busy then
     if spec.cleanup then spec.cleanup() end
-    require("core.notify").notify("db_query_running")
-    callback({ code = -1, stderr = "A database process is already running", busy = true })
+    require("core.notify").notify(at_limit and "db_query_limit" or "db_export_running")
+    callback({ code = -1, stderr = "Database process concurrency limit reached", busy = true })
     return nil
   end
   if scope == "metadata" and jobs.count(bufnr, scope) >= 4 then
@@ -100,8 +111,17 @@ function M.run(spec, opts, callback)
     end
   end
 
-  timer:start(timeout_ms, 0, vim.schedule_wrap(function() stop("timeout") end))
+  if opts.on_start then
+    local started, start_error = pcall(opts.on_start)
+    if not started then
+      completed = true
+      cleanup()
+      callback({ code = -1, stderr = tostring(start_error) })
+      return nil
+    end
+  end
 
+  timer:start(timeout_ms, 0, vim.schedule_wrap(function() stop("timeout") end))
   local ok, system_result = pcall(vim.system, cmd, {
     stdin = opts.stdin,
     text = true,

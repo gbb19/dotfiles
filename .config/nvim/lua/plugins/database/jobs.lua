@@ -25,6 +25,18 @@ function M.count(bufnr, scope)
   return buffer_scopes and #(buffer_scopes[scope] or {}) or 0
 end
 
+---@param scopes string[]
+---@return integer
+function M.count_all(scopes)
+  local total = 0
+  for _, buffer_scopes in pairs(active) do
+    for _, scope in ipairs(scopes) do
+      total = total + #(buffer_scopes[scope] or {})
+    end
+  end
+  return total
+end
+
 --- Track a background job for a buffer.
 --- @param bufnr integer
 --- @param job table

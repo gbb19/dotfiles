@@ -55,14 +55,9 @@ function M.run(verbose, get_sql_block, flash_highlight)
     local label = db_service ~= "" and db_service or shared.get_service_name(db_url)
 
     local handle
-    local ok, fidget_progress = pcall(require, "fidget.progress")
-    if ok then
-      handle = fidget_progress.handle.create({
-        title = string.format("DB [%s]", label),
-        message = verbose and "Analyzing performance (EXPLAIN VERBOSE)..." or "Analyzing performance (EXPLAIN)...",
-        lsp_client = { name = "Database" },
-      })
-    end
+    local request
+    local result_manager = require("plugins.database.results")
+    local source_path = vim.api.nvim_buf_get_name(bufnr)
 
     local spec, build_error = shared.build_process(db_url, { format = "table" })
     if not spec then
@@ -76,11 +71,28 @@ function M.run(verbose, get_sql_block, flash_highlight)
       bufnr = bufnr,
       scope = "explain",
       stdin = explain_sql,
+      on_start = function()
+        request = result_manager.reserve(bufnr, source_path)
+        local ok, fidget_progress = pcall(require, "fidget.progress")
+        if ok then
+          local action = verbose and "EXPLAIN VERBOSE" or "EXPLAIN"
+          handle = fidget_progress.handle.create({
+            title = string.format("DB [%s]", label),
+            message = string.format("Running %s #%d...", action, request.counter),
+            lsp_client = { name = "Database" },
+          })
+        end
+      end,
     }, function(result)
     local elapsed = (vim.uv.hrtime() - start_time) / 1e9
     local runtime_str = string.format("%.3fs", elapsed)
 
     if result.output_limit or result.timed_out or result.cancelled or result.code ~= 0 then
+      if request then
+        result_manager.release(request, {
+          open = vim.api.nvim_buf_is_valid(bufnr) and result_manager.is_source_active(bufnr),
+        })
+      end
       local key = result.output_limit and "db_output_limit"
         or (result.timed_out and "db_query_timeout" or nil)
       if key then
@@ -188,15 +200,15 @@ function M.run(verbose, get_sql_block, flash_highlight)
     end
 
     local tag = verbose and "EXPLAIN_VERBOSE" or "EXPLAIN"
-    local result_manager = require("plugins.database.results")
     local entry = result_manager.create({
       source_buf = bufnr,
-      source_path = vim.api.nvim_buf_get_name(bufnr),
+      source_path = source_path,
       title = tag,
       lines = report_lines,
       runtime = string.format("%.3fs", elapsed),
       filetype = "database_explain",
       open = result_manager.is_source_active(bufnr),
+      request = request,
     })
     local target_buf = entry.bufnr
     if vim.api.nvim_buf_is_valid(target_buf) then

@@ -24,7 +24,8 @@ The suite currently covers:
   availability.
 - Static and live Snacks resume-state behavior plus clear-search arguments.
 - Database tooling's in-memory `nofile` result ownership/history, source-pane
-  restoration, bounded history/process output/timeouts/concurrency, private
+  restoration, launch-ordered concurrent results, bounded history/process
+  output/timeouts/concurrency, private
   credential-file cleanup, argv redaction, production and read-only EXPLAIN
   guards, URI and quoted CSV/TSV parsing, dependency cycles, SQL parsing/export
   behavior, normal and visual execution mappings, immediate SQL-buffer loading,

@@ -45,12 +45,15 @@ local function valid_entry(entry)
 end
 
 local function compact_owner(owner)
+  owner.pending = owner.pending or {}
   local entries = {}
   for _, entry in ipairs(owner.entries) do
     if valid_entry(entry) then entries[#entries + 1] = entry else state.entries_by_buf[entry.bufnr] = nil end
   end
   owner.entries = entries
-  if not valid_entry(owner.active) then owner.active = entries[#entries] end
+  if not valid_entry(owner.active) then
+    owner.active = next(owner.pending) == nil and entries[#entries] or nil
+  end
   return owner
 end
 
@@ -101,6 +104,7 @@ function M.owner(source_buf, source_path, create)
       source_buf = source_buf,
       source_path = normalized_path,
       counter = 0,
+      pending = {},
       entries = {},
       active = nil,
     }
@@ -109,6 +113,44 @@ function M.owner(source_buf, source_path, create)
     owner.source_buf = source_buf
   end
   return owner and compact_owner(owner) or nil
+end
+
+---@param source_buf? integer
+---@param source_path? string
+---@return DatabaseResultRequest
+function M.reserve(source_buf, source_path)
+  local owner = assert(M.owner(source_buf, source_path, true))
+  owner.counter = owner.counter + 1
+  owner.pending[owner.counter] = true
+  return {
+    owner = owner,
+    counter = owner.counter,
+  }
+end
+
+local function has_pending_after(owner, counter)
+  for pending_counter in pairs(owner.pending) do
+    if pending_counter > counter then return true end
+  end
+  return false
+end
+
+---@param request DatabaseResultRequest
+---@param opts? { open?: boolean }
+---@return DatabaseResultEntry|nil
+function M.release(request, opts)
+  opts = opts or {}
+  local owner = request and request.owner
+  if not owner then return nil end
+  owner = compact_owner(owner)
+  owner.pending[request.counter] = nil
+
+  local candidate = owner.entries[#owner.entries]
+  if not candidate or has_pending_after(owner, candidate.counter) then return nil end
+  local changed = owner.active ~= candidate
+  owner.active = candidate
+  if changed and opts.open ~= false then M.show(candidate) end
+  return candidate
 end
 
 ---@param bufnr? integer
@@ -225,17 +267,18 @@ end
 ---  runtime?: string,
 ---  filetype?: "database_result"|"database_explain",
 ---  open?: boolean,
+---  request?: DatabaseResultRequest,
 ---}
 ---@return DatabaseResultEntry
 function M.create(opts)
   vim.validate("opts", opts, "table")
   vim.validate("opts.lines", opts.lines, "table")
 
-  local owner = assert(M.owner(opts.source_buf, opts.source_path, true))
-  owner.counter = owner.counter + 1
+  local request = opts.request or M.reserve(opts.source_buf, opts.source_path)
+  local owner = request.owner
   local entry = {
     bufnr = vim.api.nvim_create_buf(false, true),
-    counter = owner.counter,
+    counter = request.counter,
     title = vim.trim(tostring(opts.title or "query")),
     filetype = opts.filetype == "database_explain" and "database_explain" or "database_result",
     runtime = tostring(opts.runtime or ""),
@@ -243,8 +286,14 @@ function M.create(opts)
   }
   if entry.title == "" then entry.title = "query" end
 
-  owner.entries[#owner.entries + 1] = entry
-  owner.active = entry
+  local insert_at = #owner.entries + 1
+  for index, existing in ipairs(owner.entries) do
+    if entry.counter < existing.counter then
+      insert_at = index
+      break
+    end
+  end
+  table.insert(owner.entries, insert_at, entry)
   state.entries_by_buf[entry.bufnr] = entry
 
   vim.api.nvim_buf_set_name(entry.bufnr, result_uri(entry))
@@ -265,7 +314,7 @@ function M.create(opts)
   vim.bo[entry.bufnr].modifiable = false
   vim.bo[entry.bufnr].readonly = true
 
-  if opts.open ~= false then M.show(entry) end
+  M.release(request, { open = opts.open })
   enforce_history_limit(owner)
   return entry
 end

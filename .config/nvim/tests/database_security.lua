@@ -132,20 +132,26 @@ local source = vim.api.nvim_create_buf(false, true)
 vim.api.nvim_buf_set_name(source, "/tmp/database-security-history.sql")
 vim.bo[source].filetype = "sql"
 
-local first_callback
-local second_busy
+local process_callbacks = {}
+local fourth_busy
 vim.system = function(_, _, callback)
-  first_callback = callback
+  process_callbacks[#process_callbacks + 1] = callback
   return { kill = function() end }
 end
-runner.run({ cmd = { "sh" } }, { bufnr = source, scope = "query" }, function() end)
-runner.run({ cmd = { "sh" } }, { bufnr = source, scope = "export" }, function(result)
-  second_busy = result.busy
+for index = 1, 3 do
+  runner.run(
+    { cmd = { "sh" } },
+    { bufnr = source, scope = index == 3 and "explain" or "query" },
+    function() end
+  )
+end
+runner.run({ cmd = { "sh" } }, { bufnr = source, scope = "query" }, function(result)
+  fourth_busy = result.busy
 end)
-check(second_busy == true, "concurrent user database processes should be capped")
-first_callback({ code = 0, stdout = "", stderr = "" })
+check(fourth_busy == true, "concurrent user database processes should respect the configured cap")
+for _, callback in ipairs(process_callbacks) do callback({ code = 0, stdout = "", stderr = "" }) end
 vim.wait(500, function()
-  return not require("plugins.database.jobs").has_for_buf(source, { "query" })
+  return not require("plugins.database.jobs").has_for_buf(source, { "query", "explain" })
 end)
 vim.system = original_system
 
@@ -178,6 +184,30 @@ require("plugins.database.db").test_connection_async(
 check(vim.b[source].db_connection_status == "failed", "insecure inline-password profile should be blocked")
 vim.uv.fs_unlink(insecure_profile)
 vim.b[source].db_file_path = nil
+
+local query_callbacks = {}
+vim.system = function(_, _, callback)
+  query_callbacks[#query_callbacks + 1] = callback
+  return { kill = function() end }
+end
+local query = require("plugins.database.query")
+query.run_query_async("postgresql://localhost/app", "SELECT 1;", source, "first")
+query.run_query_async("postgresql://localhost/app", "SELECT 2;", source, "second")
+query_callbacks[2]({ code = 0, stdout = "value\n-----\n2\n", stderr = "" })
+vim.wait(500, function() return #results.entries(source) == 1 end)
+query_callbacks[1]({ code = 0, stdout = "value\n-----\n1\n", stderr = "" })
+vim.wait(500, function() return #results.entries(source) == 2 end)
+vim.system = original_system
+local concurrent_entries = results.entries(source)
+check(
+  concurrent_entries[1].title == "first" and concurrent_entries[2].title == "second",
+  "query callbacks should retain launch order when they complete out of order"
+)
+check(
+  results.active_for_source(source) == concurrent_entries[2],
+  "late completion of an older query should not replace the latest result"
+)
+results.clear(results.owner_for_buffer(source))
 
 vim.g.database_max_history = 2
 local first = results.create({ source_buf = source, lines = { "first" }, open = false })
