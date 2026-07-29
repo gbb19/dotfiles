@@ -8,6 +8,43 @@ local database_statusline = require("plugins.database.statusline")
 local worktree_statusline = require("plugins.lualine.worktree")
 local workspace_security = require("core.workspace_security")
 
+local function highlight_color(group, attribute, fallback)
+  local value = vim.api.nvim_get_hl(0, { name = group })[attribute]
+  return value and string.format("#%06x", value) or fallback
+end
+
+local status_bg = highlight_color("Normal", "bg", "#20242A")
+local status_fg = highlight_color("Normal", "fg", "#ABB2BF")
+local status_muted = highlight_color("Comment", "fg", "#5C6370")
+
+local lualine_theme = {
+  normal = {
+    a = { fg = highlight_color("String", "fg", "#A1C77A"), bg = status_bg, gui = "bold" },
+    b = { fg = status_muted, bg = status_bg },
+    c = { fg = status_fg, bg = status_bg },
+  },
+  insert = {
+    a = { fg = highlight_color("Function", "fg", "#68ACF3"), bg = status_bg, gui = "bold" },
+  },
+  visual = {
+    a = { fg = highlight_color("Keyword", "fg", "#B76ED7"), bg = status_bg, gui = "bold" },
+  },
+  replace = {
+    a = { fg = highlight_color("DiagnosticError", "fg", "#D9686E"), bg = status_bg, gui = "bold" },
+  },
+  command = {
+    a = { fg = highlight_color("DiagnosticWarn", "fg", "#E8C47A"), bg = status_bg, gui = "bold" },
+  },
+  terminal = {
+    a = { fg = highlight_color("Title", "fg", "#65B9C7"), bg = status_bg, gui = "bold" },
+  },
+  inactive = {
+    a = { fg = status_muted, bg = status_bg },
+    b = { fg = status_muted, bg = status_bg },
+    c = { fg = status_muted, bg = status_bg },
+  },
+}
+
 -- Custom Git Blame component for statusline (displays quietly at the bottom)
 local function git_blame()
   local blame = vim.b.gitsigns_blame_line
@@ -23,7 +60,7 @@ if not ok then return end
 
 lualine.setup({
   options = {
-    theme = "onedark",
+    theme = lualine_theme,
     globalstatus = true,   -- Force global statusline
     icons_enabled = true,
     component_separators = { left = "", right = "" },
@@ -102,7 +139,7 @@ lualine.setup({
         "filename",
         path = 1,            -- Relative path
         separator = "",      -- No separator needed in winbar
-        color = "WinBar",    -- Same background as the editor
+        color = "WinbarPath",
       },
       {
         database_statusline.runtime,
@@ -115,7 +152,7 @@ lualine.setup({
       {
         "filename",
         path = 1,
-        color = "WinBarNC",
+        color = "WinbarPath",
       },
       {
         database_statusline.runtime,

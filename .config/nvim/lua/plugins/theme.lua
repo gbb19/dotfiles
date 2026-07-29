@@ -13,6 +13,7 @@ local onedark_colors = {
   bg_search = "#473c29",  -- Inactive search highlight background (dark gold)
   hint    = "#7A8FA8",   -- Hint fg: distinctly blue-toned, darker than regular text (#ABB2BF)
   bg_hint = "#2A303A",    -- Hint bg: slightly lighter than bg1 for subtle distinction
+  border  = "#3B4048",    -- Shared border for panels, splits, and sticky context
 
   -- Syntax colors: Zed One Dark base, saturation +20% (hue & lightness unchanged)
   red    = "#D9686E",     -- property, variable.parameter  (base: #D07277)
@@ -25,21 +26,25 @@ local onedark_colors = {
 }
 
 local onedark_highlights = {
-  -- 1. Floating Windows
-  NormalFloat = { bg = onedark_colors.bg1 },
-  FloatBorder = { fg = onedark_colors.hint, bg = onedark_colors.bg1 },
+  -- 1. Shared UI borders
+  UiBorder = { fg = onedark_colors.border },
+  WinSeparator = { fg = onedark_colors.border, bg = onedark_colors.bg0 },
 
-  -- 2. Underlines for Diagnostics (Curly error lens underlines)
+  -- 2. Floating Windows
+  NormalFloat = { bg = onedark_colors.bg1 },
+  FloatBorder = { fg = onedark_colors.border, bg = onedark_colors.bg1 },
+
+  -- 3. Underlines for Diagnostics (Curly error lens underlines)
   DiagnosticUnderlineError = { fmt = "undercurl", sp = "$red" },
   DiagnosticUnderlineWarn  = { fmt = "undercurl", sp = "$orange" },
   DiagnosticUnderlineInfo  = { fmt = "undercurl", sp = "$blue" },
   DiagnosticUnderlineHint  = { fmt = "undercurl", sp = "$grey" },
 
-  -- 3. Snacks Indent Lines
+  -- 4. Snacks Indent Lines
   SnacksIndent = { fg = "#353b45" },
   SnacksIndentScope = { fg = "#5c6370" },
 
-  -- 4. Snacks Picker
+  -- 5. Snacks Picker
   SnacksPickerListCursorLine = { bg = onedark_colors.bg_select, fg = "#ffffff", bold = true },
   SnacksPickerMatch = { fg = "$blue", bold = true },
   SnacksPickerSearch = { bg = onedark_colors.bg_search, fg = "$yellow", bold = true },
@@ -56,23 +61,24 @@ local onedark_highlights = {
   SnacksPickerGitStatusModified = { fg = "$orange" },
   SnacksPickerGitStatusDeleted = { fg = "$red" },
 
-  -- 5. Lualine custom components
+  -- 6. Lualine and winbar custom components
   LualineGitBlame = { fg = "#5c6370" },
   LualineWorktree = { fg = onedark_colors.cyan, bold = true },
+  WinbarPath = { fg = "$grey", bg = onedark_colors.bg0 },
 
-  -- 6. LSP Inlay Hints
+  -- 7. LSP Inlay Hints
   LspInlayHint = { fg = onedark_colors.hint, bg = onedark_colors.bg_hint },
 
-  -- 7. Native Buffer Search (/ and ?)
+  -- 8. Native Buffer Search (/ and ?)
   Search = { bg = onedark_colors.bg_search, fg = "$yellow", bold = true },
   CurSearch = { bg = "$yellow", fg = onedark_colors.bg0, bold = true },
   IncSearch = { bg = "$yellow", fg = onedark_colors.bg0, bold = true },
 
-  -- 8. Treesitter Context (continuous with the editor background)
+  -- 9. Treesitter Context (continuous with the editor background)
   TreesitterContext           = { bg = onedark_colors.bg0 },
-  TreesitterContextLineNumber = { bg = onedark_colors.bg0, fg = "#3B4048" },
-  TreesitterContextBottom     = { bg = onedark_colors.bg0, underline = true, sp = "#3B4048" },
-  TreesitterContextSeparator  = { bg = onedark_colors.bg0, fg = "#3B4048" },
+  TreesitterContextLineNumber = { bg = onedark_colors.bg0, fg = onedark_colors.border },
+  TreesitterContextBottom     = { bg = onedark_colors.bg0, underline = true, sp = onedark_colors.border },
+  TreesitterContextSeparator  = { bg = onedark_colors.bg0, fg = onedark_colors.border },
 }
 
 -- Load onedark with configuration

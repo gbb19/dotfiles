@@ -7,7 +7,10 @@ local ok, bufferline = pcall(require, "bufferline")
 if ok then
   bufferline.setup({
     highlights = function(defaults)
-      local border = "#3B4048"
+      local border = {
+        attribute = "fg",
+        highlight = "UiBorder",
+      }
       local highlights = defaults.highlights
       local panel_bg = {
         attribute = "bg",
@@ -19,7 +22,12 @@ if ok then
       -- keeps the editor background.
       for name, highlight in pairs(highlights) do
         local selected = name:match("_selected$") ~= nil
-        if not selected and name ~= "group_label" then highlight.bg = panel_bg end
+        if selected then
+          highlight.bold = true
+          highlight.italic = false
+        elseif name ~= "group_label" then
+          highlight.bg = panel_bg
+        end
       end
 
       -- Keep the thin separators visible against each buffer state.
