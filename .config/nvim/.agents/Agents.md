@@ -35,8 +35,9 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
 - branch picker ต้อง reuse worktree status scanner เดียวกัน แสดง clean/dirty
   เฉพาะ branch ที่ attach กับ primary/linked worktree และห้ามสร้างสถานะสมมุติ
   ให้ local branch ที่ยังไม่ checkout หรือ remote-tracking branch; branch และ
-  worktree picker ต้องวาง status ก่อนชื่อที่ย่อแบบเก็บหัว/ท้าย เพื่อไม่ให้ชื่อ
-  branch ยาวดัน clean/dirty, role หรือ divergence หลุดจากรายการ
+  worktree picker ต้องขึ้นด้วย branch ที่ย่อแบบเก็บหัว/ท้ายและจำกัดความกว้าง
+  ก่อน metadata โดย worktree picker ห้ามแสดง primary ซ้ำทั้ง role กับชื่อ
+  worktree; ทั้งสอง picker ใช้ `●` เป็น marker เดียวกันสำหรับรายการ active
 - branch management ใน `<leader>gc` ต้องใช้ async argv, validate ref ก่อนสร้าง/
   rename, recheck modified buffers กับ dirty worktree ที่ execution boundary
   ก่อน create+checkout; delete อนุญาตเฉพาะ local branch ที่ไม่ current/attached

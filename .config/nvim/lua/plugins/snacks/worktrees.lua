@@ -475,13 +475,18 @@ function M.open()
       local status = status_chunks(worktree)
       local formatted = {
         { prefix, worktree.current and "SnacksPickerGitBranchCurrent" or nil },
+        { compact(branch_label(worktree), 36), "Special" },
       }
-      if #status > 0 then
-        vim.list_extend(formatted, status)
-        formatted[#formatted + 1] = { "  " }
+      if not worktree.primary then
+        formatted[#formatted + 1] = {
+          "  [" .. compact(worktree_name(worktree), 16) .. "]",
+          "SnacksPickerGitBranch",
+        }
       end
-      formatted[#formatted + 1] = { compact(worktree_name(worktree), 18), "SnacksPickerGitBranch" }
-      formatted[#formatted + 1] = { "  " .. compact(branch_label(worktree), 40), "Special" }
+      if #status > 0 then
+        formatted[#formatted + 1] = { "  " }
+        vim.list_extend(formatted, status)
+      end
       return formatted
     end,
     preview = function(ctx)

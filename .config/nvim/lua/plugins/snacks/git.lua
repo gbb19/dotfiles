@@ -189,10 +189,11 @@ function M.open(picker_opts)
         local compact = require("core.git.display").compact
         local formatted = {}
         if item.current then
-          table.insert(formatted, { align("* ", 2), "SnacksPickerGitBranchCurrent" })
+          table.insert(formatted, { align("● ", 2), "SnacksPickerGitBranchCurrent" })
         else
           table.insert(formatted, { align("  ", 2) })
         end
+        table.insert(formatted, { compact(item.branch, 36), "SnacksPickerGitBranch" })
 
         local status = {}
         if item.is_remote then
@@ -219,10 +220,9 @@ function M.open(picker_opts)
           end
         end
         if #status > 0 then
-          vim.list_extend(formatted, status)
           table.insert(formatted, { "  " })
+          vim.list_extend(formatted, status)
         end
-        table.insert(formatted, { compact(item.branch, 44), "SnacksPickerGitBranch" })
         return formatted
       end,
       preview = function(ctx)

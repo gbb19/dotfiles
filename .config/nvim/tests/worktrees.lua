@@ -393,6 +393,7 @@ local ok, err = xpcall(function()
       and dirty_text:find("[dirty]", 1, true),
     "attached branches should show divergence, worktree kind, and dirty state"
   )
+  check(vim.startswith(dirty_text, "● "), "current branches should use the shared active marker")
   local clean_text = formatted_text({
     branch = "feature/clean",
     current = false,
@@ -420,9 +421,9 @@ local ok, err = xpcall(function()
     worktree = { primary = false, status_loading = false, dirty = false },
   })
   check(
-    long_branch_text:find("[WT]", 1, true) < long_branch_text:find("…", 1, true)
-      and long_branch_text:find("[clean]", 1, true) < long_branch_text:find("…", 1, true),
-    "branch picker should place worktree status before a compact long branch"
+    long_branch_text:find("…", 1, true) < long_branch_text:find("[WT]", 1, true)
+      and long_branch_text:find("…", 1, true) < long_branch_text:find("[clean]", 1, true),
+    "branch picker should place a compact long branch before worktree status"
   )
   check(
     not long_branch_text:find(long_branch, 1, true)
@@ -435,8 +436,8 @@ local ok, err = xpcall(function()
     is_remote = true,
   })
   check(
-    remote_text:find("[remote]", 1, true) < remote_text:find("…", 1, true),
-    "remote branches should keep their role visible before a compact label"
+    remote_text:find("…", 1, true) < remote_text:find("[remote]", 1, true),
+    "remote branches should place a compact label before their role"
   )
   picker_config.on_close(fake_picker)
   check(list_updates > 0, "Git branch picker status should render asynchronously")
@@ -487,15 +488,38 @@ local ok, err = xpcall(function()
   local long_worktree_text =
     table.concat(vim.tbl_map(function(chunk) return chunk[1] end, long_worktree_chunks))
   check(
-    long_worktree_text:find("[clean]", 1, true) < long_worktree_text:find("…", 1, true)
-      and long_worktree_text:find("↑2", 1, true) < long_worktree_text:find("…", 1, true),
-    "worktree picker should place status before bounded worktree and branch labels"
+    long_worktree_text:find("…", 1, true) < long_worktree_text:find("[extremely", 1, true)
+      and long_worktree_text:find("…", 1, true) < long_worktree_text:find("[clean]", 1, true),
+    "worktree picker should place a bounded branch before worktree and status labels"
   )
   check(
     not long_worktree_text:find(long_branch, 1, true)
       and not long_worktree_text:find(long_worktree.path, 1, true)
-      and vim.fn.strdisplaywidth(long_worktree_text) <= 82,
+      and vim.fn.strdisplaywidth(long_worktree_text) <= 80,
     "worktree rows should omit the long path and bound both visible labels"
+  )
+  local primary_worktree_text = table.concat(vim.tbl_map(function(chunk)
+    return chunk[1]
+  end, worktree_picker_config.format({
+    worktree = {
+      path = temp_root,
+      branch = "main",
+      head = base_head,
+      primary = true,
+      current = true,
+      status_loading = false,
+      dirty = false,
+    },
+  })))
+  local _, primary_count = primary_worktree_text:gsub("%[primary%]", "")
+  check(
+    primary_count == 1 and primary_worktree_text:find("main", 1, true)
+      < primary_worktree_text:find("[primary]", 1, true),
+    "primary worktree rows should show the branch first and the primary role only once"
+  )
+  check(
+    vim.startswith(primary_worktree_text, "● "),
+    "current worktrees should use the shared active marker"
   )
   local preview_lines
   local preview_buf = vim.api.nvim_create_buf(false, true)
