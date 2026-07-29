@@ -159,7 +159,7 @@ function M.run(verbose, get_sql_block, flash_highlight)
 
     local sql_source_path = vim.api.nvim_buf_get_name(bufnr)
     local subdir = shared.get_subdir_for_sql(sql_source_path, bufnr)
-      or ("/tmp/dadbodout_" .. vim.fn.getpid() .. "/query")
+      or vim.fs.joinpath(require("plugins.dadbod.results").output_root(), "query")
     vim.fn.mkdir(subdir, "p")
 
     local files = vim.fn.glob(subdir .. "/Result_*.dbout", true, true)

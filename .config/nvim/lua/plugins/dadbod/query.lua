@@ -76,7 +76,7 @@ function M.run_query_async(db_url, query_text, bufnr, query_snippet)
   local sql_source_path = (bufnr and vim.api.nvim_buf_is_valid(bufnr)) and vim.api.nvim_buf_get_name(bufnr) or ""
   local shared = require("plugins.dadbod.shared")
   local subdir = shared.get_subdir_for_sql(sql_source_path, bufnr)
-    or ("/tmp/dadbodout_" .. vim.fn.getpid() .. "/query")
+    or vim.fs.joinpath(require("plugins.dadbod.results").output_root(), "query")
   vim.fn.mkdir(subdir, "p")
 
   -- Determine next result counter

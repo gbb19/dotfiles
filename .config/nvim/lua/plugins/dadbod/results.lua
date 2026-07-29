@@ -3,6 +3,12 @@
 local M = {}
 local state = require("plugins.dadbod.state")
 
+---Return the private process-scoped root for generated Dadbod results.
+---@return string
+function M.output_root()
+  return vim.fs.joinpath(vim.fn.stdpath("run"), "dadbodout")
+end
+
 --- Get the stable, absolute query result subdirectory for an SQL file.
 --- @param sql_path string
 --- @param bufnr integer|nil
@@ -35,7 +41,7 @@ function M.get_subdir_for_sql(sql_path, bufnr)
   local safe_service = db_service ~= "" and db_service:gsub("[^%w%-_]", "_") or nil
   local safe_sql_key = sql_key:gsub("[^%w%-_]", "_")
 
-  local base_dir = "/tmp/dadbodout_" .. vim.fn.getpid()
+  local base_dir = M.output_root()
   return safe_service
     and (base_dir .. "/" .. safe_service .. "/" .. safe_sql_key)
     or (base_dir .. "/" .. safe_sql_key)

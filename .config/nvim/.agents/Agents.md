@@ -248,7 +248,10 @@ nvim-treesitter main ต้องใช้:
   workspace เป้าหมาย เพื่อไม่ให้ cwd/buffer/auto-session ของ outer process
   เปลี่ยน และห้าม throw Lua error ให้ผู้ใช้เห็น stack trace; `DirChangedPre`
   ต้อง save source session ก่อนเปลี่ยน cwd และ modified buffers ต้อง block
-  การเปลี่ยน cwd
+  การเปลี่ยน cwd; canonical path ใต้ private process-scoped `stdpath("run")`
+  เป็น internal artifact ไม่ใช่ workspace transition เพื่อให้ generated
+  preview เช่น Dadbod `.dbout` อยู่ใน UI เดิม แต่ต้อง resolve existing symlink
+  ก่อนตรวจเพื่อไม่ให้ symlink ที่ชี้ออกนอก runtime bypass boundary
 - persistent trust update ต้อง lock, re-read และ atomic replace เพื่อไม่ให้
   Neovim หลาย instance ทำ lost update; session-only trust ต้องใช้ single-use
   grant ที่ consume และล้างจาก environment ก่อน plugin setup

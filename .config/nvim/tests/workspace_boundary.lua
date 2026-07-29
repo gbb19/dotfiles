@@ -11,7 +11,7 @@ local source_buf = vim.api.nvim_get_current_buf()
 local source_name = vim.api.nvim_buf_get_name(source_buf)
 local source_cwd = vim.fn.getcwd()
 local source_root = security.root
-local temp_root = vim.fn.tempname()
+local temp_root = ("/tmp/nvim-workspace-boundary-%d-%d"):format(vim.fn.getpid(), vim.uv.hrtime())
 local target = vim.fs.joinpath(temp_root, "external project", "notes.lua")
 local target_root = vim.fs.dirname(target)
 vim.fn.mkdir(vim.fs.joinpath(target_root, ".git"), "p")
@@ -25,6 +25,23 @@ local ok, err = xpcall(function()
   terminal.open_nvim = function(path, root)
     nested_call = { path = path, root = root }
   end
+
+  -- Dadbod and similar plugins use process-owned runtime files for previews.
+  -- They are managed artifacts, not workspace transitions.
+  local runtime_result = vim.fn.tempname() .. ".dbout"
+  vim.fn.writefile({ "id | name", "1  | Ada" }, runtime_result)
+  vim.cmd.pedit(vim.fn.fnameescape(runtime_result))
+  local runtime_buf = vim.fn.bufnr(runtime_result)
+  check(runtime_buf >= 0, "a process runtime result should open in the current Neovim")
+  check(
+    vim.b[runtime_buf].workspace_security_quarantined ~= true,
+    "a process runtime result should not be quarantined as an external workspace"
+  )
+  vim.wait(50)
+  check(nested_call == nil, "a process runtime result must not launch nested Neovim")
+  pcall(vim.cmd, "pclose")
+  pcall(vim.api.nvim_buf_delete, runtime_buf, { force = true })
+  vim.fn.delete(runtime_result)
 
   vim.cmd.edit(vim.fn.fnameescape(target))
   local quarantined_buf = vim.fn.bufnr(target)

@@ -30,6 +30,10 @@ local expected_suffix = "/sales_dev/report"
 if not subdir or subdir:sub(-#expected_suffix) ~= expected_suffix then
   fail(("Dadbod result subdirectory changed: %s"):format(tostring(subdir)))
 end
+local relative_result = subdir and vim.fs.relpath(vim.fn.stdpath("run"), subdir)
+if not relative_result or relative_result == ".." or relative_result:match("^%.%.[/\\]") then
+  fail(("Dadbod results should stay inside Neovim's process runtime: %s"):format(tostring(subdir)))
+end
 
 local history_dir = vim.fn.tempname()
 vim.fn.mkdir(history_dir, "p")

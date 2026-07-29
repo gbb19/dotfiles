@@ -237,7 +237,7 @@ function M.setup(opts)
   vim.api.nvim_create_autocmd("VimLeavePre", {
     group = opts.group,
     callback = function()
-      vim.fn.delete("/tmp/dadbodout_" .. vim.fn.getpid(), "rf")
+      vim.fn.delete(require("plugins.dadbod.results").output_root(), "rf")
     end,
   })
 end

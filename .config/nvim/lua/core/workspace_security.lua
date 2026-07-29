@@ -144,6 +144,14 @@ local function is_within(path, root)
     and not relative:match("^%.%.[/\\]")
 end
 
+local function is_internal_runtime_path(path)
+  -- Neovim owns this private, process-scoped directory. Plugins use it for
+  -- generated previews and result buffers that do not represent a workspace.
+  -- `normalize()` resolves existing symlinks so a link escaping the runtime
+  -- directory does not inherit this exception.
+  return is_within(path, normalize(vim.fn.stdpath("run")))
+end
+
 ---Resolve the workspace identity for a file while keeping ordinary nested
 ---directories inside a non-Git workspace. A nested Git checkout remains a
 ---separate boundary.
@@ -303,6 +311,7 @@ local function register_buffer_boundary()
       end
 
       local fullpath = normalize(path)
+      if is_internal_runtime_path(fullpath) then return end
       local target_root = M.workspace_for_path(fullpath)
       if target_root == M.root then return end
       local source = vim.fn.bufnr("#")

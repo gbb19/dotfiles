@@ -34,6 +34,13 @@ classification. The outer process keeps its cwd, buffers, modified changes and
 auto-session identity unchanged. Exit the nested editor with `:q`; its terminal
 closes automatically.
 
+Canonical paths inside Neovim's private, process-scoped `stdpath("run")` are
+treated as internal artifacts rather than workspaces. This preserves plugin
+previews such as Dadbod's generated `.dbout` buffers in the current UI.
+Existing symlinks are resolved before this check, so a link escaping the
+runtime directory still crosses the normal workspace boundary. Dadbod also
+stores its renamed result history under `stdpath("run")/dadbodout`.
+
 ## Safe Mode boundary
 
 Safe Mode keeps normal file editing, Oil, buffer navigation, Snacks file search,
