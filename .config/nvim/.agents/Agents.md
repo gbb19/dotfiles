@@ -29,6 +29,12 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
   อย่าครอบทุก API call เพราะจะซ่อน programming errors
 - งาน Git ที่ผู้ใช้เรียกจาก UI และอาจ scan/delete directory ขนาดใหญ่ เช่น
   worktree removal ต้องใช้ async process และคืน control ให้ event loop
+- worktree picker status ต้องอ่านแบบ async และยกเลิก process ที่ยังทำงานเมื่อ
+  picker ปิด; prune ต้องแสดง output จาก `--dry-run --verbose` ก่อน ยืนยันซ้ำ
+  และห้ามเติม `--force` หรือเปลี่ยน expiration policy
+- การ restore session ตอนสลับ worktree ต้องเป็น explicit, ผูกกับ canonical cwd
+  เป้าหมาย, consume ก่อน project config และใช้ครั้งเดียว; Safe Mode ต้องทิ้ง
+  request แทนการเก็บไว้ข้าม restart
 - อย่า commit หรือ stage การเปลี่ยนแปลงโดยอัตโนมัติ เว้นแต่ผู้ใช้ร้องขอ
   เมื่อ commit ให้ทำเป็น atomic commit และรวม lockfile เมื่อ plugin เปลี่ยน
 - รักษาการเปลี่ยนแปลงเดิมของผู้ใช้และอย่าแก้ไฟล์นอก scope

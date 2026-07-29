@@ -47,10 +47,10 @@ local function item_label(item)
   return ("%s (%s)"):format(name, branch_label(item))
 end
 
-local function jump(worktree, context)
+local function jump(worktree, context, opts)
   if not worktree then return end
   local core = require("core.git.worktrees")
-  local ok, err = core.jump(core.workspace_path(worktree, context))
+  local ok, err = core.jump(core.workspace_path(worktree, context), opts)
   if not ok then notify("git_worktree_jump_failed", err) end
 end
 
@@ -108,10 +108,25 @@ local function add(branch, context, opts)
 end
 
 local function create_new(context)
-  vim.ui.input({ prompt = "New branch from HEAD: " }, function(branch)
+  vim.ui.input({ prompt = "New branch: " }, function(branch)
     if not branch or vim.trim(branch) == "" then return end
-    with_worktree_name(context, function(name)
-      add(branch, context, { mode = "new", name = name })
+    local bases = {
+      { label = "HEAD (current commit)", ref = "HEAD" },
+    }
+    for _, item in ipairs(require("core.git.branches").list(context.primary)) do
+      bases[#bases + 1] = {
+        label = item.branch .. (item.is_remote and " [remote]" or ""),
+        ref = item.commit,
+      }
+    end
+    vim.ui.select(bases, {
+      prompt = "Base revision (Enter keeps HEAD): ",
+      format_item = function(item) return item.label end,
+    }, function(base)
+      if not base then return end
+      with_worktree_name(context, function(name)
+        add(branch, context, { mode = "new", name = name, base = base.ref })
+      end)
     end)
   end)
 end
@@ -189,6 +204,126 @@ local function remove(worktree, context, reopen)
   end)
 end
 
+local function fetch(context, reopen)
+  local handle = start_progress("Fetching all remotes...")
+  if not handle then notify("git_worktree_fetching") end
+  require("core.git.worktrees").fetch_async(context, function(ok, err)
+    if not ok then
+      finish_progress(handle, "Fetch failed")
+      notify("git_worktree_fetch_failed", err)
+      return
+    end
+    finish_progress(handle, "Remote branches refreshed")
+    if not handle then notify("git_worktree_fetched") end
+    reopen()
+  end)
+end
+
+local function prune(context, reopen)
+  local core = require("core.git.worktrees")
+  local handle = start_progress("Checking prunable metadata...")
+  if not handle then notify("git_worktree_prune_checking") end
+  core.prune_preview_async(context, function(lines, err)
+    if not lines then
+      finish_progress(handle, "Prune check failed")
+      notify("git_worktree_prune_failed", err)
+      return
+    end
+    finish_progress(handle, #lines == 0 and "Nothing to prune" or "Dry-run ready")
+    if #lines == 0 then
+      notify("git_worktree_prune_empty")
+      reopen()
+      return
+    end
+
+    local confirmed = false
+    Snacks.picker({
+      source = "git_worktree_prune",
+      title = "Worktree Prune Dry-run  <CR> review confirmation · <Esc> cancel",
+      items = vim.tbl_map(function(line) return { text = line, line = line } end, lines),
+      format = function(item) return { { item.line, "WarningMsg" } } end,
+      preview = function(ctx)
+        ctx.preview:set_title("Safe Prune Preview")
+        ctx.preview:set_lines(vim.list_extend({
+          "Git reports that only the metadata below is expired and prunable.",
+          "No worktree directory or branch is force-deleted.",
+          "",
+        }, vim.deepcopy(lines)))
+        vim.bo[ctx.buf].filetype = "git"
+      end,
+      confirm = function(picker)
+        confirmed = true
+        picker:close()
+        vim.schedule(function()
+          vim.ui.select({ "Prune metadata", "Cancel" }, {
+            prompt = ("Apply this dry-run result to %d metadata entr%s?"):format(
+              #lines,
+              #lines == 1 and "y" or "ies"
+            ),
+          }, function(choice)
+            if choice ~= "Prune metadata" then
+              reopen()
+              return
+            end
+            local prune_handle = start_progress("Pruning expired worktree metadata...")
+            if not prune_handle then notify("git_worktree_pruning") end
+            report_progress(prune_handle, "Rechecking dry-run...")
+            core.prune_preview_async(context, function(current_lines, current_error)
+              if not current_lines then
+                finish_progress(prune_handle, "Prune recheck failed")
+                notify("git_worktree_prune_failed", current_error)
+                return
+              end
+              if not vim.deep_equal(current_lines, lines) then
+                finish_progress(prune_handle, "Dry-run changed")
+                notify("git_worktree_prune_changed")
+                reopen()
+                return
+              end
+              report_progress(prune_handle, "Pruning expired metadata...")
+              core.prune_async(context, function(ok, result)
+                if not ok then
+                  finish_progress(prune_handle, "Prune failed")
+                  notify("git_worktree_prune_failed", result)
+                  return
+                end
+                finish_progress(prune_handle, "Pruned expired metadata")
+                notify("git_worktree_pruned", ("%d entr%s"):format(
+                  #lines,
+                  #lines == 1 and "y" or "ies"
+                ))
+                reopen()
+              end)
+            end)
+          end)
+        end)
+      end,
+      on_close = function()
+        if not confirmed then reopen() end
+      end,
+    })
+  end)
+end
+
+local function status_badges(worktree)
+  local status = {}
+  if worktree.status_loading then
+    status[#status + 1] = "checking"
+  elseif worktree.status_error then
+    status[#status + 1] = "status error"
+  else
+    status[#status + 1] = worktree.dirty and "dirty" or "clean"
+    if (worktree.ahead or 0) > 0 then status[#status + 1] = "↑" .. worktree.ahead end
+    if (worktree.behind or 0) > 0 then status[#status + 1] = "↓" .. worktree.behind end
+  end
+  return status
+end
+
+local function reason(value)
+  if value == true then return "yes (Git supplied no reason)" end
+  return tostring(value)
+end
+
 ---Register and open the Git worktree picker.
 function M.open()
   local security = require("core.workspace_security")
@@ -221,9 +356,40 @@ function M.open()
     vim.schedule(M.open)
   end
 
-  Snacks.picker({
+  local cancel_status = function() end
+  local picker
+  for _, worktree in ipairs(context.worktrees) do worktree.status_loading = true end
+
+  local function render_status()
+    if not picker or picker.closed then return end
+    picker.list:update({ force = true })
+    if picker.preview then picker.preview:show(picker, { force = true }) end
+  end
+
+  local function scan_status()
+    cancel_status()
+    cancel_status = core.statuses_async(context, function()
+      render_status()
+    end)
+    render_status()
+  end
+
+  local function refresh_context()
+    core.context_async(context.cwd, function(refreshed, refresh_error)
+      if not refreshed then
+        notify("git_not_repo", refresh_error)
+        return
+      end
+      context = refreshed
+      if not picker or picker.closed then return end
+      picker:refresh()
+      scan_status()
+    end)
+  end
+
+  picker = Snacks.picker({
     source = "git_worktrees",
-    title = "Git Worktrees  <M-a> branch · <M-n> new · <M-d> remove · <M-p> primary",
+    title = "Git Worktrees  <M-a> branch · <M-n> new · <M-s> session · <M-f> fetch · <M-x> prune · <M-r> refresh",
     finder = function()
       local items = {}
       for _, worktree in ipairs(context.worktrees) do
@@ -247,6 +413,7 @@ function M.open()
       if worktree.primary then status[#status + 1] = "primary" end
       if worktree.locked then status[#status + 1] = "locked" end
       if worktree.prunable then status[#status + 1] = "prunable" end
+      vim.list_extend(status, status_badges(worktree))
       local relative = vim.fs.relpath(context.primary, worktree.path) or worktree.path
       local formatted = {
         { prefix, worktree.current and "SnacksPickerGitBranchCurrent" or nil },
@@ -256,6 +423,32 @@ function M.open()
       }
       if #status > 0 then formatted[#formatted + 1] = { "  [" .. table.concat(status, ", ") .. "]", "Special" } end
       return formatted
+    end,
+    preview = function(ctx)
+      local worktree = ctx.item and ctx.item.worktree
+      if not worktree then return end
+      local lines = {
+        "Name:       " .. worktree_name(worktree),
+        "Branch:     " .. branch_label(worktree),
+        "Path:       " .. worktree.path,
+        "HEAD:       " .. (worktree.head or "unknown"),
+        "Role:       " .. (worktree.primary and "primary" or (worktree.current and "current" or "linked")),
+        "",
+        "Status:     " .. table.concat(status_badges(worktree), " · "),
+      }
+      if worktree.upstream then lines[#lines + 1] = "Upstream:   " .. worktree.upstream end
+      if worktree.status_error then lines[#lines + 1] = "Status err: " .. worktree.status_error end
+      if worktree.locked then
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = "Locked:     " .. reason(worktree.locked)
+      end
+      if worktree.prunable then
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = "Prunable:   " .. reason(worktree.prunable)
+      end
+      ctx.preview:set_title("Worktree Details")
+      ctx.preview:set_lines(lines)
+      vim.bo[ctx.buf].filetype = "git"
     end,
     confirm = function(picker, item)
       picker:close()
@@ -285,6 +478,33 @@ function M.open()
           vim.schedule(function() jump(context.worktrees[1], context) end)
         end,
       },
+      worktree_restore_session = {
+        desc = "Go to worktree and restore its session",
+        action = function(picker, item)
+          picker:close()
+          vim.schedule(function()
+            jump(item and item.worktree, context, { restore_session = true })
+          end)
+        end,
+      },
+      worktree_fetch = {
+        desc = "Fetch all remotes and prune remote refs",
+        action = function(picker)
+          picker:close()
+          vim.schedule(function() fetch(context, reopen) end)
+        end,
+      },
+      worktree_prune = {
+        desc = "Preview and prune expired worktree metadata",
+        action = function(picker)
+          picker:close()
+          vim.schedule(function() prune(context, reopen) end)
+        end,
+      },
+      worktree_refresh = {
+        desc = "Refresh worktrees and status",
+        action = function() refresh_context() end,
+      },
       worktree_remove = {
         desc = "Remove worktree",
         action = function(picker, item)
@@ -300,12 +520,18 @@ function M.open()
         keys = {
           ["<M-a>"] = { "worktree_add", mode = { "i", "n" } },
           ["<M-d>"] = { "worktree_remove", mode = { "i", "n" } },
+          ["<M-f>"] = { "worktree_fetch", mode = { "i", "n" } },
           ["<M-n>"] = { "worktree_new", mode = { "i", "n" } },
           ["<M-p>"] = { "worktree_primary", mode = { "i", "n" } },
+          ["<M-r>"] = { "worktree_refresh", mode = { "i", "n" } },
+          ["<M-s>"] = { "worktree_restore_session", mode = { "i", "n" } },
+          ["<M-x>"] = { "worktree_prune", mode = { "i", "n" } },
         },
       },
     },
+    on_close = function() cancel_status() end,
   })
+  scan_status()
 end
 
 ---@param opts? { ensure_unfixed_window?: function }

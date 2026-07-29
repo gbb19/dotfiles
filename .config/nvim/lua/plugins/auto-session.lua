@@ -1,4 +1,5 @@
 if not require("core.workspace_security").require_trusted("Project sessions") then return end
+local restore_worktree_session = require("core.git.worktrees").take_session_restore_request()
 
 -- Add auto-session using built-in vim.pack
 vim.pack.add({ "https://github.com/rmagatti/auto-session" })
@@ -98,4 +99,10 @@ if ok then
   -- Keymaps for manual session management
   vim.keymap.set("n", "<leader>sr", "<cmd>AutoSession restore<cr>", { desc = "Restore Session (Current Directory)" })
   vim.keymap.set("n", "<leader>ss", "<cmd>AutoSession search<cr>", { desc = "Search / Load Session" })
+
+  if restore_worktree_session then
+    -- The request includes the canonical target cwd and was consumed above, so
+    -- it cannot restore again after a later manual restart.
+    vim.schedule(function() auto_session.restore_session() end)
+  end
 end

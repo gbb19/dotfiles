@@ -20,8 +20,10 @@ The suite currently covers:
   isolated popup review without file-read/filetype autocmds or modelines,
   exact-buffer trust, persistent deny, and changed-file race rejection.
 - Portable worktree context, primary/current detection, subproject cwd
-  preservation, local exclude policy, create/remove guards, and native restart
-  availability.
+  preservation, local exclude policy, selectable new-branch bases, async
+  dirty/ahead/behind status, fetch, dry-run-first metadata prune with branch
+  preservation, create/remove guards, one-shot target-session handoff, and
+  native restart availability.
 - Static and live Snacks resume-state behavior plus clear-search arguments.
 - Persistent Diffview review state, private atomic storage, restart recovery,
   content-aware invalidation after relevant commits, preservation across

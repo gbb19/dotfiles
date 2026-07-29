@@ -21,15 +21,32 @@ Inside Neovim, use `<leader>gw` or `:GitWorktrees`.
 |---|---|
 | `<CR>` | Restart Neovim in the selected worktree |
 | `<M-a>` | Select an existing local/remote branch, then name its worktree |
-| `<M-n>` | Create a new branch from `HEAD`, then name its worktree |
+| `<M-n>` | Create a new branch, choose its base revision (`HEAD` by default), then name its worktree |
+| `<M-s>` | Restart in the selected worktree and restore that directory's session once |
+| `<M-f>` | Fetch all remotes and prune stale remote-tracking refs |
+| `<M-r>` | Refresh the worktree list and async status |
+| `<M-x>` | Preview Git's worktree-prune dry-run, then optionally apply it |
 | `<M-p>` | Restart in the primary worktree |
 | `<M-d>` | Remove a clean, inactive worktree; keep its branch |
 
-Creation and removal run their Git pipelines asynchronously. Neovim remains
-responsive while Git validates refs, checks out files, scans changes, or
-deletes a large worktree. Fidget shows an indeterminate progress lifecycle for
-both operations; the workflow falls back to normal notifications if Fidget is
-unavailable. The removal picker reopens only after the operation succeeds.
+Creation, removal, fetch, prune, and per-worktree status run their Git pipelines
+asynchronously. Neovim remains responsive while Git validates refs, checks out
+files, scans changes, contacts remotes, or deletes a large worktree. Fidget
+shows an indeterminate progress lifecycle for mutating operations; the workflow
+falls back to normal notifications if Fidget is unavailable.
+
+The picker shows clean/dirty state plus upstream ahead/behind counts. It scans
+once whenever the picker opens. If another process adds/removes a worktree or
+creates commits while the picker remains open, `<M-r>` refreshes both the list
+and these status values. `<M-f>` performs the same fresh reopen after fetching.
+The preview pane shows the full path, HEAD, upstream, status error, and the
+exact locked/prunable reason supplied by Git.
+
+Prune is deliberately two-stage. `<M-x>` first runs
+`git worktree prune --dry-run --verbose` and displays Git's output in a preview.
+Applying it requires another confirmation and runs plain
+`git worktree prune --verbose`: it does not use `--force`, alter the expiration
+policy, delete a branch, or treat an existing checkout as expired.
 
 After switching, use `<leader>tt` or `:WorkspaceTerminal` to open a large
 floating terminal. Its shell starts in Neovim's current workspace inside the
@@ -91,6 +108,13 @@ being written into the target worktree's session after cwd changes. The new
 Neovim server loads the config from scratch, so LSP clients, buffers, watchers,
 and plugin process state do not leak across worktrees.
 
+Normal `<CR>` keeps the dashboard-first startup. `<M-s>` adds a canonical,
+target-specific one-shot handoff; the restarted process consumes and clears it
+before project config loads, then auto-session restores only that worktree's
+directory session. The target must already be trusted. If it opens in Workspace
+Safe Mode, the request is discarded instead of surviving into a later restart
+or child process.
+
 ## Backlog
 
 ### Initial feature
@@ -112,18 +136,18 @@ and plugin process state do not leak across worktrees.
 
 ### Next
 
-- [ ] Show dirty/ahead/behind status asynchronously in the picker.
-- [ ] Add an explicit fetch action before creating from a remote branch.
-- [ ] Add safe `git worktree prune` support with a preview.
-- [ ] Allow choosing a base revision when creating a new branch.
-- [ ] Surface locked/prunable reasons in a preview pane.
+- [x] Show dirty/ahead/behind status asynchronously in the picker.
+- [x] Add an explicit fetch action before creating from a remote branch.
+- [x] Add safe `git worktree prune` support with a preview.
+- [x] Allow choosing a base revision when creating a new branch.
+- [x] Surface locked/prunable reasons in a preview pane.
+- [x] Restore a worktree-specific session after restart when explicitly
+  requested.
 
 ### Later
 
 - [ ] Add per-language recommendations for excluding nested `.worktrees/` from
   broad LSP and file-watcher configurations.
-- [ ] Restore a worktree-specific session after restart when explicitly
-  requested.
 
 ## Safety notes
 

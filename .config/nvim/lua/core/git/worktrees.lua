@@ -1,6 +1,9 @@
 local M = {}
 
 local worktree_dir = ".worktrees"
+local session_restore_env = "NVIM_WORKTREE_SESSION_RESTORE"
+local session_restore_captured = false
+local pending_session_restore = false
 local auto_name_words = {
   "badger",
   "birch",
@@ -30,6 +33,12 @@ local auto_name_words = {
 ---@field prunable string|boolean|nil
 ---@field primary boolean
 ---@field current boolean
+---@field dirty boolean|nil
+---@field ahead integer|nil
+---@field behind integer|nil
+---@field upstream string|nil
+---@field status_loading boolean|nil
+---@field status_error string|nil
 
 ---@class CoreGitWorktreeContext
 ---@field root string
@@ -312,7 +321,7 @@ end
 ---Create or resolve a worktree according to an explicit branch mode.
 ---@param branch string
 ---@param context CoreGitWorktreeContext
----@param opts? { mode?: "auto"|"existing"|"new", name?: string }
+---@param opts? { mode?: "auto"|"existing"|"new", name?: string, base?: string }
 ---@return CoreGitWorktree|nil
 ---@return string|nil
 ---@return boolean|nil created_worktree
@@ -349,12 +358,18 @@ function M.add(branch, context, opts)
   local check = git({ "check-ref-format", "--branch", local_branch }, context.primary)
   if check.code ~= 0 then return nil, result_error(check) end
   local is_local = ref_exists(context, "refs/heads/" .. local_branch)
+  local base = vim.trim((opts and opts.base) or "HEAD")
 
   if mode == "new" and (is_local or is_remote) then
     return nil, ("branch already exists: %s"):format(local_branch)
   end
   if mode == "existing" and not is_local and not is_remote then
     return nil, ("branch does not exist: %s"):format(branch)
+  end
+  if not is_local and not is_remote then
+    if base == "" then return nil, "base revision is empty" end
+    local base_check = git({ "rev-parse", "--verify", "--quiet", base .. "^{commit}" }, context.primary)
+    if base_check.code ~= 0 then return nil, ("base revision does not exist: %s"):format(base) end
   end
 
   local excluded, exclude_error = ensure_local_exclude(context)
@@ -379,7 +394,7 @@ function M.add(branch, context, opts)
   elseif is_remote then
     vim.list_extend(args, { "--track", "-b", local_branch, path, branch })
   else
-    vim.list_extend(args, { "-b", local_branch, path, "HEAD" })
+    vim.list_extend(args, { "-b", local_branch, path, base })
   end
 
   local result = git(args, context.primary)
@@ -396,6 +411,7 @@ end
 ---@param opts? {
 ---  mode?: "auto"|"existing"|"new",
 ---  name?: string,
+---  base?: string,
 ---  on_progress?: fun(stage: "refresh"|"validate"|"create"|"finalize", detail?: string),
 ---}
 ---@param callback fun(worktree: CoreGitWorktree|nil, error?: string, created_worktree?: boolean)
@@ -470,65 +486,235 @@ function M.add_async(branch, context, opts, callback)
             return
           end
 
-          local excluded, exclude_error = ensure_local_exclude(context)
-          if not excluded then
-            finish(nil, exclude_error, nil)
-            return
-          end
-
-          local name, name_error
-          if opts.name == nil then
-            name = M.suggest_name(context)
-          else
-            name, name_error = M.validate_name(opts.name)
-            if not name then
-              finish(nil, name_error, nil)
-              return
-            end
-          end
-
-          local path = name_path(context, name)
-          if path_is_taken(context, path) then
-            finish(nil, ("worktree name already exists: %s"):format(name), nil)
-            return
-          end
-          vim.fn.mkdir(vim.fs.dirname(path), "p")
-
-          local args = { "worktree", "add" }
-          if is_local then
-            vim.list_extend(args, { path, local_branch })
-          elseif is_remote then
-            vim.list_extend(args, { "--track", "-b", local_branch, path, branch })
-          else
-            vim.list_extend(args, { "-b", local_branch, path, "HEAD" })
-          end
-
-          progress("create", name)
-          git_async(args, context.primary, function(result)
-            if result.code ~= 0 then
-              finish(nil, result_error(result), nil)
+          local base = vim.trim(opts.base or "HEAD")
+          local function create()
+            local excluded, exclude_error = ensure_local_exclude(context)
+            if not excluded then
+              finish(nil, exclude_error, nil)
               return
             end
 
-            progress("finalize", name)
-            M.context_async(context.cwd, function(final_context, final_error)
-              if not final_context then
-                finish(nil, final_error, nil)
+            local name, name_error
+            if opts.name == nil then
+              name = M.suggest_name(context)
+            else
+              name, name_error = M.validate_name(opts.name)
+              if not name then
+                finish(nil, name_error, nil)
                 return
               end
-              local created = find_branch(final_context, local_branch)
-              if not created then
-                finish(nil, "created worktree was missing from the refreshed Git state", nil)
+            end
+
+            local path = name_path(context, name)
+            if path_is_taken(context, path) then
+              finish(nil, ("worktree name already exists: %s"):format(name), nil)
+              return
+            end
+            vim.fn.mkdir(vim.fs.dirname(path), "p")
+
+            local args = { "worktree", "add" }
+            if is_local then
+              vim.list_extend(args, { path, local_branch })
+            elseif is_remote then
+              vim.list_extend(args, { "--track", "-b", local_branch, path, branch })
+            else
+              vim.list_extend(args, { "-b", local_branch, path, base })
+            end
+
+            progress("create", name)
+            git_async(args, context.primary, function(result)
+              if result.code ~= 0 then
+                finish(nil, result_error(result), nil)
                 return
               end
-              finish(created, nil, true)
+
+              progress("finalize", name)
+              M.context_async(context.cwd, function(final_context, final_error)
+                if not final_context then
+                  finish(nil, final_error, nil)
+                  return
+                end
+                local created = find_branch(final_context, local_branch)
+                if not created then
+                  finish(nil, "created worktree was missing from the refreshed Git state", nil)
+                  return
+                end
+                finish(created, nil, true)
+              end)
             end)
+          end
+
+          if is_local or is_remote then
+            create()
+            return
+          end
+          if base == "" then
+            finish(nil, "base revision is empty", nil)
+            return
+          end
+          git_async({ "rev-parse", "--verify", "--quiet", base .. "^{commit}" }, context.primary, function(base_check)
+            if base_check.code ~= 0 then
+              finish(nil, ("base revision does not exist: %s"):format(base), nil)
+              return
+            end
+            create()
           end)
         end)
       end)
     end)
   end)
   return true
+end
+
+---Parse `git status --porcelain=v2 --branch` for picker status.
+---@param output string
+---@return { dirty: boolean, ahead: integer|nil, behind: integer|nil, upstream: string|nil }
+function M.parse_status(output)
+  local status = { dirty = false }
+  for _, line in ipairs(vim.split(output or "", "\n", { plain = true })) do
+    local upstream = line:match("^# branch%.upstream (.+)$")
+    if upstream then status.upstream = upstream end
+    local ahead, behind = line:match("^# branch%.ab %+(%d+) %-(%d+)$")
+    if ahead then
+      status.ahead = tonumber(ahead)
+      status.behind = tonumber(behind)
+    elseif line ~= "" and not line:match("^# ") then
+      status.dirty = true
+    end
+  end
+  return status
+end
+
+---Read one worktree's dirty and upstream divergence status asynchronously.
+---@param worktree CoreGitWorktree
+---@param callback fun(status: table|nil, error?: string)
+---@return vim.SystemObj|nil
+function M.status_async(worktree, callback)
+  return git_async(
+    { "status", "--porcelain=v2", "--branch", "--untracked-files=normal" },
+    worktree.path,
+    function(result)
+      if result.code ~= 0 then
+        callback(nil, result_error(result))
+        return
+      end
+      callback(M.parse_status(result.stdout or ""), nil)
+    end
+  )
+end
+
+---Populate picker status for all worktrees with bounded concurrency.
+---@param context CoreGitWorktreeContext
+---@param on_update? fun(worktree: CoreGitWorktree)
+---@param on_complete? fun()
+---@return fun() cancel
+function M.statuses_async(context, on_update, on_complete)
+  local cancelled = false
+  local next_index = 1
+  local running = 0
+  local finished = 0
+  local processes = {}
+  local limit = 4
+  for _, worktree in ipairs(context.worktrees) do
+    worktree.status_loading = true
+    worktree.status_error = nil
+    worktree.dirty = nil
+    worktree.ahead = nil
+    worktree.behind = nil
+    worktree.upstream = nil
+  end
+
+  local launch
+  launch = function()
+    if cancelled then return end
+    while running < limit and next_index <= #context.worktrees do
+      local worktree = context.worktrees[next_index]
+      next_index = next_index + 1
+      running = running + 1
+      local process
+      process = M.status_async(worktree, function(status, err)
+        if process then processes[process] = nil end
+        running = running - 1
+        if cancelled then return end
+
+        worktree.status_loading = false
+        worktree.status_error = err
+        if status then
+          worktree.dirty = status.dirty
+          worktree.ahead = status.ahead
+          worktree.behind = status.behind
+          worktree.upstream = status.upstream
+        end
+        finished = finished + 1
+        if on_update then pcall(on_update, worktree) end
+        if finished == #context.worktrees then
+          if on_complete then pcall(on_complete) end
+        else
+          launch()
+        end
+      end)
+      if process then processes[process] = true end
+    end
+    if #context.worktrees == 0 and on_complete then pcall(on_complete) end
+  end
+
+  launch()
+  return function()
+    cancelled = true
+    for process in pairs(processes) do pcall(process.kill, process, 15) end
+  end
+end
+
+---Fetch and prune remote refs without blocking Neovim.
+---@param context CoreGitWorktreeContext
+---@param callback fun(ok: boolean, error?: string)
+---@return vim.SystemObj|nil
+function M.fetch_async(context, callback)
+  return git_async({ "fetch", "--all", "--prune" }, context.primary, function(result)
+    if result.code ~= 0 then
+      callback(false, result_error(result))
+      return
+    end
+    callback(true, nil)
+  end)
+end
+
+local function prune_lines(result)
+  local lines = {}
+  local output = table.concat({ result.stdout or "", result.stderr or "" }, "\n")
+  for _, line in ipairs(vim.split(output, "\n", { plain = true })) do
+    line = vim.trim(line)
+    if line ~= "" then lines[#lines + 1] = line end
+  end
+  return lines
+end
+
+---Return exactly what Git would prune, without changing worktree metadata.
+---@param context CoreGitWorktreeContext
+---@param callback fun(lines: string[]|nil, error?: string)
+---@return vim.SystemObj|nil
+function M.prune_preview_async(context, callback)
+  return git_async({ "worktree", "prune", "--dry-run", "--verbose" }, context.primary, function(result)
+    if result.code ~= 0 then
+      callback(nil, result_error(result))
+      return
+    end
+    callback(prune_lines(result), nil)
+  end)
+end
+
+---Prune only metadata Git currently considers expired and prunable.
+---@param context CoreGitWorktreeContext
+---@param callback fun(ok: boolean, lines_or_error: string[]|string|nil)
+---@return vim.SystemObj|nil
+function M.prune_async(context, callback)
+  return git_async({ "worktree", "prune", "--verbose" }, context.primary, function(result)
+    if result.code ~= 0 then
+      callback(false, result_error(result))
+      return
+    end
+    callback(true, prune_lines(result))
+  end)
 end
 
 ---Return whether a worktree contains tracked or untracked changes.
@@ -606,6 +792,37 @@ function M.restart_available()
   return vim.fn.exists(":restart") == 2
 end
 
+---Consume a matching one-shot request to restore the target worktree session.
+---@param cwd? string
+---@return boolean
+function M.consume_session_restore_request(cwd)
+  local requested = vim.env[session_restore_env]
+  vim.env[session_restore_env] = nil
+  return type(requested) == "string"
+    and requested ~= ""
+    and normalize(requested) == normalize(cwd or vim.fn.getcwd())
+end
+
+---Capture the request during startup so Safe Mode cannot leak it to children.
+---@param cwd? string
+---@return boolean
+function M.capture_session_restore_request(cwd)
+  if not session_restore_captured then
+    pending_session_restore = M.consume_session_restore_request(cwd)
+    session_restore_captured = true
+  end
+  return pending_session_restore
+end
+
+---Take the captured startup request exactly once when auto-session is ready.
+---@return boolean
+function M.take_session_restore_request()
+  if not session_restore_captured then M.capture_session_restore_request() end
+  local requested = pending_session_restore
+  pending_session_restore = false
+  return requested
+end
+
 local function has_modified_buffers()
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_valid(bufnr) and vim.api.nvim_buf_is_loaded(bufnr) and vim.bo[bufnr].modified then
@@ -637,9 +854,10 @@ end
 
 ---Change cwd and restart the Neovim server while the terminal UI stays attached.
 ---@param target string
+---@param opts? { restore_session?: boolean }
 ---@return boolean
 ---@return string|nil
-function M.jump(target)
+function M.jump(target, opts)
   if not M.restart_available() then return false, "native :restart requires Neovim 0.12 or newer" end
   if vim.fn.isdirectory(target) ~= 1 then return false, "target directory does not exist" end
   if has_modified_buffers() then
@@ -653,8 +871,12 @@ function M.jump(target)
   if not restore_auto_save then return false, session_error end
 
   local previous_cwd = vim.fn.getcwd()
-  local cwd_ok, cwd_error = require("core.workspace_security").set_current_dir_for_restart(normalize(target))
+  local normalized_target = normalize(target)
+  local previous_restore_request = vim.env[session_restore_env]
+  if opts and opts.restore_session then vim.env[session_restore_env] = normalized_target end
+  local cwd_ok, cwd_error = require("core.workspace_security").set_current_dir_for_restart(normalized_target)
   if not cwd_ok then
+    vim.env[session_restore_env] = previous_restore_request
     restore_auto_save()
     return false, tostring(cwd_error)
   end
@@ -662,6 +884,7 @@ function M.jump(target)
   local restart_ok, restart_error = pcall(vim.cmd, "restart")
   if not restart_ok then
     pcall(vim.api.nvim_set_current_dir, previous_cwd)
+    vim.env[session_restore_env] = previous_restore_request
     restore_auto_save()
     return false, tostring(restart_error)
   end

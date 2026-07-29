@@ -7,6 +7,7 @@ local workspace_security = require("core.workspace_security")
 workspace_security.initialize({
   test_trusted = vim.g.workspace_security_test_trusted == true,
 })
+require("core.git.worktrees").capture_session_restore_request()
 local project_config = require("core.project_config")
 if workspace_security.is_trusted() then project_config.load_trusted() end
 require("core.keymaps")

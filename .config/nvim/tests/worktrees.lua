@@ -24,12 +24,35 @@ local parsed = worktrees.parse_porcelain(table.concat({
   "HEAD 2222222222222222222222222222222222222222",
   "detached",
   "locked maintenance",
+  "prunable gitdir file points to non-existent location",
   "",
 }, "\0"))
 check(#parsed == 2, "porcelain parser should return both worktrees")
 check(parsed[1].branch == "main", "porcelain parser should shorten local branch refs")
 check(parsed[2].detached, "porcelain parser should preserve detached state")
 check(parsed[2].locked == "maintenance", "porcelain parser should preserve locked reason")
+check(
+  parsed[2].prunable == "gitdir file points to non-existent location",
+  "porcelain parser should preserve prunable reason"
+)
+local parsed_status = worktrees.parse_status(table.concat({
+  "# branch.oid 1111111111111111111111111111111111111111",
+  "# branch.head feature/status",
+  "# branch.upstream origin/feature/status",
+  "# branch.ab +2 -3",
+  "1 .M N... 100644 100644 100644 1111111 1111111 changed.lua",
+}, "\n"))
+check(parsed_status.dirty, "status parser should detect tracked changes")
+check(parsed_status.ahead == 2 and parsed_status.behind == 3, "status parser should preserve divergence")
+check(parsed_status.upstream == "origin/feature/status", "status parser should preserve upstream")
+local previous_restore_request = vim.env.NVIM_WORKTREE_SESSION_RESTORE
+vim.env.NVIM_WORKTREE_SESSION_RESTORE = "/repo"
+check(worktrees.consume_session_restore_request("/repo"), "matching worktree session request should be consumed")
+check(vim.env.NVIM_WORKTREE_SESSION_RESTORE == nil, "session request should be one-shot")
+vim.env.NVIM_WORKTREE_SESSION_RESTORE = "/repo"
+check(not worktrees.consume_session_restore_request("/other"), "session request must match the target cwd")
+check(vim.env.NVIM_WORKTREE_SESSION_RESTORE == nil, "mismatched session request should still be cleared")
+vim.env.NVIM_WORKTREE_SESSION_RESTORE = previous_restore_request
 check(
   worktree_statusline.format("/repo", "/repo/.git", "main") == "",
   "primary checkout should not spend statusline space on a redundant badge"
@@ -63,6 +86,7 @@ check(type(rendered_statusline) == "string", "configured lualine should render w
 
 local original_cwd = vim.fn.getcwd()
 local temp_root = vim.fn.tempname()
+local remote_root = temp_root .. "-remote.git"
 vim.fn.mkdir(vim.fs.joinpath(temp_root, ".config", "nvim"), "p")
 temp_root = vim.uv.fs_realpath(temp_root)
 
@@ -76,6 +100,12 @@ local ok, err = xpcall(function()
   vim.fn.writefile({ "return true" }, source_file)
   run({ "git", "add", "." }, temp_root)
   run({ "git", "commit", "-q", "-m", "initial" }, temp_root)
+  run({ "git", "switch", "-q", "-c", "base/topic" }, temp_root)
+  vim.fn.writefile({ "return 'base-topic'" }, source_file)
+  run({ "git", "add", "." }, temp_root)
+  run({ "git", "commit", "-q", "-m", "base topic" }, temp_root)
+  local base_head = vim.trim(run({ "git", "rev-parse", "HEAD" }, temp_root).stdout)
+  run({ "git", "switch", "-q", "main" }, temp_root)
 
   local workspace = vim.fs.joinpath(temp_root, ".config", "nvim")
   vim.cmd.cd(vim.fn.fnameescape(workspace))
@@ -114,6 +144,29 @@ local ok, err = xpcall(function()
   check(not collision, "duplicate worktree directory names must be rejected")
   check(collision_error == "worktree name already exists: picker01", "name collisions should be actionable")
 
+  local based, based_error = worktrees.add("feature/from-base", context, {
+    mode = "new",
+    name = "base01",
+    base = "base/topic",
+  })
+  check(based ~= nil, "new worktree from selected base failed: " .. tostring(based_error))
+  check(
+    vim.trim(run({ "git", "rev-parse", "HEAD" }, based.path).stdout) == base_head,
+    "new branch should start at the selected base revision"
+  )
+  local removed_based, removed_based_error = worktrees.remove(based, context)
+  check(removed_based, "selected-base worktree cleanup failed: " .. tostring(removed_based_error))
+  local invalid_base, invalid_base_error = worktrees.add("feature/invalid-base", context, {
+    mode = "new",
+    name = "invalid01",
+    base = "refs/heads/does-not-exist",
+  })
+  check(not invalid_base, "new worktree creation must reject a missing base")
+  check(
+    invalid_base_error == "base revision does not exist: refs/heads/does-not-exist",
+    "missing base error should be actionable"
+  )
+
   local child_workspace = worktrees.workspace_path(created, context)
   check(
     child_workspace == vim.fs.joinpath(created.path, ".config", "nvim"),
@@ -143,6 +196,22 @@ local ok, err = xpcall(function()
 
   local child_file = vim.fs.joinpath(created.path, ".config", "nvim", "init.lua")
   vim.fn.writefile({ "return false" }, child_file)
+  local status_context, status_context_error = worktrees.context(workspace)
+  check(status_context ~= nil, "status context failed: " .. tostring(status_context_error))
+  local statuses_done = false
+  local updated = 0
+  local cancel_status = worktrees.statuses_async(status_context, function() updated = updated + 1 end, function()
+    statuses_done = true
+  end)
+  check(type(cancel_status) == "function", "status scan should return a cancellation function")
+  check(not statuses_done, "status scan must not block while Git runs")
+  check(vim.wait(3000, function() return statuses_done end, 20), "status scan should complete")
+  check(updated == #status_context.worktrees, "status scan should update every worktree")
+  local picker_status
+  for _, item in ipairs(status_context.worktrees) do
+    if item.branch == "feature/picker" then picker_status = item end
+  end
+  check(picker_status and picker_status.dirty, "async status should detect a dirty linked worktree")
   local removed_dirty, dirty_error = worktrees.remove(created, context)
   check(not removed_dirty, "dirty worktree removal must be refused")
   check(dirty_error == "worktree has uncommitted changes", "dirty removal should return an actionable error")
@@ -163,6 +232,7 @@ local ok, err = xpcall(function()
   local create_stages = {}
   local creation_started = worktrees.add_async("feature/new", context, {
     mode = "new",
+    base = "base/topic",
     on_progress = function(stage) create_stages[#create_stages + 1] = stage end,
   }, function(created_worktree, create_error, was_created)
     new_worktree = created_worktree
@@ -178,6 +248,10 @@ local ok, err = xpcall(function()
   )
   check(new_worktree ~= nil, "explicit async branch creation failed: " .. tostring(new_error))
   check(new_created == true and new_worktree.branch == "feature/new", "new mode should create branch and worktree")
+  check(
+    vim.trim(run({ "git", "rev-parse", "HEAD" }, new_worktree.path).stdout) == base_head,
+    "async branch creation should honor the selected base revision"
+  )
   check(
     vim.fs.basename(new_worktree.path):match("^%a+%d%d$") ~= nil,
     "core worktree creation should auto-name the directory when no name is supplied"
@@ -208,11 +282,62 @@ local ok, err = xpcall(function()
     "async removal should report dirty-check and deletion stages"
   )
 
+  run({ "git", "init", "--bare", "-q", remote_root })
+  run({ "git", "remote", "add", "origin", remote_root }, temp_root)
+  run({ "git", "push", "-q", "-u", "origin", "main" }, temp_root)
+  run({ "git", "branch", "remote-only", "main" }, temp_root)
+  run({ "git", "push", "-q", "origin", "remote-only" }, temp_root)
+  run({ "git", "branch", "-D", "remote-only" }, temp_root)
+  run({ "git", "update-ref", "-d", "refs/remotes/origin/remote-only" }, temp_root)
+  local fetch_done, fetch_ok, fetch_error = false, false, nil
+  worktrees.fetch_async(context, function(fetched, fetch_err)
+    fetch_ok, fetch_error, fetch_done = fetched, fetch_err, true
+  end)
+  check(not fetch_done, "fetch must not block while Git contacts remotes")
+  check(vim.wait(3000, function() return fetch_done end, 20), "fetch should complete")
+  check(fetch_ok, "fetch failed: " .. tostring(fetch_error))
+  run({ "git", "show-ref", "--verify", "refs/remotes/origin/remote-only" }, temp_root)
+
+  run({ "git", "branch", "feature/prunable", "main" }, temp_root)
+  local prunable, prunable_error = worktrees.add("feature/prunable", context, {
+    mode = "existing",
+    name = "prune01",
+  })
+  check(prunable ~= nil, "prunable worktree setup failed: " .. tostring(prunable_error))
+  check(vim.fn.delete(prunable.path, "rf") == 0, "test should remove the linked checkout directory")
+  run({ "git", "config", "gc.worktreePruneExpire", "now" }, temp_root)
+  local prune_context, prune_context_error = worktrees.context(workspace)
+  check(prune_context ~= nil, "prune context failed: " .. tostring(prune_context_error))
+  local preview_done, preview_lines, preview_error = false, nil, nil
+  worktrees.prune_preview_async(prune_context, function(lines, preview_err)
+    preview_lines, preview_error, preview_done = lines, preview_err, true
+  end)
+  check(not preview_done, "prune dry-run must not block")
+  check(vim.wait(3000, function() return preview_done end, 20), "prune dry-run should complete")
+  check(preview_lines and #preview_lines > 0, "prune dry-run failed: " .. tostring(preview_error))
+  check(
+    table.concat(preview_lines, "\n"):find("prune01", 1, true) ~= nil,
+    "prune preview should identify the expired worktree metadata"
+  )
+  local prune_done, prune_ok, prune_result = false, false, nil
+  worktrees.prune_async(prune_context, function(pruned, result)
+    prune_ok, prune_result, prune_done = pruned, result, true
+  end)
+  check(not prune_done, "worktree prune must not block")
+  check(vim.wait(3000, function() return prune_done end, 20), "worktree prune should complete")
+  check(prune_ok, "worktree prune failed: " .. tostring(prune_result))
+  check(
+    vim.fn.isdirectory(vim.fs.joinpath(temp_root, ".git", "worktrees", "prune01")) == 0,
+    "prune should remove expired administrative metadata"
+  )
+  run({ "git", "show-ref", "--verify", "refs/heads/feature/prunable" }, temp_root)
+
   check(worktrees.restart_available(), "Neovim 0.12 native :restart should be available")
 end, debug.traceback)
 
 vim.cmd.cd(vim.fn.fnameescape(original_cwd))
 vim.fn.delete(temp_root, "rf")
+vim.fn.delete(remote_root, "rf")
 if not ok then error(err) end
 
 print(("Worktree tests passed: %d assertions"):format(assertions))
