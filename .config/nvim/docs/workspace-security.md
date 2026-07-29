@@ -5,6 +5,19 @@ loaded. The nearest parent containing a `.git` file or directory is the
 workspace root; outside Git, the launch directory is the workspace. Linked Git
 worktrees therefore have independent trust identities.
 
+On a fresh launch with an explicit file argument, that file defines the
+workspace even when the shell's cwd is inside another Git checkout. For
+example, running `nvim ~/Documents/Project.md` from a repository opens the file
+directly, then aligns cwd with the file's workspace at the matching
+`BufReadPost`, registered by the earliest boundary callback before project
+tooling attaches. Opening the same path later with `:edit` still crosses the
+isolation boundary. Config-managed restarts use their new cwd instead,
+consuming a one-shot restart marker before plugins load so stale argv from the
+previous workspace cannot take precedence.
+The validated linked-worktree `COMMIT_EDITMSG` exception retains the worktree
+cwd during a fresh Git editor launch instead of treating the external gitdir as
+a standalone workspace.
+
 An unknown workspace starts in Safe Mode and shows a picker after the UI is
 ready:
 

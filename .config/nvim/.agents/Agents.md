@@ -239,7 +239,13 @@ nvim-treesitter main ต้องใช้:
 - `core.workspace_security` ต้อง classify canonical workspace ก่อน
   project-triggered tooling ทุกชนิด; linked worktree ต้องมี trust แยกจาก
   primary checkout และ unknown workspace ต้องไม่เริ่ม LSP, Tree-sitter,
-  Gitsigns, formatter, terminal, DAP/task, HTTP/DB หรือ Git tooling
+  Gitsigns, formatter, terminal, DAP/task, HTTP/DB หรือ Git tooling; fresh
+  launch ที่มี explicit file ต้องใช้ workspace ของ file แม้ cwd อยู่ใน Git
+  workspace อื่นและ register cwd alignment จาก boundary แรกให้ทำที่
+  `BufReadPost` ก่อน file tooling attach ส่วน
+  config-managed restart ต้องใช้ cwd ใหม่และ consume restart marker ก่อน
+  plugin setup; validated linked-worktree `COMMIT_EDITMSG` fresh launch
+  ต้องคง worktree cwd
 - การเปลี่ยน cwd ไป workspace อื่นต้องผ่าน restart boundary เพื่อไม่ให้
   tooling ของ workspace เดิม attach กับ workspace ใหม่ ส่วน file search/grep
   และการแก้ไขไฟล์พื้นฐานต้องยังใช้ได้ใน Safe Mode

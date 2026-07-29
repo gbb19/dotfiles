@@ -7,8 +7,11 @@ local M = {
 
 local state_version = 1
 local safe_env = "NVIM_WORKSPACE_FORCE_SAFE"
+local restart_cwd_env = "NVIM_WORKSPACE_RESTART_CWD"
 local testing = false
 local managed_directory_change = false
+local pending_launch_path = nil
+local pending_launch_cwd = nil
 local session_trust = require("core.workspace_security.session")
 local restart
 
@@ -120,19 +123,28 @@ function M.resolve_root(start)
   return fallback
 end
 
-local function launch_root()
+local function launch_root(prefer_cwd)
   local cwd = M.resolve_root(vim.fn.getcwd())
-  if vim.uv.fs_stat(vim.fs.joinpath(cwd, ".git")) then return cwd end
+  if prefer_cwd then return cwd end
 
   -- `nvim /some/project/file` should protect that project even when the
-  -- launching shell stayed elsewhere. Prefer cwd whenever it is already a
-  -- Git workspace so native :restart after a worktree jump cannot reuse an
-  -- old file argument as the new trust identity.
+  -- launching shell stayed inside another Git workspace. Config-managed
+  -- restarts explicitly prefer their new cwd so an old argv cannot reclaim
+  -- the previous workspace identity.
   local argument = vim.fn.argv(0)
   if type(argument) == "string" and argument ~= "" and argument ~= "-" then
-    local candidate = normalize(argument)
+    local argument_path = normalize(argument)
+    -- Git launches its editor with this external control file as argv, but it
+    -- belongs to the linked worktree in cwd rather than a standalone workspace.
+    if M.is_git_editor_artifact(argument_path, cwd) then return cwd end
+    local candidate = argument_path
     if not vim.uv.fs_stat(candidate) then candidate = vim.fs.dirname(candidate) end
-    return M.resolve_root(candidate)
+    local root = M.resolve_root(candidate)
+    if root ~= cwd then
+      pending_launch_path = argument_path
+      pending_launch_cwd = root
+    end
+    return root
   end
   return cwd
 end
@@ -367,7 +379,6 @@ local function register_buffer_boundary()
   vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile" }, {
     group = vim.api.nvim_create_augroup("WorkspaceSecurityBuffer", { clear = true }),
     callback = function(args)
-      if testing then return end
       local path = args.file
       if type(path) ~= "string" or path == "" then return end
       if path:match("^file://") then
@@ -379,6 +390,32 @@ local function register_buffer_boundary()
       end
 
       local fullpath = normalize(path)
+      if pending_launch_path
+        and normalize_file_path(fullpath) == normalize_file_path(pending_launch_path)
+      then
+        local target_cwd = pending_launch_cwd
+        pending_launch_path, pending_launch_cwd = nil, nil
+        local function align_cwd()
+          managed_directory_change = true
+          local changed, change_error = pcall(vim.api.nvim_set_current_dir, target_cwd)
+          managed_directory_change = false
+          if not changed then notify("workspace_restart_failed", tostring(change_error)) end
+        end
+        if args.event == "BufReadPre" then
+          -- Changing cwd directly inside *ReadPre raises E201. Register this
+          -- before later BufReadPre callbacks load project tooling so the
+          -- matching BufReadPost alignment still runs before they attach.
+          vim.api.nvim_create_autocmd("BufReadPost", {
+            group = "WorkspaceSecurityBuffer",
+            buffer = args.buf,
+            once = true,
+            callback = align_cwd,
+          })
+        else
+          vim.schedule(align_cwd)
+        end
+      end
+      if testing then return end
       if is_internal_runtime_path(fullpath) then return end
       if M.is_git_editor_artifact(fullpath) then
         protect_git_editor_artifact(args.buf)
@@ -463,7 +500,13 @@ function M.initialize(opts)
   -- Remove the path-valued handoff used by the previous implementation so
   -- upgraded sessions cannot leak it to subsequently spawned children.
   vim.env.NVIM_WORKSPACE_TRUST_ONCE = nil
-  M.root = opts.root and M.resolve_root(opts.root) or launch_root()
+  local restart_cwd = vim.env[restart_cwd_env]
+  vim.env[restart_cwd_env] = nil
+  local prefer_cwd = type(restart_cwd) == "string"
+    and restart_cwd ~= ""
+    and normalize(restart_cwd) == normalize(vim.fn.getcwd())
+  pending_launch_path, pending_launch_cwd = nil, nil
+  M.root = opts.root and M.resolve_root(opts.root) or launch_root(prefer_cwd)
   local trusted_for_session = session_trust.consume(M.root)
   M.mode, M.reason = classify(M.root, opts, trusted_for_session)
   vim.g.workspace_safe_mode = M.mode == "safe"
@@ -519,8 +562,10 @@ restart = function(command)
 
   local ex = "restart"
   if command and command ~= "" then ex = ex .. " " .. command end
+  vim.env[restart_cwd_env] = normalize(vim.fn.getcwd())
   local ok, err = pcall(vim.cmd, ex)
   if not ok then
+    vim.env[restart_cwd_env] = nil
     if continuity_token then session_trust.revoke(continuity_token) end
     notify("workspace_restart_failed", tostring(err))
     return false

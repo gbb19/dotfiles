@@ -204,5 +204,65 @@ check(
   "forgotten workspace trust should no longer match"
 )
 
+local function launch_probe(env, cwd, argument)
+  local child = vim.system({
+    vim.v.progpath,
+    "--headless",
+    "-u",
+    "NONE",
+    "-i",
+    "NONE",
+    "--cmd",
+    "set runtimepath^=" .. vim.fn.fnameescape(vim.fn.stdpath("config")),
+    "--cmd",
+    "lua local s=require('core.workspace_security');"
+      .. "s.initialize({test_trusted=true})",
+    argument or plain_child,
+    "+lua local s=require('core.workspace_security');"
+      .. "io.write(s.root .. '|' .. vim.fn.getcwd() .. '|'"
+      .. " .. tostring(vim.env.NVIM_WORKSPACE_RESTART_CWD))",
+    "+qa!",
+  }, {
+    cwd = cwd or primary,
+    env = env,
+    text = true,
+  }):wait()
+  return child, vim.trim(child.stdout or "")
+end
+
+local fresh_child, fresh_launch = launch_probe()
+check(fresh_child.code == 0, "fresh launch root probe should exit successfully: " .. tostring(fresh_child.stderr))
+check(
+  fresh_launch
+    == vim.uv.fs_realpath(vim.fs.dirname(plain_child))
+      .. "|"
+      .. vim.uv.fs_realpath(vim.fs.dirname(plain_child))
+      .. "|nil",
+  "an explicit file should define and align the workspace on a fresh launch"
+)
+
+local restarted_child, restarted_launch = launch_probe({
+  NVIM_WORKSPACE_RESTART_CWD = vim.uv.fs_realpath(primary),
+})
+check(
+  restarted_child.code == 0,
+  "managed restart root probe should exit successfully: " .. tostring(restarted_child.stderr)
+)
+check(
+  restarted_launch == primary_root .. "|" .. primary_root .. "|nil",
+  "a managed restart should prefer cwd and consume its one-shot launch marker"
+)
+
+vim.fn.writefile({ "Generated commit message" }, commit_message)
+local git_editor_child, git_editor_launch = launch_probe(nil, worktree, commit_message)
+check(
+  git_editor_child.code == 0,
+  "linked-worktree Git editor root probe should exit successfully: " .. tostring(git_editor_child.stderr)
+)
+check(
+  git_editor_launch == worktree_root .. "|" .. worktree_root .. "|nil",
+  "a validated linked-worktree commit message should retain the worktree cwd"
+)
+
 vim.fn.delete(temp_root, "rf")
 print(("Workspace security test passed: %d assertions"):format(assertions))
