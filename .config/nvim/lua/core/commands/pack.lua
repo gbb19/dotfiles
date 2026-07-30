@@ -147,67 +147,82 @@ vim.api.nvim_create_user_command("PackLspInstall", function(opts)
     parsers = languages.treesitter_parsers or {}
   end
 
-  -- Get currently installed LSP servers
-  local installed_lsp_set = {}
-  for _, s in ipairs(mason_lspconfig.get_installed_servers()) do
-    installed_lsp_set[s] = true
-  end
-
-  local to_install_lsp = {}
-  for _, server in ipairs(servers) do
-    if not installed_lsp_set[server] then
-      table.insert(to_install_lsp, server)
-    end
-  end
-
-  -- Get currently installed DAP packages
-  local to_install_dap = {}
   local registry_ok, registry = pcall(require, "mason-registry")
-  if registry_ok then
-    for _, dap_pkg in ipairs(daps) do
-      local ok, pkg = pcall(registry.get_package, dap_pkg)
-      if ok and not pkg:is_installed() then
-        table.insert(to_install_dap, dap_pkg)
+
+  local function do_install()
+    -- Get currently installed LSP servers
+    local installed_lsp_set = {}
+    for _, s in ipairs(mason_lspconfig.get_installed_servers()) do
+      installed_lsp_set[s] = true
+    end
+
+    local to_install_lsp = {}
+    for _, server in ipairs(servers) do
+      if not installed_lsp_set[server] then
+        table.insert(to_install_lsp, server)
       end
     end
-  end
 
-  -- Get currently installed Treesitter parsers
-  local to_install_parsers = {}
-  for _, p in ipairs(parsers) do
-    if not pcall(vim.treesitter.language.inspect, p) then
-      table.insert(to_install_parsers, p)
-    end
-  end
-
-  if #to_install_lsp == 0 and #to_install_dap == 0 and #to_install_parsers == 0 then
-    utils.notify("lsp_install_all_already", string.format("(%d/%d)", #servers + #daps + #parsers, #servers + #daps + #parsers))
-    return
-  end
-
-  -- Install LSP servers
-  if #to_install_lsp > 0 then
-    utils.notify("lsp_install_starting", table.concat(to_install_lsp, ", "))
-    vim.cmd("LspInstall " .. table.concat(to_install_lsp, " "))
-  end
-
-  -- Install DAP packages
-  if #to_install_dap > 0 then
-    utils.notify("dap_install_starting", table.concat(to_install_dap, ", "))
-    vim.cmd("MasonInstall " .. table.concat(to_install_dap, " "))
-  end
-
-  -- Install Treesitter parsers
-  if #to_install_parsers > 0 then
-    pcall(require, "plugins.treesitter")
-    if vim.fn.exists(":TSInstall") == 2 then
-      vim.cmd("TSInstall " .. table.concat(to_install_parsers, " "))
+    -- Get currently installed DAP packages
+    local to_install_dap = {}
+    if registry_ok then
+      for _, dap_pkg in ipairs(daps) do
+        if registry.has_package(dap_pkg) then
+          local ok, pkg = pcall(registry.get_package, dap_pkg)
+          if ok and pkg and not pkg:is_installed() then
+            table.insert(to_install_dap, dap_pkg)
+          end
+        else
+          table.insert(to_install_dap, dap_pkg)
+        end
+      end
     else
-      local ts_ok, ts_install = pcall(require, "nvim-treesitter.install")
-      if ts_ok then
-        pcall(ts_install.update({ with_sync = true }), to_install_parsers)
+      to_install_dap = daps
+    end
+
+    -- Get currently installed Treesitter parsers
+    local to_install_parsers = {}
+    for _, p in ipairs(parsers) do
+      if not pcall(vim.treesitter.language.inspect, p) then
+        table.insert(to_install_parsers, p)
       end
     end
+
+    if #to_install_lsp == 0 and #to_install_dap == 0 and #to_install_parsers == 0 then
+      utils.notify("lsp_install_all_already", string.format("(%d/%d)", #servers + #daps + #parsers, #servers + #daps + #parsers))
+      return
+    end
+
+    -- Install LSP servers
+    if #to_install_lsp > 0 then
+      utils.notify("lsp_install_starting", table.concat(to_install_lsp, ", "))
+      vim.cmd("LspInstall " .. table.concat(to_install_lsp, " "))
+    end
+
+    -- Install DAP packages
+    if #to_install_dap > 0 then
+      utils.notify("dap_install_starting", table.concat(to_install_dap, ", "))
+      vim.cmd("MasonInstall " .. table.concat(to_install_dap, " "))
+    end
+
+    -- Install Treesitter parsers
+    if #to_install_parsers > 0 then
+      pcall(require, "plugins.treesitter")
+      if vim.fn.exists(":TSInstall") == 2 then
+        vim.cmd("TSInstall " .. table.concat(to_install_parsers, " "))
+      else
+        local ts_ok, ts_install = pcall(require, "nvim-treesitter.install")
+        if ts_ok then
+          pcall(ts_install.update({ with_sync = true }), to_install_parsers)
+        end
+      end
+    end
+  end
+
+  if registry_ok and type(registry.refresh) == "function" then
+    registry.refresh(vim.schedule_wrap(do_install))
+  else
+    do_install()
   end
 end, {
   nargs = "*",
