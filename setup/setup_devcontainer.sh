@@ -204,7 +204,7 @@ if ! command -v tree-sitter >/dev/null 2>&1; then
         if curl -sL --fail "https://github.com/tree-sitter/tree-sitter/releases/download/${version}/tree-sitter-${TS_OS}-${TS_ARCH}.gz" -o "$TEMP_DIR/tree-sitter.gz" 2>/dev/null; then
             gunzip "$TEMP_DIR/tree-sitter.gz"
             chmod +x "$TEMP_DIR/tree-sitter"
-            
+
             # Test if the binary runs on the current GLIBC/system
             if "$TEMP_DIR/tree-sitter" --version >/dev/null 2>&1; then
                 mkdir -p "$HOME/.local/bin"
@@ -316,7 +316,7 @@ if [ -d "/codex-home" ]; then
             curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh || echo "⚠️ Codex bootstrap failed."
         fi
     else
-        echo "✅ Codex CLI is already installed in /codex-home."
+        echo "Cli Suscess"
     fi
 fi
 
