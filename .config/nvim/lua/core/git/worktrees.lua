@@ -292,7 +292,7 @@ local function get_worktree_base_dir(context)
   end
 
   if is_container() or not parent_writable then
-    return vim.fs.joinpath(home, ".worktrees")
+    return vim.fs.joinpath(home, "worktree")
   end
   return parent
 end

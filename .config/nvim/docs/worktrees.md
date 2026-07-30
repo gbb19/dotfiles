@@ -77,7 +77,7 @@ the target worktree root instead.
 
 Worktrees are stored at the same directory level as the primary checkout (`<parent>/<repo>-<name>`),
 completely outside the primary repository directory. In container environments (such as Dev Containers)
-or when the parent directory is not writable, worktrees automatically fall back to `~/.worktrees/<repo>-<name>`
+or when the parent directory is not writable, worktrees automatically fall back to `~/worktree/<repo>-<name>`
 to prevent permission denied errors.
 
 The jump action refuses to restart while any loaded buffer is modified. Save or
