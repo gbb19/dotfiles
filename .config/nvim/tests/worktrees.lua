@@ -70,9 +70,10 @@ check(
   "detached worktree should retain its directory name in lualine"
 )
 local long_branch = "gibb/vnd-5998/add-daily-ai-cleanliness-score-query"
-local compact_branch = worktree_statusline.compact_branch(long_branch)
-check(vim.fn.strdisplaywidth(compact_branch) <= 36, "long branch names should have a bounded display width")
-check(compact_branch:find("…", 1, true) ~= nil, "compacted branch names should make truncation explicit")
+check(
+  worktree_statusline.compact_branch(long_branch) == long_branch,
+  "lualine branch helper should preserve full branch name"
+)
 check(
   worktree_statusline.compact_branch("main") == "main",
   "short branch names should remain unchanged"
@@ -421,14 +422,13 @@ local ok, err = xpcall(function()
     worktree = { primary = false, status_loading = false, dirty = false },
   })
   check(
-    long_branch_text:find("…", 1, true) < long_branch_text:find("[WT]", 1, true)
-      and long_branch_text:find("…", 1, true) < long_branch_text:find("[clean]", 1, true),
-    "branch picker should place a compact long branch before worktree status"
+    long_branch_text:find(long_branch, 1, true) < long_branch_text:find("[WT]", 1, true)
+      and long_branch_text:find(long_branch, 1, true) < long_branch_text:find("[clean]", 1, true),
+    "branch picker should place full long branch before worktree status"
   )
   check(
-    not long_branch_text:find(long_branch, 1, true)
-      and vim.fn.strdisplaywidth(long_branch_text) <= 66,
-    "long branch rows should remain bounded without losing status"
+    long_branch_text:find(long_branch, 1, true) ~= nil,
+    "long branch rows should display full branch name"
   )
   local remote_text = formatted_text({
     branch = "origin/" .. long_branch,
@@ -436,8 +436,8 @@ local ok, err = xpcall(function()
     is_remote = true,
   })
   check(
-    remote_text:find("…", 1, true) < remote_text:find("[remote]", 1, true),
-    "remote branches should place a compact label before their role"
+    remote_text:find("origin/" .. long_branch, 1, true) < remote_text:find("[remote]", 1, true),
+    "remote branches should place full branch label before their role"
   )
   picker_config.on_close(fake_picker)
   check(list_updates > 0, "Git branch picker status should render asynchronously")

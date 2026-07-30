@@ -186,14 +186,13 @@ function M.open(picker_opts)
       end,
       format = function(item)
         local align = Snacks.picker.util.align
-        local compact = require("core.git.display").compact
         local formatted = {}
         if item.current then
           table.insert(formatted, { align("● ", 2), "SnacksPickerGitBranchCurrent" })
         else
           table.insert(formatted, { align("  ", 2) })
         end
-        table.insert(formatted, { compact(item.branch, 36), "SnacksPickerGitBranch" })
+        table.insert(formatted, { item.branch, "SnacksPickerGitBranch" })
 
         local status = {}
         if item.is_remote then

@@ -85,8 +85,8 @@ discard those changes and select the worktree again.
 
 Lualine keeps the primary checkout implicit and only adds a compact folder
 badge such as `󰉋 willow38` for a linked worktree. It sits next to the separate
-` branch` component without pipe separators; long branch names are shortened
-in the middle. This keeps the common case quiet and makes the exceptional
+` branch` component without pipe separators; full branch names are displayed.
+This keeps the common case quiet and makes the exceptional
 worktree context easy to spot. `<leader>gw` likewise shows the worktree name
 first and its attached branch as secondary information. The statusline value
 is resolved asynchronously, cached, and refreshed after a cwd change rather
@@ -98,7 +98,7 @@ Only attached branches receive a worktree state; an unattached local branch or
 remote-tracking branch has no working directory to classify. Existing upstream
 divergence remains visible as `↑ahead` and `↓behind`. Press `<C-r>` to refresh
 the branch list and all attached worktree states while the picker stays open.
-Both `<leader>gc` and `<leader>gw` lead with a bounded branch label, so their
+`<leader>gc` displays the full branch label, while `<leader>gw` leads with a bounded branch label, so their
 rows scan consistently without allowing a long name to consume the list.
 Branch metadata follows in `<leader>gc`; linked-worktree name and status follow
 in `<leader>gw`. Its primary row omits the redundant worktree name because

@@ -16,12 +16,12 @@ function M.format(root, common_dir, _branch)
   return vim.fs.basename(root)
 end
 
----Keep long branch names readable without letting them take over the statusline.
+---Return the branch name for statusline display.
 ---@param branch string
----@param max_width? integer
+---@param _max_width? integer
 ---@return string
-function M.compact_branch(branch, max_width)
-  return require("core.git.display").compact(branch, max_width or 36)
+function M.compact_branch(branch, _max_width)
+  return branch
 end
 
 ---Return the cached lualine component value.
