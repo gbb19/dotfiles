@@ -23,7 +23,7 @@ vim.api.nvim_buf_delete(quarantined_buf, { force = true })
 local temp_root = vim.fn.tempname()
 local primary = vim.fs.joinpath(temp_root, "project")
 local nested = vim.fs.joinpath(primary, "src", "module")
-local worktree = vim.fs.joinpath(primary, ".worktrees", "willow38")
+local worktree = vim.fs.joinpath(temp_root, "project-willow38")
 local worktree_child = vim.fs.joinpath(worktree, "src")
 local plain_project = vim.fs.joinpath(temp_root, "plain")
 local plain_child = vim.fs.joinpath(plain_project, "src", "module.lua")
@@ -69,7 +69,7 @@ check(
   ),
   "other files in the linked-worktree gitdir must not inherit the editor exception"
 )
-local forged_worktree = vim.fs.joinpath(primary, ".worktrees", "forged")
+local forged_worktree = vim.fs.joinpath(temp_root, "project-forged")
 vim.fn.mkdir(forged_worktree, "p")
 vim.fn.writefile(
   { "gitdir: " .. vim.fs.joinpath(primary, ".git", "worktrees", "willow38") },

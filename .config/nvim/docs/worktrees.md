@@ -56,8 +56,8 @@ leave terminal-input mode.
 When creating a worktree, the name prompt proposes a branch-independent short
 name such as `shrike02` or `otter47`. Press Enter to accept it, or replace it
 with a custom name. Custom names may contain letters, numbers, dots,
-underscores, and hyphens, are limited to 32 characters, and always represent
-exactly one directory below `.worktrees/`.
+underscores, and hyphens, are limited to 32 characters, and are placed at the
+same directory level as the repository (e.g. `<parent>/<repo>-<name>`).
 
 The manager preserves the current directory relative to the active Git root.
 For example, switching from:
@@ -69,16 +69,14 @@ For example, switching from:
 to a worktree named `shrike02` opens:
 
 ```text
-/repo/.worktrees/shrike02/.config/nvim
+/repo-shrike02/.config/nvim
 ```
 
 If that relative directory does not exist in the target branch, Neovim opens at
 the target worktree root instead.
 
-Worktrees are stored under the primary checkout's `.worktrees/` directory. The
-manager adds `.worktrees/` to the repository-local `.git/info/exclude` before
-creating the first worktree, so the policy is local and does not modify the
-project's committed `.gitignore`.
+Worktrees are stored at the same directory level as the primary checkout (`<parent>/<repo>-<name>`),
+completely outside the primary repository directory.
 
 The jump action refuses to restart while any loaded buffer is modified. Save or
 discard those changes and select the worktree again.
@@ -152,7 +150,7 @@ or child process.
 - [x] Preserve a subproject cwd across worktrees.
 - [x] Create local, remote-tracking, and new branch worktrees.
 - [x] Generate branch-independent directory names with a custom-name prompt.
-- [x] Keep `.worktrees/` in the repository-local Git exclude file.
+- [x] Store worktrees at the same directory level as the primary checkout (`<parent>/<repo>-<name>`).
 - [x] Restart through Neovim 0.12's native `:restart`.
 - [x] Preserve auto-session ownership across the cwd change.
 - [x] Block restart with modified buffers.

@@ -23,7 +23,7 @@ local parsed = worktrees.parse_porcelain(table.concat({
   "HEAD 1111111111111111111111111111111111111111",
   "branch refs/heads/main",
   "",
-  "worktree /repo/.worktrees/topic",
+  "worktree /repo-topic",
   "HEAD 2222222222222222222222222222222222222222",
   "detached",
   "locked maintenance",
@@ -61,12 +61,12 @@ check(
   "primary checkout should not spend statusline space on a redundant badge"
 )
 check(
-  worktree_statusline.format("/repo/.worktrees/feature/picker", "/repo/.git", "feature/picker")
+  worktree_statusline.format("/repo-picker", "/repo/.git", "feature/picker")
     == "picker",
   "linked checkout should show its directory name in lualine"
 )
 check(
-  worktree_statusline.format("/repo/.worktrees/review", "/repo/.git", "HEAD") == "review",
+  worktree_statusline.format("/repo-review", "/repo/.git", "HEAD") == "review",
   "detached worktree should retain its directory name in lualine"
 )
 local long_branch = "gibb/vnd-5998/add-daily-ai-cleanliness-score-query"
@@ -258,7 +258,7 @@ local ok, err = xpcall(function()
   check(was_created == true, "existing branch should report a newly created worktree")
   check(created.branch == "feature/picker", "created worktree should retain its branch")
   check(
-    created.path == vim.fs.joinpath(temp_root, ".worktrees", "picker01"),
+    created.path == vim.fs.joinpath(vim.fs.dirname(temp_root), vim.fs.basename(temp_root) .. "-picker01"),
     "custom worktree name should be independent from its branch"
   )
   check(worktrees.display_name(created) == "picker01", "linked worktree display name should come from its directory")
@@ -312,8 +312,7 @@ local ok, err = xpcall(function()
     "returning to primary should remove the redundant worktree component"
   )
 
-  local exclude = vim.fs.joinpath(temp_root, ".git", "info", "exclude")
-  check(vim.tbl_contains(vim.fn.readfile(exclude), ".worktrees/"), "local Git exclude should hide nested worktrees")
+  -- Worktrees are now located at sibling level outside primary checkout directory
 
   local same, same_error, same_created = worktrees.add("feature/picker", context, { mode = "existing" })
   check(same ~= nil, "existing attached branch lookup failed: " .. tostring(same_error))
@@ -475,7 +474,7 @@ local ok, err = xpcall(function()
     )
   end
   local long_worktree = {
-    path = vim.fs.joinpath(temp_root, ".worktrees", "extremely-long-worktree-display-name"),
+    path = vim.fs.joinpath(vim.fs.dirname(temp_root), "extremely-long-worktree-display-name"),
     branch = long_branch,
     head = base_head,
     primary = false,
@@ -580,7 +579,7 @@ local ok, err = xpcall(function()
     "async branch creation should honor the selected base revision"
   )
   check(
-    vim.fs.basename(new_worktree.path):match("^%a+%d%d$") ~= nil,
+    worktrees.display_name(new_worktree):match("^%a+%d%d$") ~= nil,
     "core worktree creation should auto-name the directory when no name is supplied"
   )
   check(

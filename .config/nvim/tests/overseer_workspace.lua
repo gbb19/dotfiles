@@ -12,7 +12,7 @@ temp_root = vim.uv.fs_realpath(temp_root)
 
 local ok, err = xpcall(function()
   local primary = vim.fs.joinpath(temp_root, "repo")
-  local worktree = vim.fs.joinpath(primary, ".worktrees", "willow38")
+  local worktree = vim.fs.joinpath(temp_root, "repo-willow38")
   local child = vim.fs.joinpath(worktree, "packages", "app")
   local parent_tasks = vim.fs.joinpath(primary, ".vscode", "tasks.json")
   local local_tasks = vim.fs.joinpath(worktree, ".vscode", "tasks.json")

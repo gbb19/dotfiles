@@ -1,6 +1,5 @@
 local M = {}
 
-local worktree_dir = ".worktrees"
 local session_restore_env = "NVIM_WORKTREE_SESSION_RESTORE"
 local session_restore_captured = false
 local pending_session_restore = false
@@ -247,21 +246,20 @@ end
 ---@return string
 function M.display_name(worktree)
   if worktree.primary then return "primary" end
-  return vim.fs.basename(vim.fs.normalize(worktree.path))
+  local path = vim.fs.normalize(worktree.path)
+  local name = vim.fs.basename(path)
+  local primary_dir = M.safe_primary(path)
+  if primary_dir then
+    local prefix = vim.fs.basename(primary_dir) .. "-"
+    if name:sub(1, #prefix) == prefix then
+      return name:sub(#prefix + 1)
+    end
+  end
+  return name
 end
 
-local function ensure_local_exclude(context)
-  local info_dir = vim.fs.joinpath(context.common_dir, "info")
-  local exclude = vim.fs.joinpath(info_dir, "exclude")
-  vim.fn.mkdir(info_dir, "p")
-
-  local lines = vim.fn.filereadable(exclude) == 1 and vim.fn.readfile(exclude) or {}
-  for _, line in ipairs(lines) do
-    if vim.trim(line) == worktree_dir .. "/" then return true end
-  end
-
-  local ok = vim.fn.writefile({ worktree_dir .. "/" }, exclude, "a")
-  return ok == 0, ok == 0 and nil or ("could not update %s"):format(exclude)
+local function ensure_local_exclude(_context)
+  return true, nil
 end
 
 local function find_branch(context, branch)
@@ -275,7 +273,13 @@ local function ref_exists(context, ref)
 end
 
 local function name_path(context, name)
-  return vim.fs.joinpath(context.primary, worktree_dir, name)
+  local parent = vim.fs.dirname(context.primary)
+  local repo_name = vim.fs.basename(context.primary)
+  local prefix = repo_name .. "-"
+  if name:sub(1, #prefix) == prefix then
+    return vim.fs.joinpath(parent, name)
+  end
+  return vim.fs.joinpath(parent, prefix .. name)
 end
 
 local function path_is_taken(context, path)

@@ -13,7 +13,12 @@ function M.format(root, common_dir, _branch)
   common_dir = vim.fs.normalize(common_dir)
   local primary = vim.fs.dirname(common_dir)
   if root == primary then return "" end
-  return vim.fs.basename(root)
+  local name = vim.fs.basename(root)
+  local prefix = vim.fs.basename(primary) .. "-"
+  if name:sub(1, #prefix) == prefix then
+    return name:sub(#prefix + 1)
+  end
+  return name
 end
 
 ---Return the branch name for statusline display.
