@@ -272,14 +272,39 @@ local function ref_exists(context, ref)
   return git({ "show-ref", "--verify", "--quiet", ref }, context.primary).code == 0
 end
 
-local function name_path(context, name)
+local function is_container()
+  if vim.env.CONTAINER ~= nil or vim.env.DEVCONTAINER ~= nil or vim.env.REMOTE_CONTAINERS_IPC ~= nil or vim.env.DOCKER_CONTAINER ~= nil then
+    return true
+  end
+  if vim.uv.fs_stat("/.dockerenv") ~= nil or vim.uv.fs_stat("/run/.containerenv") ~= nil then
+    return true
+  end
+  return false
+end
+
+local function get_worktree_base_dir(context)
   local parent = vim.fs.dirname(context.primary)
+  local home = vim.uv.os_homedir() or vim.fn.expand("~")
+
+  local parent_writable = true
+  if vim.uv.fs_access then
+    parent_writable = vim.uv.fs_access(parent, "w")
+  end
+
+  if is_container() or not parent_writable then
+    return vim.fs.joinpath(home, ".worktrees")
+  end
+  return parent
+end
+
+local function name_path(context, name)
+  local base_dir = get_worktree_base_dir(context)
   local repo_name = vim.fs.basename(context.primary)
   local prefix = repo_name .. "-"
   if name:sub(1, #prefix) == prefix then
-    return vim.fs.joinpath(parent, name)
+    return vim.fs.joinpath(base_dir, name)
   end
-  return vim.fs.joinpath(parent, prefix .. name)
+  return vim.fs.joinpath(base_dir, prefix .. name)
 end
 
 local function path_is_taken(context, path)
