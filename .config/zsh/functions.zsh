@@ -982,6 +982,36 @@ dev-up() {
     --mount "type=bind,source=$codex_state,target=/codex-home"
   )
 
+  if [[ -d "$HOME/.ssh" ]]; then
+    local remote_user="vscode"
+    local devcfg=""
+
+    if [[ -f "$ws_dir/.devcontainer/devcontainer.json" ]]; then
+      devcfg="$ws_dir/.devcontainer/devcontainer.json"
+    elif [[ -f "$ws_dir/.devcontainer.json" ]]; then
+      devcfg="$ws_dir/.devcontainer.json"
+    fi
+
+    if [[ -n "$devcfg" ]] && command -v jq >/dev/null 2>&1; then
+      local parsed_user
+      parsed_user="$(jq -r '.remoteUser // .containerUser // empty' "$devcfg" 2>/dev/null)"
+      if [[ -n "$parsed_user" && "$parsed_user" != "null" ]]; then
+        remote_user="$parsed_user"
+      fi
+    fi
+
+    local target_ssh
+    if [[ "$remote_user" == "root" ]]; then
+      target_ssh="/root/.ssh"
+    else
+      target_ssh="/home/$remote_user/.ssh"
+    fi
+
+    mount_args+=(
+      --mount "type=bind,source=$HOME/.ssh,target=$target_ssh"
+    )
+  fi
+
   if [[ -d "$dotfiles" ]]; then
     dotfiles="$(
       cd "$dotfiles" &&
