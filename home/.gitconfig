@@ -38,7 +38,8 @@
 	email = gbb.tn19@gmail.com
   signingkey =
 [ghq]
-	root = ~/Repos
+  root = ~/Repos
+	format = ssh
 [commit]
   gpgsign = true
 [core]
@@ -56,4 +57,6 @@
     dark = true      # or light = true, or omit for auto-detection
     side-by-side = true
 [merge]
-    conflictStyle = zdiff3
+  conflictStyle = zdiff3
+[gpg]
+	format = ssh
