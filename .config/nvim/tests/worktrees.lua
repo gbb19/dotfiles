@@ -106,6 +106,16 @@ check(
   lualine_config.options.component_separators.left == "" and lualine_config.options.component_separators.right == "",
   "minimal lualine should not draw pipe separators"
 )
+local worktree_component = vim.iter(lualine_config.sections.lualine_b):find(function(component)
+  return type(component) == "table" and component[1] == worktree_statusline.status
+end)
+local branch_component = vim.iter(lualine_config.sections.lualine_b):find(function(component)
+  return type(component) == "table" and component[1] == "branch"
+end)
+check(
+  worktree_component and branch_component and worktree_component.color == branch_component.color,
+  "worktree and branch should inherit the same subdued lualine section color"
+)
 local rendered_statusline = require("lualine").statusline(true)
 check(type(rendered_statusline) == "string", "configured lualine should render without formatter errors")
 

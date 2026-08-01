@@ -93,8 +93,9 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
   view/cursor และ tab-local cwd ห้ามเก็บ buffer contents หรือ overwrite snapshot
   เดิมด้วย dashboard/empty tab และห้าม persist/apply absolute window width/height
   ที่อาจแย่งพื้นที่ global statusline/cmdheight ของ UI ปัจจุบัน
-  หลัง auxiliary workspace tab สุดท้ายของ root ถูกปิด ต้อง cleanup buffer ก่อน
-  แล้ว graceful-stop เฉพาะ LSP client ที่มี concrete root อยู่ภายใน worktree นั้น
+  หลัง workspace tab สุดท้ายของ root ถูกปิด รวมถึง primary tab ต้อง cleanup
+  clean buffers ก่อน โดยคง primary `owner_root` เป็น process identity แล้ว
+  graceful-stop เฉพาะ LSP client ที่มี concrete root อยู่ภายใน workspace นั้น
   ไม่มี attached buffer และไม่ได้แชร์ workspace folder กับ root อื่น; rootless,
   shared, attached และ client ของ workspace tab ที่ยังเปิดอยู่ต้องคงไว้;
   dashboard `s`, `<leader>sr` และ

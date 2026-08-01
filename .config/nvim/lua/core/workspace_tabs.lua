@@ -380,7 +380,10 @@ local function cleanup_orphan_buffers()
     if vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].buflisted then
       local root = M.buffer_root(bufnr)
       local visible = #(vim.fn.win_findbuf(bufnr) or {}) > 0
-      if root and root ~= M.owner_root and not M.find(root) and not visible then
+      -- A closed primary tab becomes dormant just like a linked-worktree tab.
+      -- Keep owner_root as the process identity, but release clean buffers when
+      -- no native workspace tab still represents that root.
+      if root and not M.find(root) and not visible then
         if vim.bo[bufnr].modified then
           modified = modified + 1
         else
@@ -391,12 +394,12 @@ local function cleanup_orphan_buffers()
   end
   if modified > 0 then
     require("core.notify").notify(
-      "worktree_buffers_kept",
-      ("%d modified worktree buffer%s kept; session autosave remains paused"):format(
+      "workspace_buffers_kept",
+      ("%d modified workspace buffer%s kept; related LSP clients remain attached"):format(
         modified,
         modified == 1 and " was" or "s were"
       ),
-      { title = "Worktree Tabs" }
+      { title = "Workspace Tabs" }
     )
   end
 end
@@ -406,7 +409,7 @@ local function cleanup_closed_workspace_lsps()
   for tabpage, root in pairs(registered_workspace_roots) do
     if not vim.api.nvim_tabpage_is_valid(tabpage) then
       registered_workspace_roots[tabpage] = nil
-      if root ~= M.owner_root then closed_roots[root] = true end
+      closed_roots[root] = true
     end
   end
 

@@ -68,7 +68,6 @@ local onedark_highlights = {
 
   -- 6. Lualine and winbar custom components
   LualineGitBlame = { fg = "#5c6370" },
-  LualineWorktree = { fg = onedark_colors.cyan, bold = true },
   WinbarPath = { fg = "$grey", bg = onedark_colors.bg0 },
 
   -- 7. LSP Inlay Hints

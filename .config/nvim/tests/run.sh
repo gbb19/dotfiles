@@ -25,6 +25,7 @@ for script in \
   tests/worktrees.lua \
   tests/worktree_tabs.lua \
   tests/workspace_lsp.lua \
+  tests/workspace_primary_dormancy.lua \
   tests/workspace_transient_tabs.lua \
   tests/workspace_session.lua \
   tests/gitsigns.lua \

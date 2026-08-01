@@ -91,7 +91,8 @@ lualine.setup({
       {
         worktree_statusline.status,
         icon = "󰉋",
-        color = "LualineWorktree",
+        -- Worktree and branch are peer Git context; inherit the same muted
+        -- lualine_b color instead of turning the worktree into an alert.
         cond = workspace_security.is_trusted,
       },
       {
