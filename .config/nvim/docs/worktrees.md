@@ -73,6 +73,10 @@ concrete root, or belong to a workspace tab that is still open.
 Press `s` on any trusted workspace dashboard, use `<leader>sr`, or run
 `:WorkspaceSessionRestore` to restore that root's files, nested split layout,
 window views/cursors, active window, and tab-local cwd into the current tab.
+Listed files that were hidden behind another buffer also return to Bufferline;
+they are loaded/listed again but do not create additional windows. Only files
+that occupied windows recreate the saved split layout. Existing version 1
+layout-only snapshots remain compatible.
 Restore never creates, closes, or reorders another tab. It refuses modified
 worktree buffers and validates the trusted canonical root plus every relative
 file/cwd path before changing the UI, including rejecting traversal and symlink

@@ -37,7 +37,7 @@ local target_cwd = vim.fs.joinpath(target_root, "packages", "app")
 local state_directory = vim.fs.joinpath(temp_root, "sessions")
 vim.fn.mkdir(vim.fs.joinpath(target_root, ".git"), "p")
 vim.fn.mkdir(target_cwd, "p")
-for _, name in ipairs({ "a.lua", "b.lua", "c.lua" }) do
+for _, name in ipairs({ "a.lua", "b.lua", "c.lua", "d.lua" }) do
   local lines = {}
   for index = 1, 40 do lines[index] = ("-- %s line %d"):format(name, index) end
   vim.fn.writefile(lines, vim.fs.joinpath(target_root, name))
@@ -79,6 +79,12 @@ local ok, err = xpcall(function()
   vim.cmd("split " .. vim.fn.fnameescape(vim.fs.joinpath(target_root, "c.lua")))
   vim.api.nvim_win_set_cursor(0, { 24, 4 })
   local active_path = vim.api.nvim_buf_get_name(0)
+  local hidden_path = vim.uv.fs_realpath(vim.fs.joinpath(target_root, "d.lua"))
+  local hidden_buf = vim.fn.bufadd(hidden_path)
+  vim.fn.bufload(hidden_buf)
+  vim.bo[hidden_buf].buflisted = true
+  vim.b[hidden_buf].workspace_security_root = target_root
+  check(#vim.fn.win_findbuf(hidden_buf) == 0, "the hidden-buffer fixture should not occupy a window")
   check(security.set_tab_dir(target_cwd, target_root), "the session should preserve a tab-local subdirectory")
 
   local saved, save_error = session.save({ quiet = true })
@@ -89,13 +95,19 @@ local ok, err = xpcall(function()
   check(state_stat.mode % 512 == 384, "the state file should be private (0600)")
   local encoded = table.concat(vim.fn.readfile(state_path, "b"), "\n")
   local decoded = vim.json.decode(encoded)
-  check(decoded.version == 1 and decoded.root == target_root, "state should bind its schema to the canonical root")
+  check(decoded.version == 2 and decoded.root == target_root, "state should bind its schema to the canonical root")
   check(decoded.cwd == "packages/app", "state should store cwd relative to the worktree")
   check(decoded.layout.kind == "row", "state should preserve the outer vertical split")
   check(decoded.layout.children[2].kind == "col", "state should preserve the nested horizontal split")
   local paths = leaf_paths(decoded.layout)
   table.sort(paths)
   check(vim.deep_equal(paths, { "a.lua", "b.lua", "c.lua" }), "state leaves should contain only relative file paths")
+  local buffer_paths = vim.deepcopy(decoded.buffers)
+  table.sort(buffer_paths)
+  check(
+    vim.deep_equal(buffer_paths, { "a.lua", "b.lua", "c.lua", "d.lua" }),
+    "state should include visible and hidden listed workspace buffers"
+  )
   check(
     first_leaf(decoded.layout).width == nil and first_leaf(decoded.layout).height == nil,
     "state should not persist UI-specific absolute window dimensions"
@@ -103,6 +115,7 @@ local ok, err = xpcall(function()
   check(not encoded:find("%-%- a%.lua line"), "state must not persist file contents")
 
   local tabs_before = vim.api.nvim_list_tabpages()
+  vim.api.nvim_buf_delete(hidden_buf, { force = true })
   vim.cmd("only")
   vim.cmd("enew")
   vim.b.workspace_security_root = target_root
@@ -124,6 +137,20 @@ local ok, err = xpcall(function()
   check(vim.api.nvim_win_get_cursor(0)[1] == 24, "restore should recover the active window cursor")
   check(vim.fn.getcwd() == target_cwd, "restore should recover the tab-local cwd")
   check(vim.o.laststatus == 3 and vim.o.cmdheight == 0, "restore should preserve the global lualine/footer layout")
+  local restored_hidden = vim.fn.bufnr(hidden_path)
+  check(
+    restored_hidden >= 0
+      and vim.api.nvim_buf_is_valid(restored_hidden)
+      and vim.api.nvim_buf_is_loaded(restored_hidden)
+      and vim.bo[restored_hidden].buflisted,
+    "restore should reload hidden listed buffers"
+  )
+  check(#vim.fn.win_findbuf(restored_hidden) == 0, "restored hidden buffers should not alter the saved split layout")
+  local buffer_filter = require("bufferline.config").get().options.custom_filter
+  check(
+    buffer_filter(restored_hidden),
+    "restored hidden buffers should be eligible for the workspace Bufferline"
+  )
 
   vim.api.nvim_set_current_tabpage(original_tab)
   check(vim.api.nvim_buf_get_name(owner_buffer) == owner_name, "restore must not replace another tab's buffer")
@@ -162,6 +189,12 @@ local ok, err = xpcall(function()
   local traversal = session.restore({ quiet = true })
   check(not traversal and #normal_windows(target_tab) == window_count, "a traversal path should fail before UI mutation")
 
+  tampered = vim.deepcopy(valid_state)
+  tampered.buffers[1] = "../outside.lua"
+  vim.fn.writefile({ vim.json.encode(tampered) }, state_path, "b")
+  local buffer_traversal = session.restore({ quiet = true })
+  check(not buffer_traversal, "a traversal path in the hidden buffer list should fail before UI mutation")
+
   local outside = vim.fs.joinpath(temp_root, "outside.lua")
   vim.fn.writefile({ "return 'outside'" }, outside)
   local link = vim.fs.joinpath(target_root, "escape.lua")
@@ -171,6 +204,12 @@ local ok, err = xpcall(function()
   vim.fn.writefile({ vim.json.encode(tampered) }, state_path, "b")
   local escaped = session.restore({ quiet = true })
   check(not escaped and #normal_windows(target_tab) == window_count, "a symlink escaping the root should be rejected")
+
+  local legacy = vim.deepcopy(valid_state)
+  legacy.version = 1
+  legacy.buffers = nil
+  vim.fn.writefile({ vim.json.encode(legacy) }, state_path, "b")
+  check(session.restore({ quiet = true }), "version 1 layout-only sessions should remain restorable")
 
   vim.fn.writefile({ before_empty_save }, state_path, "b")
   check(session.restore({ quiet = true }), "a valid state should still restore after rejected tampering")

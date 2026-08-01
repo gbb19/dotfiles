@@ -2,8 +2,9 @@
 
 local M = {}
 
-local state_version = 1
+local state_version = 2
 local max_state_bytes = 1024 * 1024
+local max_buffers = 1024
 local max_windows = 64
 local max_depth = 32
 local configured_directory
@@ -48,16 +49,19 @@ local function relative_path(root, path)
   return relative
 end
 
-local function eligible_window(win, root)
-  if not vim.api.nvim_win_is_valid(win) or vim.api.nvim_win_get_config(win).relative ~= "" then return nil end
-  local bufnr = vim.api.nvim_win_get_buf(win)
+local function eligible_buffer(bufnr, root)
   if not vim.api.nvim_buf_is_valid(bufnr) or vim.bo[bufnr].buftype ~= "" then return nil end
   local name = vim.api.nvim_buf_get_name(bufnr)
   if name == "" then return nil end
   local canonical = vim.uv.fs_realpath(vim.fs.normalize(vim.fn.fnamemodify(name, ":p")))
   local stat = canonical and vim.uv.fs_stat(canonical) or nil
   if not canonical or not stat or stat.type ~= "file" or not path_within(canonical, root) then return nil end
-  local relative = relative_path(root, canonical)
+  return relative_path(root, canonical)
+end
+
+local function eligible_window(win, root)
+  if not vim.api.nvim_win_is_valid(win) or vim.api.nvim_win_get_config(win).relative ~= "" then return nil end
+  local relative = eligible_buffer(vim.api.nvim_win_get_buf(win), root)
   if not relative then return nil end
   local ok, view = pcall(vim.api.nvim_win_call, win, vim.fn.winsaveview)
   if not ok or type(view) ~= "table" then return nil end
@@ -74,6 +78,25 @@ local function eligible_window(win, root)
     },
     active = win == vim.api.nvim_get_current_win(),
   }
+end
+
+local function serialize_buffers(root)
+  local buffers = {}
+  local seen = {}
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_valid(bufnr)
+      and vim.bo[bufnr].buflisted
+      and workspace_tabs.buffer_root(bufnr) == root
+    then
+      local relative = eligible_buffer(bufnr, root)
+      if relative and not seen[relative] then
+        seen[relative] = true
+        buffers[#buffers + 1] = relative
+        if #buffers > max_buffers then return nil, "workspace has too many listed buffers to save" end
+      end
+    end
+  end
+  return buffers
 end
 
 local function serialize_layout(layout, leaves)
@@ -147,6 +170,11 @@ function M.save(opts)
   local layout = serialize_layout(vim.fn.winlayout(), leaves)
   -- A dashboard-only or empty tab must not erase its last useful snapshot.
   if not layout then return true, "empty" end
+  local buffers, buffer_error = serialize_buffers(root)
+  if not buffers then
+    if not (opts and opts.quiet) then notify("worktree_tab_session_save_failed", buffer_error) end
+    return false, buffer_error
+  end
 
   local cwd = normalize(vim.fn.getcwd(-1, vim.api.nvim_tabpage_get_number(tabpage)))
   local relative_cwd = path_within(cwd, root) and (vim.fs.relpath(root, cwd) or ".") or "."
@@ -155,6 +183,7 @@ function M.save(opts)
     root = root,
     cwd = relative_cwd,
     saved_at = os.time(),
+    buffers = buffers,
     layout = layout,
   })
   if not ok then
@@ -268,8 +297,26 @@ local function validate_layout(node, root, depth, counter)
   return clean, nil
 end
 
+local function validate_buffers(buffers, root)
+  if buffers == nil then return {} end
+  if type(buffers) ~= "table" or not vim.islist(buffers) or #buffers > max_buffers then
+    return nil, "workspace session has an invalid buffer list"
+  end
+  local validated = {}
+  local seen = {}
+  for _, relative in ipairs(buffers) do
+    local path = resolve_file(root, relative)
+    if not path then return nil, "workspace session contains an unsafe buffer path" end
+    if not seen[path] then
+      seen[path] = true
+      validated[#validated + 1] = path
+    end
+  end
+  return validated, nil
+end
+
 local function validate_state(state, root)
-  if state.version ~= state_version or state.root ~= root then
+  if (state.version ~= 1 and state.version ~= state_version) or state.root ~= root then
     return nil, "workspace session belongs to a different root"
   end
   local cwd_relative = state.cwd == "." and "." or state.cwd
@@ -281,22 +328,51 @@ local function validate_state(state, root)
   end
   local layout, layout_error = validate_layout(state.layout, root, 1, { count = 0 })
   if not layout then return nil, layout_error end
-  return { cwd = cwd, layout = layout }, nil
+  local buffers, buffer_error = validate_buffers(state.version == 1 and nil or state.buffers, root)
+  if not buffers then return nil, buffer_error end
+  return { cwd = cwd, buffers = buffers, layout = layout }, nil
 end
 
-local function prepare_buffers(node, root)
-  if node.kind == "leaf" then
-    local bufnr = vim.fn.bufadd(node.path)
+local function prepare_buffer(path, root, load)
+  local bufnr = vim.fn.bufadd(path)
+  if not vim.api.nvim_buf_is_valid(bufnr) then return nil, "could not add " .. path end
+  local was_listed = vim.bo[bufnr].buflisted
+  local previous_root = vim.b[bufnr].workspace_security_root
+  -- Stamp ownership before BufRead/FileType so Bufferline and workspace-aware
+  -- tooling classify a restored hidden buffer under the correct tab root.
+  vim.bo[bufnr].buflisted = true
+  vim.b[bufnr].workspace_security_root = root
+  if load then
     local loaded = pcall(vim.fn.bufload, bufnr)
-    if not loaded or not vim.api.nvim_buf_is_valid(bufnr) then return false, "could not load " .. node.path end
-    vim.bo[bufnr].buflisted = true
-    vim.b[bufnr].workspace_security_root = root
+    if not loaded or not vim.api.nvim_buf_is_loaded(bufnr) then
+      vim.bo[bufnr].buflisted = was_listed
+      vim.b[bufnr].workspace_security_root = previous_root
+      return nil, "could not load " .. path
+    end
+  end
+  return bufnr, nil
+end
+
+local function prepare_layout_buffers(node, root)
+  if node.kind == "leaf" then
+    local bufnr, err = prepare_buffer(node.path, root, true)
+    if not bufnr then return false, err end
     node.bufnr = bufnr
     return true, nil
   end
   for _, child in ipairs(node.children) do
-    local ok, err = prepare_buffers(child, root)
+    local ok, err = prepare_layout_buffers(child, root)
     if not ok then return false, err end
+  end
+  return true, nil
+end
+
+local function prepare_hidden_buffers(buffers, root)
+  for _, path in ipairs(buffers) do
+    -- Bufferline tracks loaded buffers. Restore hidden files as loaded/listed
+    -- so they return to the workspace buffer list without changing windows.
+    local bufnr, err = prepare_buffer(path, root, true)
+    if not bufnr then return false, err end
   end
   return true, nil
 end
@@ -363,7 +439,12 @@ function M.restore(opts)
     if not (opts and opts.quiet) then notify("worktree_tab_session_restore_blocked", detail) end
     return false, detail
   end
-  local prepared, prepare_error = prepare_buffers(validated.layout, root)
+  local hidden_prepared, hidden_error = prepare_hidden_buffers(validated.buffers, root)
+  if not hidden_prepared then
+    if not (opts and opts.quiet) then notify("worktree_tab_session_restore_failed", hidden_error) end
+    return false, hidden_error
+  end
+  local prepared, prepare_error = prepare_layout_buffers(validated.layout, root)
   if not prepared then
     if not (opts and opts.quiet) then notify("worktree_tab_session_restore_failed", prepare_error) end
     return false, prepare_error

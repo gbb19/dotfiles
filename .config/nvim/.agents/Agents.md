@@ -388,9 +388,12 @@ static caching, live non-caching, cursor restoration และ clear-search beha
 
 `core.workspace_session` เป็น owner เดียวของ editor sessions ทั้ง primary
 และ auxiliary worktree tabs ใช้ declarative JSON ที่ไม่มี Ex commands และเก็บ
-เฉพาะ regular file buffers ใต้ canonical root; unnamed, terminal, Kulala,
-database results, picker และ plugin `nofile` buffers ต้องถูก omit โดยไม่ต้องปิด
-หรือ mutate ระหว่าง save Dashboard/empty tab ต้องรักษา snapshot ที่มีประโยชน์เดิม
+ทั้ง visible split layout และ listed regular file buffers ใต้ canonical root;
+hidden buffers ต้อง restore กลับเป็น loaded/listed เพื่อให้กลับเข้า Bufferline
+โดยไม่สร้าง window เพิ่ม ส่วน unnamed, terminal, Kulala, database results, picker
+และ plugin `nofile` buffers ต้องถูก omit โดยไม่ต้องปิดหรือ mutate ระหว่าง save
+Dashboard/empty tab ต้องรักษา snapshot ที่มีประโยชน์เดิม และ schema ใหม่ต้องยัง
+อ่าน layout-only session version 1 ได้
 
 Restore ต้อง preflight state ทั้งก้อนก่อนเปลี่ยน UI, refuse modified buffers,
 running terminals และ active Overseer tasks, restore nested splits/cursor/view/cwd
