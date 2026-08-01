@@ -1,6 +1,5 @@
 local security = require("core.workspace_security")
 local tabs = require("core.workspace_tabs")
-local session_guard = require("core.session_guard")
 local assertions = 0
 
 local function check(condition, message)
@@ -24,7 +23,7 @@ local target_root = vim.fs.joinpath(temp_root, "repo-linked")
 local target_cwd = vim.fs.joinpath(target_root, "packages", "app")
 vim.fn.mkdir(vim.fs.joinpath(target_root, ".git"), "p")
 vim.fn.mkdir(target_cwd, "p")
-require("core.workspace_tab_session").setup({ directory = vim.fs.joinpath(temp_root, "sessions") })
+require("core.workspace_session").setup({ directory = vim.fs.joinpath(temp_root, "sessions") })
 target_root = vim.uv.fs_realpath(target_root)
 target_cwd = vim.uv.fs_realpath(target_cwd)
 
@@ -44,9 +43,7 @@ local ok, err = xpcall(function()
   check(vim.fn.getcwd() == target_cwd, "the new tab should use the preserved target tcd")
   check(vim.fn.getcwd(-1, -1) == global_cwd, "tcd must not change the process-global cwd")
   check(tabs.is_auxiliary(), "a non-owner worktree tab should be auxiliary")
-  check(tabs.session_is_mixed(), "an auxiliary worktree tab should pause directory-owned sessions")
-  check(not session_guard.pre_save(), "auto-session saves should be rejected while worktree tabs are open")
-  check(not session_guard.pre_restore(), "auto-session restores should be rejected while worktree tabs are open")
+  check(tabs.session_is_mixed(), "an auxiliary worktree tab should block process-level workspace restart")
   check(vim.o.showtabline == 2, "opening a worktree tab should keep Bufferline visible")
   local normal_windows = vim.tbl_filter(function(win)
     return vim.api.nvim_win_get_config(win).relative == ""
@@ -138,8 +135,7 @@ local ok, err = xpcall(function()
   check(tabs.has_auxiliary_buffers(), "listed target buffers should keep the session guard active after tab close")
   vim.bo[target_buf].modified = false
   vim.api.nvim_buf_delete(target_buf, { force = true })
-  check(not tabs.session_is_mixed(), "the session guard should clear after auxiliary tabs and buffers are gone")
-  check(session_guard.pre_save(), "auto-session saves should resume in an isolated owner workspace")
+  check(not tabs.session_is_mixed(), "the restart guard should clear after auxiliary tabs and buffers are gone")
 
   -- Three-tab lifecycle: close the middle worktree, reopen it, exercise every
   -- safety blocker, then close the final auxiliary tab and resume sessions.
@@ -167,7 +163,7 @@ local ok, err = xpcall(function()
   check(closed_middle, ":q should close the middle worktree after safety checks pass")
   check(not vim.api.nvim_tabpage_is_valid(middle_tab), "closing B should preserve A and C while removing B")
   check(vim.api.nvim_tabpage_is_valid(last_tab), "closing the middle tab must preserve the final worktree tab")
-  check(tabs.session_is_mixed(), "auto-session should remain paused while C is still open")
+  check(tabs.session_is_mixed(), "process-level restart should remain blocked while C is still open")
   check(
     vim.wait(1000, function() return not vim.api.nvim_buf_is_valid(middle_placeholder) end, 20),
     "closing the middle tab should clean its hidden placeholder"
@@ -234,7 +230,7 @@ local ok, err = xpcall(function()
   local safely_closed_middle = quit_closes_tab("quit")
   check(safely_closed_middle, ":quit should close B after all blockers clear")
   check(
-    vim.uv.fs_stat(require("core.workspace_tab_session")._state_path(middle_root)) ~= nil,
+    vim.uv.fs_stat(require("core.workspace_session")._state_path(middle_root)) ~= nil,
     "safe :quit should save the worktree tab layout before closing"
   )
   check(vim.api.nvim_tabpage_is_valid(last_tab), "closing reopened B must keep C available")
@@ -243,10 +239,9 @@ local ok, err = xpcall(function()
   check(safely_closed_last, ":quit! should close the final clean auxiliary tab")
   check(
     vim.wait(1000, function() return not tabs.session_is_mixed() end, 20),
-    "closing the final auxiliary tab should clean hidden buffers and unpause sessions"
+    "closing the final auxiliary tab should clean hidden buffers and unblock restart"
   )
   check(tabs.root() == tabs.owner_root, "closing C should return to launch workspace A")
-  check(session_guard.pre_save(), "auto-session should resume after A is isolated again")
   check(
     require("core.workspace_tab_close").guard(tabs, original_tab),
     "launch workspace quitting should retain Neovim's native behavior"

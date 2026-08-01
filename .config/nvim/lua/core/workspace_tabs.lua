@@ -268,13 +268,8 @@ function M.open(root, cwd, opts)
   end
 
   local source = vim.api.nvim_get_current_tabpage()
-  if not M.session_is_mixed() then
-    local auto_session = package.loaded["auto-session"]
-    if type(auto_session) == "table" and type(auto_session.auto_save_session) == "function" then
-      local saved, save_error = pcall(auto_session.auto_save_session)
-      if not saved then return false, tostring(save_error), nil end
-    end
-  end
+  local saved, save_error = require("core.workspace_session").save({ quiet = true })
+  if not saved then return false, tostring(save_error), nil end
   local created
   local ok, err = xpcall(function()
     vim.cmd("tabnew")
@@ -314,7 +309,7 @@ end
 
 ---@param opts? { security?: table }
 function M.setup(opts)
-  require("core.workspace_tab_session").setup({
+  require("core.workspace_session").setup({
     tabs = M,
     security = opts and opts.security,
     close = require("core.workspace_tab_close"),
@@ -366,7 +361,7 @@ function M.setup(opts)
   vim.api.nvim_create_autocmd("CmdlineLeave", {
     group = group,
     callback = function() require("core.workspace_tab_close").on_cmdline_leave(M) end,
-    desc = "Guard :q when it would close an auxiliary worktree tab",
+    desc = "Save workspace layout and guard auxiliary tab closure",
   })
 end
 

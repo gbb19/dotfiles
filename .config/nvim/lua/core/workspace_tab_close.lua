@@ -1,4 +1,4 @@
--- Safety checks for closing an auxiliary worktree tab.
+-- Safety checks and session persistence for closing workspace tabs.
 
 local M = {}
 
@@ -80,7 +80,7 @@ local function running_tasks(root)
 end
 
 local function notify(key, detail)
-  require("core.notify").notify(key, detail, { title = "Worktree Tabs" })
+  require("core.notify").notify(key, detail, { title = "Workspace Tabs" })
 end
 
 ---@param tabs table
@@ -90,7 +90,7 @@ end
 ---@return string|nil
 function M.guard(tabs, tabpage, opts)
   local root = tabs.root(tabpage)
-  if not tabs.is_auxiliary(tabpage) then return true, nil end
+  if not root then return true, nil end
 
   local modified = modified_buffers(tabs, root, tabpage)
   if #modified > 0 then
@@ -133,7 +133,6 @@ function M.on_cmdline_leave(tabs)
   if vim.v.event.abort or vim.v.event.cmdtype ~= ":" or not is_quit_command(vim.fn.getcmdline()) then return end
 
   local tabpage = vim.api.nvim_get_current_tabpage()
-  if not tabs.is_auxiliary(tabpage) then return end
   local current_win = vim.api.nvim_get_current_win()
   if vim.api.nvim_win_get_config(current_win).relative ~= "" then return end
 
@@ -143,12 +142,13 @@ function M.on_cmdline_leave(tabs)
   end
   if normal_windows > 1 then return end
 
-  local allowed = M.guard(tabs, tabpage)
+  local allowed = true
+  if tabs.is_auxiliary(tabpage) then allowed = M.guard(tabs, tabpage) end
   if allowed then
-    local saved, save_error = require("core.workspace_tab_session").save({ quiet = true })
+    local saved, save_error = require("core.workspace_session").save({ quiet = true })
     if not saved then
       allowed = false
-      notify("worktree_tab_close_blocked", "Could not save the tab session: " .. tostring(save_error))
+      notify("worktree_tab_close_blocked", "Could not save the workspace session: " .. tostring(save_error))
     end
   end
   -- v:event.abort is mutable from Vimscript. Assigning the Lua proxy field does

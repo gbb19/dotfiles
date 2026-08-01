@@ -108,7 +108,7 @@ local ok, err = xpcall(function()
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
     check(
       vim.api.nvim_buf_get_name(bufnr) ~= target,
-      "the external path must not remain in the outer process or its auto-session"
+      "the external path must not remain in the outer process or its workspace session"
     )
   end
 

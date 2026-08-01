@@ -59,17 +59,16 @@ refuses the command if that worktree still owns modified buffers, running
 terminal jobs, or pending/running Overseer tasks. With multiple splits, `:q`
 keeps its native window-only behavior. After blockers are cleared, native quit
 atomically saves that worktree's editor layout, closes the tab, and removes
-hidden clean buffers through the normal lifecycle; auto-session resumes after
-the last auxiliary tab and buffer are gone. A dashboard-only or empty tab does
-not overwrite its last useful snapshot.
+hidden clean buffers through the normal lifecycle. A dashboard-only or empty
+tab does not overwrite its last useful snapshot.
 
-Press `s` on an auxiliary worktree dashboard, use `<leader>sr`, or run
-`:WorkspaceTabSessionRestore` to restore that root's files, nested split layout,
+Press `s` on any trusted workspace dashboard, use `<leader>sr`, or run
+`:WorkspaceSessionRestore` to restore that root's files, nested split layout,
 window views/cursors, active window, and tab-local cwd into the current tab.
 Restore never creates, closes, or reorders another tab. It refuses modified
 worktree buffers and validates the trusted canonical root plus every relative
 file/cwd path before changing the UI, including rejecting traversal and symlink
-escapes. `:WorkspaceTabSessionSave` is available for an explicit snapshot.
+escapes. `:WorkspaceSessionSave` is available for an explicit snapshot.
 Snapshots are private atomic JSON files under Neovim's state directory; they do
 not contain file contents or executable Vim commands.
 
@@ -87,15 +86,14 @@ show `[tab]` and cannot be removed. Deleting the last listed file buffer in a
 worktree tab creates a root-owned empty buffer; it never reveals a buffer from
 another worktree tab as the replacement.
 
-Auto-session remains owned by the launch workspace. Before the first auxiliary
-tab opens, the launch session gets an ordinary save opportunity. Session save
-and restore are then blocked while an auxiliary tab or listed auxiliary buffer
-exists, preventing one directory session from capturing another worktree.
-Closing a tab wipes its unmodified, hidden worktree buffers; modified buffers
-are kept and continue to pause session persistence until they are saved or
-deleted. Restart-based `<CR>`/`<C-o>` actions likewise require an isolated
-workspace first. Auxiliary worktree-tab layout persistence remains separate
-from auto-session and is always restored into an already-open matching tab.
+The same workspace-session implementation owns both the launch workspace and
+auxiliary tabs. Each canonical root gets an independent JSON snapshot; exiting
+Neovim saves every trusted workspace tab, while opening a new worktree tab first
+saves the source workspace. Closing a tab wipes its unmodified hidden worktree
+buffers; modified buffers remain protected by the close guard. Restart-based
+`<CR>`/`<C-o>` actions still require an isolated workspace first, save the source
+root before cwd changes, and restore only into the restarted process's current
+tab when explicitly requested.
 
 Creation, removal, fetch, prune, and per-worktree status run their Git pipelines
 asynchronously. Neovim remains responsive while Git validates refs, checks out
@@ -221,16 +219,16 @@ error. Unattached branches keep the normal checkout behavior. After a checkout,
 cached `<leader>ff` and `<leader>fg` results are discarded so the next search
 reflects the files in the new branch.
 
-Before changing cwd, the manager asks auto-session to save the source session
-and temporarily disables its exit autosave. This prevents source buffers from
-being written into the target worktree's session after cwd changes. The new
-Neovim server loads the config from scratch, so LSP clients, buffers, watchers,
-and plugin process state do not leak across worktrees.
+Before changing cwd, the manager saves the source canonical workspace session.
+Because session identity comes from the registered root rather than cwd, source
+buffers cannot be written into the target worktree's snapshot. The new Neovim
+server loads the config from scratch, so LSP clients, buffers, watchers, and
+plugin process state do not leak across worktrees.
 
 Normal `<CR>` keeps the dashboard-first startup. `<C-o>` adds a canonical,
 target-specific one-shot handoff; the restarted process consumes and clears it
-before project config loads, then auto-session restores only that worktree's
-directory session. The target must already be trusted. If it opens in Workspace
+before project config loads, then the workspace-session owner restores only
+that worktree into the current tab. The target must already be trusted. If it opens in Workspace
 Safe Mode, the request is discarded instead of surviving into a later restart
 or child process.
 
@@ -246,7 +244,7 @@ or child process.
 - [x] Generate branch-independent directory names with a custom-name prompt.
 - [x] Store worktrees at the same directory level as the primary checkout (`<parent>/<repo>-<name>`).
 - [x] Restart through Neovim 0.12's native `:restart`.
-- [x] Preserve auto-session ownership across the cwd change.
+- [x] Preserve canonical workspace-session ownership across the cwd change.
 - [x] Block restart with modified buffers.
 - [x] Refuse removal of primary, active, or dirty worktrees.
 - [x] Create worktrees asynchronously without blocking during checkout.
@@ -256,7 +254,7 @@ or child process.
 ### Next
 
 - [x] Open or focus a trusted worktree in a tab-local `tcd` workspace with
-  `<C-t>` while isolating buffers, picker state, and auto-session ownership.
+  `<C-t>` while isolating buffers, picker state, and workspace-session ownership.
 - [x] Show dirty/ahead/behind status asynchronously in the picker.
 - [x] Add an explicit fetch action before creating from a remote branch.
 - [x] Add safe `git worktree prune` support with a preview.

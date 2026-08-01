@@ -23,7 +23,7 @@ kulala.setup({
   environment_scope = "b",
   global_keymaps = false,
   session = {
-    -- auto-session owns editor sessions and the project-environment name map.
+    -- Workspace sessions own editor layouts; Kulala owns its environment map.
     -- Kulala runtime globals persist separately and its UI is rebuilt on use.
     restore = false,
   },

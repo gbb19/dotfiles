@@ -843,7 +843,7 @@ function M.capture_session_restore_request(cwd)
   return pending_session_restore
 end
 
----Take the captured startup request exactly once when auto-session is ready.
+---Take the captured startup request exactly once when workspace sessions are ready.
 ---@return boolean
 function M.take_session_restore_request()
   if not session_restore_captured then M.capture_session_restore_request() end
@@ -861,24 +861,8 @@ local function has_modified_buffers()
   return false
 end
 
-local function prepare_session_restart()
-  local auto_session = package.loaded["auto-session"]
-  if type(auto_session) ~= "table" or type(auto_session.auto_save_session) ~= "function" then
-    return function() end
-  end
-
-  local config_ok, config = pcall(require, "auto-session.config")
-  if not config_ok or not config.auto_save then return function() end end
-
-  local save_ok, save_error = pcall(auto_session.auto_save_session)
-  if not save_ok then return nil, tostring(save_error) end
-
-  local disable_ok, disable_error = pcall(auto_session.disable_auto_save)
-  if not disable_ok then return nil, tostring(disable_error) end
-
-  return function()
-    pcall(auto_session.disable_auto_save, true)
-  end
+local function save_workspace_session()
+  return require("core.workspace_session").save({ quiet = true })
 end
 
 ---Change cwd and restart the Neovim server while the terminal UI stays attached.
@@ -896,11 +880,9 @@ function M.jump(target, opts)
     return false, "save or discard modified buffers before switching worktrees"
   end
 
-  -- Save against the source cwd, then suppress VimLeavePre autosave after the
-  -- cwd changes so the source buffers are never written into the target
-  -- worktree's session.
-  local restore_auto_save, session_error = prepare_session_restart()
-  if not restore_auto_save then return false, session_error end
+  -- Save against the canonical source root before changing process cwd.
+  local session_saved, session_error = save_workspace_session()
+  if not session_saved then return false, session_error end
 
   local previous_cwd = vim.fn.getcwd()
   local normalized_target = normalize(target)
@@ -909,7 +891,6 @@ function M.jump(target, opts)
   local cwd_ok, cwd_error = require("core.workspace_security").set_current_dir_for_restart(normalized_target)
   if not cwd_ok then
     vim.env[session_restore_env] = previous_restore_request
-    restore_auto_save()
     return false, tostring(cwd_error)
   end
 
@@ -917,7 +898,6 @@ function M.jump(target, opts)
   if not restart_ok then
     pcall(vim.api.nvim_set_current_dir, previous_cwd)
     vim.env[session_restore_env] = previous_restore_request
-    restore_auto_save()
     return false, tostring(restart_error)
   end
   return true, nil

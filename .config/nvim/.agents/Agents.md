@@ -80,12 +80,14 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
   แบบ private/atomic ก่อนปิด โดยเก็บเฉพาะ relative file paths, split topology,
   view/cursor และ tab-local cwd ห้ามเก็บ buffer contents หรือ overwrite snapshot
   เดิมด้วย dashboard/empty tab; dashboard `s`, `<leader>sr` และ
-  `:WorkspaceTabSessionRestore` ใน auxiliary tab ต้อง validate trust/root/path
-  traversal/symlink escape ก่อน restore ลงเฉพาะ tab ปัจจุบัน ห้ามสร้างหรือกู้ tab อื่น
-- auto-session ยังคงเป็นของ launch workspace และห้าม save/restore เมื่อมี
-  auxiliary worktree tab หรือ listed auxiliary buffer; scoped JSON session ของ
-  auxiliary tab ต้องไม่เข้าไปปะปนกับ auto-session และ `<CR>`/`<C-o>` แบบ restart
-  ต้องรอจน workspace isolated ก่อน
+  `:WorkspaceSessionRestore` ต้องใช้ behavior เดียวกันทั้ง primary/auxiliary tab,
+  validate trust/root/path traversal/symlink escape ก่อน restore ลงเฉพาะ tab
+  ปัจจุบัน ห้ามสร้างหรือกู้ tab อื่น
+- editor session ทั้งหมดต้องใช้ `core.workspace_session` แยกต่อ canonical
+  workspace root; ห้ามนำ auto-session plugin หรือ cwd-owned Vim session กลับมา
+  `<CR>`/`<C-o>` แบบ restart ต้อง save source root ก่อนเปลี่ยน cwd และ consume
+  explicit target restore request เพียงครั้งเดียว ส่วน exit ต้อง save ทุก trusted
+  workspace tab แยกกัน
 - อย่า commit หรือ stage การเปลี่ยนแปลงโดยอัตโนมัติ เว้นแต่ผู้ใช้ร้องขอ
   เมื่อ commit ให้ทำเป็น atomic commit และรวม lockfile เมื่อ plugin เปลี่ยน
 - รักษาการเปลี่ยนแปลงเดิมของผู้ใช้และอย่าแก้ไฟล์นอก scope
@@ -160,7 +162,7 @@ Owner ของ notification คือ `lua/core/notify.lua`; `lua/core/utils.lu
 | Insert | `InsertEnter`, once | autopairs |
 | Filetype | frontend/SQL/Markdown | colorizer, database tooling, render-markdown |
 | HTTP path/on demand | matching `BufReadPre`/`BufNewFile` or scratchpad key | Kulala |
-| Deferred | `VimEnter` | which-key, auto-session |
+| Deferred | `VimEnter` | which-key |
 | On demand | command/keymap wrapper | Diffview, Oil, Overseer, DAP |
 
 nvim-treesitter `main` ไม่รองรับ lazy loading จึงต้องโหลดใน startup
@@ -309,7 +311,7 @@ nvim-treesitter main ต้องใช้:
 - การเปิด file ที่ resolve ไปคนละ workspace ต้อง quarantine ตั้งแต่
   `BufReadPre` ก่อน tooling autocmd, ทำเป็น unlisted `nofile`, ลบจาก outer
   Neovim แล้วเปิด nested Neovim process ใน floating terminal ที่ cwd ของ
-  workspace เป้าหมาย เพื่อไม่ให้ cwd/buffer/auto-session ของ outer process
+  workspace เป้าหมาย เพื่อไม่ให้ cwd/buffer/workspace session ของ outer process
   เปลี่ยน และห้าม throw Lua error ให้ผู้ใช้เห็น stack trace; `DirChangedPre`
   ต้อง save source session ก่อนเปลี่ยน cwd และ modified buffers ต้อง block
   การเปลี่ยน cwd; canonical path ใต้ private process-scoped `stdpath("run")`
@@ -369,24 +371,16 @@ static caching, live non-caching, cursor restoration และ clear-search beha
 
 ## 10. Session management
 
-ใช้ความหมาย option ของ auto-session ให้ถูก:
+`core.workspace_session` เป็น owner เดียวของ editor sessions ทั้ง primary
+และ auxiliary worktree tabs ใช้ declarative JSON ที่ไม่มี Ex commands และเก็บ
+เฉพาะ regular file buffers ใต้ canonical root; unnamed, terminal, Kulala,
+database results, picker และ plugin `nofile` buffers ต้องถูก omit โดยไม่ต้องปิด
+หรือ mutate ระหว่าง save Dashboard/empty tab ต้องรักษา snapshot ที่มีประโยชน์เดิม
 
-- `bypass_save_filetypes`: หยุด autosave เมื่อทุก window ที่เปิดอยู่เป็น
-  filetype ที่กำหนด เหมาะกับ dashboard
-- `close_filetypes_on_save`: ปิด transient plugin buffers ก่อนเขียน session
-- `close_unsupported_windows`: ปิด window ที่ไม่ได้อ้างถึงไฟล์ปกติตาม behavior
-  ของ plugin
-
-อย่าใช้ชื่อ compatibility เก่า `bypass_session_save_file_types` ในโค้ดใหม่
-terminal buffers รองรับผ่าน `sessionoptions` ของ auto-session; อย่าห้ามแบบ
-เหมารวมโดยไม่มี bug reproduction
-
-Kulala UI session restoration ถูกปิดไว้เพื่อหลีกเลี่ยง ordering ระหว่าง
-filetype lazy loading กับ auto-session และ `kulala_ui`/`kulala_ws_input`
-รวมถึง generated `kulala_result` buffers ถูกปิดก่อน save session ส่วน runtime
-globals ของ `kulala-core` persist แยกจาก editor session ส่วน
-`database_result` และ `database_explain` เป็น transient `nofile` buffers และ
-ต้องถูกปิดก่อน save เช่นกัน
+Restore ต้อง preflight state ทั้งก้อนก่อนเปลี่ยน UI, refuse modified buffers,
+running terminals และ active Overseer tasks, restore nested splits/cursor/view/cwd
+ลง current tab เท่านั้น และห้ามแตะ tab อื่น Runtime globals/history ของ Kulala
+และ database ยังคงเป็น state แยกจาก editor session
 
 ## 11. Definition of Done
 

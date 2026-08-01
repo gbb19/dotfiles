@@ -24,11 +24,9 @@ snacks.setup({
       {
         icon = " ",
         key = "s",
-        desc = "Restore Session",
+        desc = "Restore Workspace Session",
         action = function()
-          require("core.workspace_tab_session").restore_or_auto_session({
-            session_guard = require("core.session_guard"),
-          })
+          require("core.workspace_session").restore()
         end,
       },
       { icon = " ", key = "c", desc = "Config", action = ":lua Snacks.dashboard.pick('files', {cwd = vim.fn.stdpath('config')})" },

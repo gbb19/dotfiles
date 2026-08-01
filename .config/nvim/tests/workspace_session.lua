@@ -1,6 +1,6 @@
 local security = require("core.workspace_security")
 local tabs = require("core.workspace_tabs")
-local session = require("core.workspace_tab_session")
+local session = require("core.workspace_session")
 local assertions = 0
 
 local function check(condition, message)
@@ -31,8 +31,6 @@ end
 
 local original_tab = vim.api.nvim_get_current_tabpage()
 local original_cwd = vim.fn.getcwd()
-local original_buffer = vim.api.nvim_get_current_buf()
-local original_name = vim.api.nvim_buf_get_name(original_buffer)
 local temp_root = vim.fn.tempname()
 local target_root = vim.fs.joinpath(temp_root, "session-worktree")
 local target_cwd = vim.fs.joinpath(target_root, "packages", "app")
@@ -50,6 +48,24 @@ session.setup({ directory = state_directory })
 
 local target_tab
 local ok, err = xpcall(function()
+  local primary_root = tabs.owner_root
+  local primary_file = vim.uv.fs_realpath(vim.fs.joinpath(vim.fn.stdpath("config"), "init.lua"))
+  vim.cmd("edit " .. vim.fn.fnameescape(primary_file))
+  vim.api.nvim_win_set_cursor(0, { 17, 2 })
+  local primary_tabs = vim.api.nvim_list_tabpages()
+  local primary_saved, primary_save_error = session.save({ quiet = true })
+  check(primary_saved, "the launch workspace should use the same session store: " .. tostring(primary_save_error))
+  check(vim.uv.fs_stat(session._state_path(primary_root)) ~= nil, "the primary root should have its own hashed session")
+  vim.cmd("enew")
+  vim.b.workspace_security_root = primary_root
+  local primary_restored, primary_restore_error = session.restore({ quiet = true })
+  check(primary_restored, "the launch workspace should restore into its existing tab: " .. tostring(primary_restore_error))
+  check(vim.deep_equal(vim.api.nvim_list_tabpages(), primary_tabs), "primary restore must not create another tab")
+  check(vim.api.nvim_buf_get_name(0) == primary_file, "primary restore should recover its saved file")
+  check(vim.api.nvim_win_get_cursor(0)[1] == 17, "primary restore should recover its cursor")
+  local owner_buffer = vim.api.nvim_get_current_buf()
+  local owner_name = vim.api.nvim_buf_get_name(owner_buffer)
+
   local admitted, admit_error = security.admit_root(target_root, { once = true })
   check(admitted, "the session worktree should be admitted: " .. tostring(admit_error))
   local opened, open_error
@@ -105,7 +121,7 @@ local ok, err = xpcall(function()
   check(vim.fn.getcwd() == target_cwd, "restore should recover the tab-local cwd")
 
   vim.api.nvim_set_current_tabpage(original_tab)
-  check(vim.api.nvim_buf_get_name(original_buffer) == original_name, "restore must not replace another tab's buffer")
+  check(vim.api.nvim_buf_get_name(owner_buffer) == owner_name, "restore must not replace another tab's buffer")
   vim.api.nvim_set_current_tabpage(target_tab)
 
   local window_count = #normal_windows(target_tab)
@@ -153,6 +169,11 @@ local ok, err = xpcall(function()
 
   vim.fn.writefile({ before_empty_save }, state_path, "b")
   check(session.restore({ quiet = true }), "a valid state should still restore after rejected tampering")
+  check(session.save_all({ quiet = true }), "all open workspace tabs should save independently")
+  check(
+    vim.uv.fs_stat(session._state_path(primary_root)) and vim.uv.fs_stat(session._state_path(target_root)),
+    "save-all should retain one state file per canonical workspace root"
+  )
 end, debug.traceback)
 
 if target_tab and vim.api.nvim_tabpage_is_valid(target_tab) then
@@ -164,4 +185,4 @@ pcall(vim.cmd, "cd " .. vim.fn.fnameescape(original_cwd))
 vim.fn.delete(temp_root, "rf")
 if not ok then error(err) end
 
-print(("Workspace tab session tests passed: %d assertions"):format(assertions))
+print(("Workspace session tests passed: %d assertions"):format(assertions))

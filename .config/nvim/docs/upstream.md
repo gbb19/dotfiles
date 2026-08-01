@@ -13,7 +13,6 @@ or Treesitter behavior:
   <https://github.com/nvim-treesitter/nvim-treesitter>
 - blink.cmp: <https://cmp.saghen.dev/>
 - Snacks picker: <https://github.com/folke/snacks.nvim/blob/main/docs/picker.md>
-- auto-session: <https://github.com/rmagatti/auto-session>
 - Kulala HTTP/GraphQL client: <https://github.com/mistweaverco/kulala.nvim>
 
 Repository policy:

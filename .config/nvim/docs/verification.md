@@ -24,9 +24,9 @@ The suite currently covers:
   dirty/ahead/behind status, fetch, dry-run-first metadata prune with branch
   preservation, create/remove guards, one-shot target-session handoff, and
   native restart availability, trusted tab-local `tcd` workspaces, tab reuse,
-  process-global cwd preservation, mixed-workspace session guards, workspace-
+  process-global cwd preservation, mixed-workspace restart guards, workspace-
   scoped Bufferline visibility, picker-resume isolation, and per-root declarative
-  tab sessions. Session coverage includes private atomic JSON, relative paths,
+  sessions shared by primary and worktree tabs. Session coverage includes private atomic JSON, relative paths,
   nested split/view/cwd restoration into only the current tab, empty-tab
   snapshot preservation, modified-buffer refusal, root mismatch, traversal,
   and symlink-escape rejection. The Git branch

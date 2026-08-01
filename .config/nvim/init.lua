@@ -7,7 +7,8 @@ local workspace_security = require("core.workspace_security")
 workspace_security.initialize({
   test_trusted = vim.g.workspace_security_test_trusted == true,
 })
-require("core.git.worktrees").capture_session_restore_request()
+local worktrees = require("core.git.worktrees")
+worktrees.capture_session_restore_request()
 local project_config = require("core.project_config")
 if workspace_security.is_trusted() then project_config.load_trusted() end
 require("core.keymaps")
@@ -22,6 +23,10 @@ require("plugins.snacks")
 require("plugins.lualine")
 workspace_security.setup()
 project_config.setup()
+local restore_workspace_session = worktrees.take_session_restore_request()
+if restore_workspace_session and workspace_security.is_trusted() then
+  vim.schedule(function() require("core.workspace_session").restore() end)
+end
 -- nvim-treesitter's current rewrite does not support lazy loading.
 if workspace_security.is_trusted() then require("plugins.treesitter") end
 -- Register HTTP file detection and the on-demand Kulala loader before
@@ -103,15 +108,6 @@ vim.api.nvim_create_autocmd("VimEnter", {
     vim.schedule(function()
       require("plugins.which-key")
     end)
-  end,
-  once = true,
-})
-
--- Load session commands after the first screen is ready
-vim.api.nvim_create_autocmd("VimEnter", {
-  group = vim.api.nvim_create_augroup("LazySession", { clear = true }),
-  callback = function()
-    if workspace_security.is_trusted() then require("plugins.auto-session") end
   end,
   once = true,
 })

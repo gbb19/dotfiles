@@ -52,7 +52,7 @@ Gitsigns and filetype tooling ignore it, then removes that buffer and opens the
 path in a nested Neovim process inside a floating terminal. The child starts
 with the target workspace as its cwd and performs its own Safe Mode/trust
 classification. The outer process keeps its cwd, buffers, modified changes and
-auto-session identity unchanged. Exit the nested editor with `:q`; its terminal
+canonical workspace-session identity unchanged. Exit the nested editor with `:q`; its terminal
 closes automatically.
 
 Canonical paths inside Neovim's private, process-scoped `stdpath("run")` are
@@ -85,7 +85,7 @@ and live grep available. It disables automatic or configured project tooling:
 - Tree-sitter and Tree-sitter context
 - Gitsigns and Git pickers/worktree management
 - Conform and format-on-save
-- database tooling, Kulala, DAP, Overseer, Diffview, and auto-session
+- database tooling, Kulala, DAP, Overseer, Diffview, and workspace session persistence
 - configured workspace shell terminal and `.env` loading
 
 The isolated nested-Neovim float is allowed because it starts a separate

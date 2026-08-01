@@ -1,4 +1,4 @@
--- Declarative, per-root sessions for auxiliary worktree tabs.
+-- Declarative sessions scoped to one canonical workspace root and one tab.
 
 local M = {}
 
@@ -22,13 +22,13 @@ local function path_within(path, root)
 end
 
 local function notify(key, detail)
-  require("core.notify").notify(key, detail, { title = "Worktree Session" })
+  require("core.notify").notify(key, detail, { title = "Workspace Session" })
 end
 
 local function state_directory(opts)
   return opts and opts.directory
     or configured_directory
-    or vim.fs.joinpath(vim.fn.stdpath("state"), "workspace-tab-sessions")
+    or vim.fs.joinpath(vim.fn.stdpath("state"), "workspace-sessions")
 end
 
 local function state_path(root, opts)
@@ -94,15 +94,13 @@ end
 
 local function current_context()
   local tabs = workspace_tabs
-  if not tabs or not workspace_security then return nil, nil, "workspace-tab sessions are not initialized" end
+  if not tabs or not workspace_security then return nil, nil, "workspace sessions are not initialized" end
   local tabpage = vim.api.nvim_get_current_tabpage()
   local root = tabs.root(tabpage)
-  if not root or not tabs.is_auxiliary(tabpage) then
-    return nil, nil, "workspace-tab sessions are only available in auxiliary worktree tabs"
-  end
+  if not root then return nil, nil, "the current tab has no workspace root" end
   root = normalize(root)
   if not workspace_security.is_trusted(root) then
-    return nil, nil, "the current worktree is not trusted"
+    return nil, nil, "the current workspace is not trusted"
   end
   return root, tabpage, nil
 end
@@ -149,7 +147,7 @@ function M.save(opts)
   -- A dashboard-only or empty tab must not erase its last useful snapshot.
   if not layout then return true, "empty" end
 
-  local cwd = normalize(vim.fn.getcwd())
+  local cwd = normalize(vim.fn.getcwd(-1, vim.api.nvim_tabpage_get_number(tabpage)))
   local relative_cwd = path_within(cwd, root) and (vim.fs.relpath(root, cwd) or ".") or "."
   local ok, err = write_state(state_path(root, opts), {
     version = state_version,
@@ -163,6 +161,33 @@ function M.save(opts)
     return false, err
   end
   if not (opts and opts.quiet) then notify("worktree_tab_session_saved", vim.fn.fnamemodify(root, ":~")) end
+  return true, nil
+end
+
+---@param opts? { directory?: string, quiet?: boolean }
+---@return boolean
+---@return string|nil
+function M.save_all(opts)
+  if not workspace_tabs or not workspace_security or not workspace_security.is_trusted() then return true, nil end
+  local original_tab = vim.api.nvim_get_current_tabpage()
+  local original_win = vim.api.nvim_get_current_win()
+  local errors = {}
+  for _, tabpage in ipairs(vim.api.nvim_list_tabpages()) do
+    if vim.api.nvim_tabpage_is_valid(tabpage) then
+      vim.api.nvim_set_current_tabpage(tabpage)
+      local saved, detail = M.save({ directory = opts and opts.directory, quiet = true })
+      if not saved then errors[#errors + 1] = detail or "unknown save error" end
+    end
+  end
+  if vim.api.nvim_tabpage_is_valid(original_tab) then
+    vim.api.nvim_set_current_tabpage(original_tab)
+    if vim.api.nvim_win_is_valid(original_win) then vim.api.nvim_set_current_win(original_win) end
+  end
+  if #errors > 0 then
+    local detail = table.concat(errors, "\n")
+    if not (opts and opts.quiet) then notify("worktree_tab_session_save_failed", detail) end
+    return false, detail
+  end
   return true, nil
 end
 
@@ -335,7 +360,7 @@ function M.restore(opts)
   end
   local safe, safety_error = workspace_close.guard(workspace_tabs, tabpage, { quiet = true })
   if not safe then
-    local detail = safety_error or "the worktree has active state"
+    local detail = safety_error or "the workspace has active state"
     if not (opts and opts.quiet) then notify("worktree_tab_session_restore_blocked", detail) end
     return false, detail
   end
@@ -372,31 +397,32 @@ function M.restore(opts)
   return true, nil
 end
 
----@param opts? { session_guard?: table }
-function M.restore_or_auto_session(opts)
-  local tabs = workspace_tabs
-  if not tabs or not workspace_security then return false end
-  if tabs.is_auxiliary() then return M.restore() end
-  if not workspace_security.require_trusted("Project sessions") then return false end
-  local session_guard = opts and opts.session_guard
-  if not session_guard or not session_guard.require_isolated("Session restore") then return false end
-  vim.cmd("AutoSession restore")
-  return true
-end
-
 ---@param opts? { directory?: string, tabs?: table, security?: table, close?: table }
 function M.setup(opts)
-  configured_directory = opts and opts.directory or configured_directory
+  configured_directory = opts and opts.directory
+    or configured_directory
+    or (type(vim.g.workspace_session_test_directory) == "string" and vim.g.workspace_session_test_directory or nil)
   workspace_tabs = opts and opts.tabs or workspace_tabs
   workspace_security = opts and opts.security or workspace_security
   workspace_close = opts and opts.close or workspace_close
-  vim.api.nvim_create_user_command("WorkspaceTabSessionSave", function() M.save() end, {
-    desc = "Save the current worktree tab layout",
+  vim.api.nvim_create_user_command("WorkspaceSessionSave", function() M.save() end, {
+    desc = "Save the current workspace layout",
     force = true,
   })
-  vim.api.nvim_create_user_command("WorkspaceTabSessionRestore", function() M.restore() end, {
-    desc = "Restore the current worktree layout into this tab",
+  vim.api.nvim_create_user_command("WorkspaceSessionRestore", function() M.restore() end, {
+    desc = "Restore the current workspace layout into this tab",
     force = true,
+  })
+  vim.keymap.set("n", "<leader>sr", M.restore, { desc = "Restore Workspace Session" })
+
+  local group = vim.api.nvim_create_augroup("WorkspaceSession", { clear = true })
+  vim.api.nvim_create_autocmd("VimLeavePre", {
+    group = group,
+    callback = function()
+      local saved, err = M.save_all({ quiet = true })
+      if not saved then notify("worktree_tab_session_save_failed", err) end
+    end,
+    desc = "Save every trusted workspace tab before exit",
   })
 end
 

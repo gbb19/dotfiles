@@ -44,6 +44,7 @@ local expected_keymaps = {
   { "n", " kb", "Kulala: Open Scratchpad" },
   { "n", "[t", "Previous Tab" },
   { "n", "]t", "Next Tab" },
+  { "n", " sr", "Restore Workspace Session" },
 }
 
 for _, expected in ipairs(expected_keymaps) do
@@ -210,7 +211,7 @@ for _, group in ipairs({
   "LazyMarkdown",
   "LazyKulala",
   "LazyWhichKey",
-  "LazySession",
+  "WorkspaceSession",
   "AutoReloadFiles",
 }) do
   check(has_autocmd_group(group), ("missing autocmd group %s"):format(group))
@@ -274,40 +275,6 @@ check(resume.state.live_grep ~= nil, "live picker resume state is not recorded")
 check(resume.state.live_grep.items == nil, "live picker results must not be cached")
 check(resume.state.live_grep.opts.live == true, "live picker option is not preserved")
 resume.state.live_grep = previous_live_state
-
-local session_ok, session_error = pcall(require, "plugins.auto-session")
-check(session_ok, "auto-session configuration failed to load: " .. tostring(session_error))
-if session_ok then
-  local session_config = require("auto-session.config")
-  check(
-    vim.tbl_contains(session_config.bypass_save_filetypes, "snacks_dashboard"),
-    "dashboard should bypass automatic session creation"
-  )
-  check(
-    not vim.tbl_contains(session_config.bypass_save_filetypes, "snacks_picker"),
-    "transient buffers must not use bypass_save_filetypes"
-  )
-  check(
-    vim.tbl_contains(session_config.close_filetypes_on_save, "snacks_picker"),
-    "transient picker buffers should close before session save"
-  )
-  check(
-    vim.tbl_contains(session_config.close_filetypes_on_save, "kulala_ui"),
-    "Kulala response buffers should close before session save"
-  )
-  check(
-    vim.tbl_contains(session_config.close_filetypes_on_save, "kulala_result"),
-    "Kulala result history buffers should close before session save"
-  )
-  check(
-    vim.tbl_contains(session_config.close_filetypes_on_save, "kulala_example"),
-    "Kulala example viewers should close before session save"
-  )
-  check(
-    vim.tbl_contains(session_config.close_filetypes_on_save, "kulala_ws_input"),
-    "Kulala websocket input buffers should close before session save"
-  )
-end
 
 local git_branches = require("core.git.branches")
 local local_branches = git_branches.parse_local({

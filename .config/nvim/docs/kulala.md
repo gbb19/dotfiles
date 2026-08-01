@@ -719,9 +719,9 @@ hierarchy ของ request ปัจจุบันจริง
 
 ### Result buffers ไม่ควรอยู่ใน session
 
-config ปิด Kulala session restoration และให้ auto-session ปิด
-`kulala_ui`/`kulala_result`/`kulala_example`/`kulala_ws_input` ก่อน save session
-ส่วน runtime globals ของ `kulala-core` persist แยกจาก editor session
+workspace session เก็บเฉพาะ regular files จึง omit
+`kulala_ui`/`kulala_result`/`kulala_example`/`kulala_ws_input` โดยไม่ต้องปิด
+buffer เหล่านี้ก่อน save ส่วน runtime globals ของ `kulala-core` persist แยกจาก editor session
 
 ### `<leader>kv` ไม่พบ example
 

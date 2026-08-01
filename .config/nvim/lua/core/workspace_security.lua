@@ -249,19 +249,9 @@ local function has_modified_buffers()
   return false
 end
 
-local function prepare_session_restart()
-  local auto_session = package.loaded["auto-session"]
-  if type(auto_session) ~= "table" or type(auto_session.auto_save_session) ~= "function" then
-    return function() end
-  end
-
-  local config_ok, config = pcall(require, "auto-session.config")
-  if not config_ok or not config.auto_save then return function() end end
-  local save_ok, save_error = pcall(auto_session.auto_save_session)
-  if not save_ok then return nil, tostring(save_error) end
-  local disable_ok, disable_error = pcall(auto_session.disable_auto_save)
-  if not disable_ok then return nil, tostring(disable_error) end
-  return function() pcall(auto_session.disable_auto_save, true) end
+local function save_workspace_session()
+  if not M.is_trusted() then return true, nil end
+  return require("core.workspace_session").save({ quiet = true })
 end
 
 local function quarantine_buffer(bufnr)
@@ -358,8 +348,8 @@ local function transition_workspace(target_cwd, command)
     notify("workspace_restart_failed", "close worktree tabs and their buffers before changing the process workspace")
     return false
   end
-  local restore_auto_save, session_error = prepare_session_restart()
-  if not restore_auto_save then
+  local session_saved, session_error = save_workspace_session()
+  if not session_saved then
     notify("workspace_restart_failed", session_error)
     return false
   end
@@ -369,13 +359,11 @@ local function transition_workspace(target_cwd, command)
   vim.schedule(function()
     local changed, change_error = M.set_current_dir_for_restart(target_cwd)
     if not changed then
-      restore_auto_save()
       notify("workspace_restart_failed", change_error)
       return
     end
     if restart(command) then return end
     M.set_current_dir_for_restart(previous_cwd)
-    restore_auto_save()
   end)
   return true
 end
