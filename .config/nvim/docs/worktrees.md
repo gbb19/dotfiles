@@ -52,12 +52,13 @@ editor/backdrop pair, so the placeholder cannot remain exposed as a one-line
 split after selecting a file. Bufferline remains visible, and the placeholder is
 removed after the first real file buffer enters that tab.
 
-Use `<leader>tq` (or `:WorktreeTabClose`) to close the current auxiliary
-worktree tab. The action refuses to close the launch workspace or a worktree
-that still owns modified buffers, running terminal jobs, or pending/running
-Overseer tasks. After those blockers are cleared, closing removes hidden clean
-buffers through the normal tab lifecycle; auto-session resumes after the last
-auxiliary tab and buffer are gone.
+Use ordinary `:q` to close a worktree tab. When `:q`, `:q!`, `:quit`, or
+`:quit!` would close the final normal window of an auxiliary tab, the config
+refuses the command if that worktree still owns modified buffers, running
+terminal jobs, or pending/running Overseer tasks. With multiple splits, `:q`
+keeps its native window-only behavior. After blockers are cleared, native quit
+closes the tab and removes hidden clean buffers through the normal lifecycle;
+auto-session resumes after the last auxiliary tab and buffer are gone.
 
 Linked worktrees retain independent trust identities. An unknown target asks
 for explicit process-only or persistent trust before its tab is created; Safe

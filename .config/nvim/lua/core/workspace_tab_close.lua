@@ -84,16 +84,12 @@ local function notify(key, detail)
 end
 
 ---@param tabs table
+---@param tabpage integer
 ---@return boolean
 ---@return string|nil
-function M.close(tabs)
-  local tabpage = vim.api.nvim_get_current_tabpage()
+function M.guard(tabs, tabpage)
   local root = tabs.root(tabpage)
-  if not tabs.is_auxiliary(tabpage) then
-    local detail = "The launch workspace tab cannot be closed with this action"
-    notify("worktree_tab_close_blocked", detail)
-    return false, detail
-  end
+  if not tabs.is_auxiliary(tabpage) then return true, nil end
 
   local modified = modified_buffers(tabs, root, tabpage)
   if #modified > 0 then
@@ -123,13 +119,33 @@ function M.close(tabs)
     return false, detail
   end
 
-  local ok, err = pcall(vim.cmd, "tabclose")
-  if not ok then
-    notify("worktree_tab_close_failed", tostring(err))
-    return false, tostring(err)
-  end
-  notify("worktree_tab_closed", vim.fs.basename(root))
   return true, nil
+end
+
+local function is_quit_command(command)
+  command = vim.trim(command)
+  return command == "q" or command == "q!" or command == "quit" or command == "quit!"
+end
+
+---@param tabs table
+function M.on_cmdline_leave(tabs)
+  if vim.v.event.abort or vim.v.event.cmdtype ~= ":" or not is_quit_command(vim.fn.getcmdline()) then return end
+
+  local tabpage = vim.api.nvim_get_current_tabpage()
+  if not tabs.is_auxiliary(tabpage) then return end
+  local current_win = vim.api.nvim_get_current_win()
+  if vim.api.nvim_win_get_config(current_win).relative ~= "" then return end
+
+  local normal_windows = 0
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tabpage)) do
+    if vim.api.nvim_win_get_config(win).relative == "" then normal_windows = normal_windows + 1 end
+  end
+  if normal_windows > 1 then return end
+
+  local allowed = M.guard(tabs, tabpage)
+  -- v:event.abort is mutable from Vimscript. Assigning the Lua proxy field does
+  -- not propagate to the command-line event dictionary on Neovim 0.12.
+  if not allowed then vim.cmd("let v:event.abort = v:true") end
 end
 
 return M

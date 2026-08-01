@@ -245,12 +245,6 @@ function M.open(root, cwd, opts)
   return true, nil, created
 end
 
----@return boolean
----@return string|nil
-function M.close_current()
-  return require("core.workspace_tab_close").close(M)
-end
-
 function M.setup()
   local group = vim.api.nvim_create_augroup("WorkspaceTabs", { clear = true })
   vim.api.nvim_create_autocmd("BufEnter", {
@@ -291,8 +285,10 @@ function M.setup()
       end)
     end,
   })
-  vim.api.nvim_create_user_command("WorktreeTabClose", M.close_current, {
-    desc = "Safely close the current auxiliary worktree tab",
+  vim.api.nvim_create_autocmd("CmdlineLeave", {
+    group = group,
+    callback = function() require("core.workspace_tab_close").on_cmdline_leave(M) end,
+    desc = "Guard :q when it would close an auxiliary worktree tab",
   })
 end
 

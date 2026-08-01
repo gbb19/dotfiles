@@ -44,7 +44,6 @@ local expected_keymaps = {
   { "n", " kb", "Kulala: Open Scratchpad" },
   { "n", "[t", "Previous Tab" },
   { "n", "]t", "Next Tab" },
-  { "n", " tq", "Close Worktree Tab" },
 }
 
 for _, expected in ipairs(expected_keymaps) do
@@ -196,7 +195,6 @@ for _, command in ipairs({
   "DiffviewOpen",
   "DiffviewFileHistory",
   "GitWorktrees",
-  "WorktreeTabClose",
 }) do
   check(commands[command] ~= nil, ("missing command :%s"):format(command))
 end
