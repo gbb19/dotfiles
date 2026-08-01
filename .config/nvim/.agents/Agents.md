@@ -51,8 +51,9 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
 - custom actions ใน branch/worktree picker ใช้ Ctrl-only เพราะ terminal อาจดัก
   Meta; worktree add และ maintenance รวมเป็นเมนูเพื่อลดจำนวน keymap และห้าม
   นำ Meta mappings กลับมาโดยไม่ตรวจ terminal workflow; title ของ picker ต้อง
-  สั้นและใช้ `?` เปิด built-in keymap help ได้ตรงจาก input/normal mode แทนการ
-  เรียง action hints ทั้งหมดไว้ใน title
+  สั้นและใช้ `?` เปิด contextual keymap help ได้ตรงจาก input/normal mode โดย
+  แสดงเฉพาะ domain actions ของ branch/worktree แทน generic Snacks mappings
+  ทั้งหมดหรือการเรียง action hints ไว้ใน title
 - การ restore session ตอนสลับ worktree ต้องเป็น explicit, ผูกกับ canonical cwd
   เป้าหมาย, consume ก่อน project config และใช้ครั้งเดียว; Safe Mode ต้องทิ้ง
   request แทนการเก็บไว้ข้าม restart

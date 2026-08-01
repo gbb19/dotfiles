@@ -18,8 +18,9 @@ nvim
 Inside Neovim, use `<leader>gw` or `:GitWorktrees`.
 
 The Git branch and worktree pickers keep their titles short. Press `?` directly
-from either input or normal mode to toggle Snacks' multi-column keymap help;
-domain actions are grouped as `Branch · …` or `Worktree · …`.
+from either input or normal mode to toggle a compact contextual overlay. It
+shows only the branch or worktree actions owned by this config instead of every
+generic Snacks navigation, history, layout, and preview mapping.
 
 | Key | Action |
 |---|---|

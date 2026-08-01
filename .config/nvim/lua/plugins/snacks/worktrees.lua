@@ -2,6 +2,17 @@ local M = {}
 local ensure_unfixed_window = nil
 local removing = {}
 local creating = {}
+local git_help = require("plugins.snacks.git_help")
+
+local help_entries = {
+  { key = "<CR>", desc = "Restart Neovim in the selected worktree" },
+  { key = "<C-a>", desc = "Add an existing or new branch worktree" },
+  { key = "<C-e>", desc = "Remove a clean inactive worktree" },
+  { key = "<C-o>", desc = "Restart and restore the worktree session" },
+  { key = "<C-r>", desc = "Refresh worktrees and status" },
+  { key = "<C-x>", desc = "Fetch remotes or preview prune" },
+  { key = "?", desc = "Close keymap help" },
+}
 
 local function notify(key, detail)
   require("core.notify").notify(key, detail, { title = "Git Worktrees" })
@@ -587,6 +598,12 @@ function M.open()
           end)
         end,
       },
+      worktree_keymaps = {
+        desc = "Worktree · Toggle contextual keymap help",
+        action = function(active_picker)
+          git_help.toggle(active_picker, "Git Worktree Keymaps", help_entries)
+        end,
+      },
     },
     win = {
       input = {
@@ -596,11 +613,14 @@ function M.open()
           ["<C-o>"] = { "worktree_restore_session", mode = { "i", "n" } },
           ["<C-r>"] = { "worktree_refresh", mode = { "i", "n" } },
           ["<C-x>"] = { "worktree_maintenance_menu", mode = { "i", "n" } },
-          ["?"] = { "toggle_help_input", mode = { "i", "n" } },
+          ["?"] = { "worktree_keymaps", mode = { "i", "n" } },
         },
       },
     },
-    on_close = function() cancel_status() end,
+    on_close = function(closed_picker)
+      cancel_status()
+      git_help.close(closed_picker)
+    end,
   })
   scan_status()
 end

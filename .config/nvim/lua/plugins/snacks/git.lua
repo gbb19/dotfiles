@@ -3,6 +3,17 @@
 local M = {}
 local preview_timer = nil
 local ensure_unfixed_window = nil
+local git_help = require("plugins.snacks.git_help")
+
+local help_entries = {
+  { key = "<CR>", desc = "Checkout branch or switch to its worktree" },
+  { key = "<C-a>", desc = "Create and checkout a new branch" },
+  { key = "<C-e>", desc = "Rename the selected local branch" },
+  { key = "<C-o>", desc = "Recover an archived local branch" },
+  { key = "<C-r>", desc = "Fetch remotes and refresh status" },
+  { key = "<C-x>", desc = "Delete the selected local branch" },
+  { key = "?", desc = "Close keymap help" },
+}
 
 local function notify(key, detail)
   require("core.notify").notify(key, detail, { title = "Git Branches" })
@@ -403,6 +414,12 @@ function M.open(picker_opts)
           desc = "Branch · Fetch remotes and refresh status",
           action = fetch_and_refresh,
         },
+        git_branch_keymaps = {
+          desc = "Branch · Toggle contextual keymap help",
+          action = function(active_picker)
+            git_help.toggle(active_picker, "Git Branch Keymaps", help_entries)
+          end,
+        },
       },
       win = {
         input = {
@@ -412,7 +429,7 @@ function M.open(picker_opts)
             ["<C-o>"] = { "git_branch_recover", mode = { "i", "n" } },
             ["<C-r>"] = { "git_branches_refresh", mode = { "i", "n" } },
             ["<C-x>"] = { "git_branch_safe_delete", mode = { "i", "n" } },
-            ["?"] = { "toggle_help_input", mode = { "i", "n" } },
+            ["?"] = { "git_branch_keymaps", mode = { "i", "n" } },
           },
         },
       },
@@ -422,6 +439,7 @@ function M.open(picker_opts)
   config.on_close = function(closed_picker)
     refresh_generation = refresh_generation + 1
     cancel_status()
+    git_help.close(closed_picker)
     if configured_on_close then configured_on_close(closed_picker) end
   end
   picker = Snacks.picker(config)

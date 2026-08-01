@@ -3,12 +3,28 @@ local git_branches = require("core.git.branches")
 local worktree_statusline = require("plugins.lualine.worktree")
 local branch_picker = require("plugins.snacks.git")
 local worktree_picker = require("plugins.snacks.worktrees")
+local git_help = require("plugins.snacks.git_help")
 local assertions = 0
 
 local function check(condition, message)
   assertions = assertions + 1
   if not condition then error(message, 2) end
 end
+
+local help_lines, help_key_width = git_help.format({
+  { key = "<CR>", desc = "Select" },
+  { key = "?", desc = "Close help" },
+})
+check(help_key_width == 4, "contextual Git help should align its key column")
+check(#help_lines == 2 and help_lines[1]:find("Select", 1, true), "contextual Git help should format actions")
+local help_owner = {}
+local help_win = git_help.toggle(help_owner, "Test Keymaps", {
+  { key = "<CR>", desc = "Select" },
+  { key = "?", desc = "Close help" },
+})
+check(help_win and vim.api.nvim_win_is_valid(help_win), "contextual Git help should open a floating window")
+check(git_help.toggle(help_owner, "Test Keymaps", {}) == nil, "contextual Git help should toggle closed")
+check(not vim.api.nvim_win_is_valid(help_win), "contextual Git help should close its floating window")
 
 local function run(command, cwd)
   local result = vim.system(command, { cwd = cwd, text = true }):wait()
@@ -466,10 +482,11 @@ local ok, err = xpcall(function()
   check(picker_fetch_called, "Git branch picker should fetch remote refs when it opens")
   check(picker_config.title == "Git Branches  [?] keymaps", "Git branch picker should keep its title compact")
   check(
-    picker_config.win.input.keys["?"][1] == "toggle_help_input"
+    picker_config.win.input.keys["?"][1] == "git_branch_keymaps"
       and vim.tbl_contains(picker_config.win.input.keys["?"].mode, "i"),
-    "Git branch picker should open keymap help directly from input mode"
+    "Git branch picker should open contextual keymap help directly from input mode"
   )
+  check(picker_config.actions.git_branch_keymaps ~= nil, "Git branch picker should define contextual help")
   check(
     picker_config.win.input.keys["<C-r>"][1] == "git_branches_refresh",
     "Git branch picker should expose async branch/status refresh"
@@ -578,10 +595,11 @@ local ok, err = xpcall(function()
     "Git worktree picker should keep its title compact"
   )
   check(
-    worktree_picker_config.win.input.keys["?"][1] == "toggle_help_input"
+    worktree_picker_config.win.input.keys["?"][1] == "worktree_keymaps"
       and vim.tbl_contains(worktree_picker_config.win.input.keys["?"].mode, "i"),
-    "Git worktree picker should open keymap help directly from input mode"
+    "Git worktree picker should open contextual keymap help directly from input mode"
   )
+  check(worktree_picker_config.actions.worktree_keymaps ~= nil, "Git worktree picker should define contextual help")
   local worktree_action_keys = {
     ["<C-a>"] = "worktree_add_menu",
     ["<C-e>"] = "worktree_remove",
