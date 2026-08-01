@@ -72,8 +72,6 @@ local function eligible_window(win, root)
       skipcol = tonumber(view.skipcol) or 0,
       curswant = tonumber(view.curswant) or 0,
     },
-    width = vim.api.nvim_win_get_width(win),
-    height = vim.api.nvim_win_get_height(win),
     active = win == vim.api.nvim_get_current_win(),
   }
 end
@@ -252,8 +250,6 @@ local function validate_layout(node, root, depth, counter)
       kind = "leaf",
       path = path,
       view = view,
-      width = math.max(1, math.min(tonumber(node.width) or 1, 10000)),
-      height = math.max(1, math.min(tonumber(node.height) or 1, 10000)),
       active = node.active == true,
     }, nil
   end
@@ -324,10 +320,10 @@ end
 
 local function restore_views(restored)
   local active
-  for _, item in ipairs(restored) do
-    pcall(vim.api.nvim_win_set_width, item.win, item.node.width)
-    pcall(vim.api.nvim_win_set_height, item.win, item.node.height)
-  end
+  -- Absolute window dimensions from another UI can consume rows reserved for
+  -- a global statusline/cmdline. Let Neovim size the restored topology against
+  -- the current UI so lualine stays anchored at the bottom.
+  pcall(vim.cmd, "wincmd =")
   for _, item in ipairs(restored) do
     pcall(vim.api.nvim_win_call, item.win, function() vim.fn.winrestview(item.node.view) end)
     if item.node.active then active = item.win end

@@ -96,6 +96,10 @@ local ok, err = xpcall(function()
   local paths = leaf_paths(decoded.layout)
   table.sort(paths)
   check(vim.deep_equal(paths, { "a.lua", "b.lua", "c.lua" }), "state leaves should contain only relative file paths")
+  check(
+    first_leaf(decoded.layout).width == nil and first_leaf(decoded.layout).height == nil,
+    "state should not persist UI-specific absolute window dimensions"
+  )
   check(not encoded:find("%-%- a%.lua line"), "state must not persist file contents")
 
   local tabs_before = vim.api.nvim_list_tabpages()
@@ -119,6 +123,7 @@ local ok, err = xpcall(function()
   check(vim.api.nvim_buf_get_name(0) == active_path, "restore should focus the saved active file")
   check(vim.api.nvim_win_get_cursor(0)[1] == 24, "restore should recover the active window cursor")
   check(vim.fn.getcwd() == target_cwd, "restore should recover the tab-local cwd")
+  check(vim.o.laststatus == 3 and vim.o.cmdheight == 0, "restore should preserve the global lualine/footer layout")
 
   vim.api.nvim_set_current_tabpage(original_tab)
   check(vim.api.nvim_buf_get_name(owner_buffer) == owner_name, "restore must not replace another tab's buffer")
