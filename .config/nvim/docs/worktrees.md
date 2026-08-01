@@ -43,7 +43,9 @@ native tab. The tab receives its own canonical workspace root and `tcd`, while
 the process-global cwd remains owned by the launch workspace. Selecting an
 already-open worktree focuses its existing tab instead of creating a duplicate.
 The relative subdirectory preservation used by restart-based jumps also applies
-to worktree tabs.
+to worktree tabs. Use `]t` and `[t` to move to the next and previous native tab.
+When more than one tab is open, Bufferline shows numbered tab indicators on its
+right edge and highlights the active tab.
 
 Linked worktrees retain independent trust identities. An unknown target asks
 for explicit process-only or persistent trust before its tab is created; Safe

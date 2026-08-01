@@ -42,6 +42,8 @@ local expected_keymaps = {
   { "n", " yp", "Copy Relative File Path" },
   { "n", " br", "Rename Buffer/File" },
   { "n", " kb", "Kulala: Open Scratchpad" },
+  { "n", "[t", "Previous Tab" },
+  { "n", "]t", "Next Tab" },
 }
 
 for _, expected in ipairs(expected_keymaps) do
@@ -52,6 +54,10 @@ end
 
 local bufferline_loaded, bufferline_error = pcall(require, "plugins.bufferline")
 check(bufferline_loaded, "bufferline navigation guard failed to load: " .. tostring(bufferline_error))
+check(
+  require("bufferline.config").get().options.show_tab_indicators == true,
+  "Bufferline should show native tab indicators when multiple workspace tabs are open"
+)
 local source_for_result = vim.api.nvim_create_buf(true, false)
 vim.cmd("tabnew")
 local locked_result = vim.api.nvim_get_current_buf()

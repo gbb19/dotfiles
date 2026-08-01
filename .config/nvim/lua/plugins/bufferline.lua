@@ -47,7 +47,8 @@ if ok then
       show_buffer_icons = false,       -- Disable icons to match our clean iconless theme
       show_buffer_close_icons = false, -- Disable tab close buttons
       show_close_icon = false,         -- Disable global close button
-      show_tab_indicators = false,
+      -- Show native tabpage numbers when more than one workspace tab is open.
+      show_tab_indicators = true,
       separator_style = "thin",        -- Edge-aligned separators without a full-cell gap
       diagnostics = false,             -- Disable diagnostics on tabs to remove icons/numbers
       indicator = {

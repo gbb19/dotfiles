@@ -65,7 +65,8 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
   ด้วย `tcd` โดย preserve relative cwd และห้ามเปลี่ยน global cwd; target ต้องมี
   trust identity แยก, Safe Mode ห้ามเปิด, และห้าม execute target project config
   ใน process เดิม Bufferline/buffer picker/picker resume ต้องแยกตาม tab root
-  และ worktree ที่เปิดใน tab ห้าม remove
+  และ worktree ที่เปิดใน tab ห้าม remove; native tab ใช้ `[t`/`]t` สำหรับ
+  previous/next และ Bufferline แสดง numbered active-tab indicator เมื่อมีหลาย tab
 - auto-session ยังคงเป็นของ launch workspace และห้าม save/restore เมื่อมี
   auxiliary worktree tab หรือ listed auxiliary buffer; tab เหล่านี้เป็น
   ephemeral และ `<CR>`/`<C-o>` แบบ restart ต้องรอจน workspace isolated ก่อน
