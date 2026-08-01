@@ -600,8 +600,12 @@ local ok, err = xpcall(function()
     "Git worktree picker should open contextual keymap help directly from input mode"
   )
   check(worktree_picker_config.actions.worktree_keymaps ~= nil, "Git worktree picker should define contextual help")
+  check(
+    worktree_picker_config.win.input.keys["<S-CR>"] == nil,
+    "Git worktree picker should not bind terminal-dependent Shift+Enter"
+  )
   local worktree_action_keys = {
-    ["<S-CR>"] = "worktree_open_tab",
+    ["<C-t>"] = "worktree_open_tab",
     ["<C-a>"] = "worktree_add_menu",
     ["<C-e>"] = "worktree_remove",
     ["<C-o>"] = "worktree_restore_session",

@@ -28,8 +28,8 @@ The suite currently covers:
   scoped Bufferline visibility, and picker-resume isolation. The Git branch
   picker is also covered for attached-only clean/dirty badges, existing divergence, async refresh,
   validated local/remote-base creation with dirty guards, rename guards, and
-  merged-only local deletion. Branch/worktree actions use Ctrl-only contracts
-  plus the explicit worktree-tab `<S-CR>` action, with grouped worktree add and
+  merged-only local deletion. Branch/worktree actions use Ctrl-only contracts,
+  including the worktree-tab `<C-t>` action, with grouped worktree add and
   maintenance menus and no custom Meta mappings.
   Both pickers lead with bounded branch labels; the worktree picker also avoids
   a duplicate primary label, and full details remain in search/preview.

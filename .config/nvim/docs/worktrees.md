@@ -31,14 +31,14 @@ checkout/create/rename operations and after focus, shell, or directory changes.
 | Key | Action |
 |---|---|
 | `<CR>` | Restart Neovim in the selected worktree |
-| `<S-CR>` | Open or focus the selected worktree in a tab-local `tcd` workspace |
+| `<C-t>` | Open or focus the selected worktree in a tab-local `tcd` workspace |
 | `<C-a>` | Add menu: existing branch or new branch + worktree |
 | `<C-e>` | Remove a clean, inactive worktree; keep its branch |
 | `<C-o>` | Restart in the selected worktree and restore that directory's session once |
 | `<C-x>` | Maintenance menu: fetch remotes or preview prune |
 | `<C-r>` | Refresh the worktree list and async status |
 
-`<S-CR>` keeps the current Neovim process and opens the selected worktree in a
+`<C-t>` keeps the current Neovim process and opens the selected worktree in a
 native tab. The tab receives its own canonical workspace root and `tcd`, while
 the process-global cwd remains owned by the launch workspace. Selecting an
 already-open worktree focuses its existing tab instead of creating a duplicate.
@@ -225,7 +225,7 @@ or child process.
 ### Next
 
 - [x] Open or focus a trusted worktree in a tab-local `tcd` workspace with
-  `<S-CR>` while isolating buffers, picker state, and auto-session ownership.
+  `<C-t>` while isolating buffers, picker state, and auto-session ownership.
 - [x] Show dirty/ahead/behind status asynchronously in the picker.
 - [x] Add an explicit fetch action before creating from a remote branch.
 - [x] Add safe `git worktree prune` support with a preview.

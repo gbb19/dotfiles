@@ -6,7 +6,7 @@ local git_help = require("plugins.snacks.git_help")
 
 local help_entries = {
   { key = "<CR>", desc = "Restart Neovim in the selected worktree" },
-  { key = "<S-CR>", desc = "Open or focus the worktree in a tcd tab" },
+  { key = "<C-t>", desc = "Open or focus the worktree in a tcd tab" },
   { key = "<C-a>", desc = "Add an existing or new branch worktree" },
   { key = "<C-e>", desc = "Remove a clean inactive worktree" },
   { key = "<C-o>", desc = "Restart and restore the worktree session" },
@@ -679,7 +679,7 @@ function M.open()
           ["<C-a>"] = { "worktree_add_menu", mode = { "i", "n" } },
           ["<C-e>"] = { "worktree_remove", mode = { "i", "n" } },
           ["<C-o>"] = { "worktree_restore_session", mode = { "i", "n" } },
-          ["<S-CR>"] = { "worktree_open_tab", mode = { "i", "n" } },
+          ["<C-t>"] = { "worktree_open_tab", mode = { "i", "n" } },
           ["<C-r>"] = { "worktree_refresh", mode = { "i", "n" } },
           ["<C-x>"] = { "worktree_maintenance_menu", mode = { "i", "n" } },
           ["?"] = { "worktree_keymaps", mode = { "i", "n" } },
