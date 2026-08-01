@@ -50,7 +50,9 @@ and appends `*` when that workspace owns a modified buffer. Plugin-owned native
 tabs such as Diffview are transient children rather than workspaces: they inherit
 their source root/cwd, do not add another indicator, and keep the parent workspace
 indicator selected. `[t` and `]t` navigate only workspace tabs and skip these
-transient views. A new worktree tab owns its temporary
+transient views. Closing a workspace tab with `:q` also closes only its own
+transient children, so a Diffview left open after `gf` cannot migrate to another
+workspace tab. A new worktree tab owns its temporary
 workspace placeholder immediately, so it cannot appear as `[No Name]` in another
 tab. Its dashboard reuses that tab's normal window instead of opening a floating
 editor/backdrop pair, so the placeholder cannot remain exposed as a one-line

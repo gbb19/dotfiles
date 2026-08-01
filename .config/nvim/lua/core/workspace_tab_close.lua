@@ -152,6 +152,13 @@ function M.on_cmdline_leave(tabs)
       notify("worktree_tab_close_blocked", "Could not save the workspace session: " .. tostring(save_error))
     end
   end
+  if allowed then
+    local children_closed, child_error = tabs.close_transient_children(tabpage)
+    if not children_closed then
+      allowed = false
+      notify("worktree_tab_close_blocked", child_error or "Could not close a transient child view")
+    end
+  end
   -- v:event.abort is mutable from Vimscript. Assigning the Lua proxy field does
   -- not propagate to the command-line event dictionary on Neovim 0.12.
   if not allowed then vim.cmd("let v:event.abort = v:true") end

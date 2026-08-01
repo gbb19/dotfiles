@@ -226,11 +226,21 @@ check(diffview_tab ~= source_tab, "Diffview should retain its native child tab")
 check(workspace_tabs.is_transient(diffview_tab), "a real Diffview tab should be transient")
 check(workspace_tabs.parent(diffview_tab) == source_tab, "a real Diffview tab should retain its source")
 check(workspace_tabs.root(diffview_tab) == source_root, "a real Diffview tab should inherit its root")
-if vim.api.nvim_tabpage_is_valid(diffview_tab) then
-  pcall(require("plugins.diffview.actions").close)
-  vim.wait(1000, function() return not vim.api.nvim_tabpage_is_valid(diffview_tab) end, 20)
-end
-if vim.api.nvim_tabpage_is_valid(source_tab) then vim.api.nvim_set_current_tabpage(source_tab) end
+vim.cmd("tabnew")
+local survivor_tab = vim.api.nvim_get_current_tabpage()
+vim.api.nvim_set_current_tabpage(source_tab)
+local quit_keys = vim.api.nvim_replace_termcodes(":q<CR>", true, false, true)
+vim.api.nvim_feedkeys(quit_keys, "xt", false)
+check(not vim.api.nvim_tabpage_is_valid(source_tab), "quitting a Diffview parent should close its workspace tab")
+check(
+  vim.wait(1000, function() return not vim.api.nvim_tabpage_is_valid(diffview_tab) end, 20),
+  "quitting a real Diffview parent should close its transient child"
+)
+check(vim.api.nvim_tabpage_is_valid(survivor_tab), "cascading Diffview close should preserve unrelated tabs")
+check(
+  require("plugins.diffview.actions")._find_tab(source_root) == nil,
+  "cascading close should remove the real Diffview view from root-scoped lookup"
+)
 
 vim.fn.delete(temp_root, "rf")
 review._test.set_storage_root(nil)

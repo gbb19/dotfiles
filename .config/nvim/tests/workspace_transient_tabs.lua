@@ -15,6 +15,13 @@ local function selected_label(items)
   end
 end
 
+local function quit_closes_tab()
+  local tabpage = vim.api.nvim_get_current_tabpage()
+  local keys = vim.api.nvim_replace_termcodes(":q<CR>", true, false, true)
+  vim.api.nvim_feedkeys(keys, "xt", false)
+  return not vim.api.nvim_tabpage_is_valid(tabpage)
+end
+
 local original_tab = vim.api.nvim_get_current_tabpage()
 local original_cwd = vim.fn.getcwd()
 local owner_root = tabs.root(original_tab)
@@ -79,6 +86,24 @@ local ok, err = xpcall(function()
     diffview_actions._find_tab(worktree_root) == worktree_diffview,
     "Diffview lookup should keep a separate view for the worktree root"
   )
+
+  vim.api.nvim_set_current_tabpage(worktree_tab)
+  vim.cmd("split")
+  check(not quit_closes_tab(), ":q with another split should keep the parent workspace tab")
+  check(
+    vim.api.nvim_tabpage_is_valid(worktree_diffview),
+    "closing only one parent split must keep its Diffview child"
+  )
+  check(quit_closes_tab(), ":q on the parent's final window should close the workspace tab")
+  check(
+    vim.wait(1000, function() return not vim.api.nvim_tabpage_is_valid(worktree_diffview) end, 20),
+    "closing a workspace tab should also close its Diffview child"
+  )
+  check(
+    vim.api.nvim_tabpage_is_valid(owner_diffview),
+    "closing one workspace must preserve another workspace's Diffview child"
+  )
+  check(diffview_actions._find_tab(worktree_root) == nil, "closed Diffview children must leave no reusable view tab")
 end, debug.traceback)
 
 for _, tabpage in ipairs({ owner_diffview, worktree_diffview, worktree_tab }) do

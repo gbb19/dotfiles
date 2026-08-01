@@ -22,7 +22,11 @@ Diffview keeps its upstream native-tab lifecycle, but the tab is registered as
 a transient child of the workspace that opened it. Bufferline therefore shows
 only the parent workspace indicator, `[t`/`]t` skip the Diffview tab, and editor
 sessions omit it. Diffview lookup is scoped by canonical workspace root, so a
-view opened from one worktree cannot be reused by another worktree.
+view opened from one worktree cannot be reused by another worktree. After `gf`
+returns to the source workspace, quitting that workspace's final window also
+closes its Diffview child. Diffview children belonging to other workspace tabs
+remain open, and quitting one split while the parent still has another window
+does not close the child.
 
 ## Change detection
 

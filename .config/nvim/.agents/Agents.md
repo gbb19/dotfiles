@@ -76,7 +76,10 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
   แสดงเป็น workspace indicator, ห้ามถูก workspace session serialize และ `[t`/`]t`
   ต้องข้าม transient tabs; Bufferline indicator ต้องใช้ public custom area เพื่อ
   render เฉพาะ workspace tabs และขณะอยู่ transient tab ให้ highlight parent
-  workspace ส่วน Diffview reuse ต้อง namespace ต่อ root ห้าม focus view ของอีก worktree
+  workspace ส่วน Diffview reuse ต้อง namespace ต่อ root ห้าม focus view ของอีก worktree;
+  เมื่อ `:q` ปิด normal window สุดท้ายของ parent workspace ต้องปิด transient
+  children ของ parent นั้นก่อน โดยห้ามแตะ child view ของ workspace อื่น และ
+  `:q` ที่ปิดเพียง split เดียวต้องยังคง child ไว้
   การลบ buffer สุดท้ายของ tab ต้องใช้ root-owned scratch replacement และห้าม
   fallback ไปแสดง buffer จาก workspace tab อื่น; placeholder จาก `tabnew` ต้อง
   claim target root ทันที, ไม่แสดงข้าม tab, คง Bufferline ไว้แม้เปิดจาก dashboard

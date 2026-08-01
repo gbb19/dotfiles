@@ -181,6 +181,35 @@ function M.kind(tabpage)
   return vim.api.nvim_tabpage_is_valid(tabpage) and get_var(tabpage, kind_var) or nil
 end
 
+---@param parent? integer
+---@return integer[]
+function M.transient_children(parent)
+  parent = parent or vim.api.nvim_get_current_tabpage()
+  if not vim.api.nvim_tabpage_is_valid(parent) then return {} end
+  local children = {}
+  for _, tabpage in ipairs(vim.api.nvim_list_tabpages()) do
+    if M.is_transient(tabpage) and M.parent(tabpage) == parent then
+      children[#children + 1] = tabpage
+    end
+  end
+  return children
+end
+
+---@param parent integer
+---@return boolean
+---@return string|nil
+function M.close_transient_children(parent)
+  for _, child in ipairs(M.transient_children(parent)) do
+    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(child)) do
+      if vim.api.nvim_win_is_valid(win) then pcall(vim.api.nvim_win_close, win, true) end
+    end
+    if vim.api.nvim_tabpage_is_valid(child) then
+      return false, ("could not close %s child view"):format(M.kind(child) or "transient")
+    end
+  end
+  return true, nil
+end
+
 ---@param tabpage integer
 ---@param parent integer
 ---@param kind string
