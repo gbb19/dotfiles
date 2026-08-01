@@ -14,6 +14,7 @@ local workspace_for_path
 local set_tab_dir
 local pending_transient
 local changed
+local registered_workspace_roots = {}
 
 local function pack(...)
   return { n = select("#", ...), ... }
@@ -112,12 +113,14 @@ end
 ---@param opts? { workspace_for_path?: fun(path: string, current_root?: string): string, set_tab_dir?: function }
 function M.initialize(root, opts)
   M.owner_root = normalize(root)
+  registered_workspace_roots = {}
   workspace_for_path = opts and opts.workspace_for_path or workspace_for_path
   set_tab_dir = opts and opts.set_tab_dir or set_tab_dir
   local tabpage = vim.api.nvim_get_current_tabpage()
   set_var(tabpage, root_var, M.owner_root)
   set_var(tabpage, cwd_var, normalize(vim.fn.getcwd()))
   register_label(tabpage, M.owner_root)
+  registered_workspace_roots[tabpage] = M.owner_root
   claim_blank_buffer(vim.api.nvim_get_current_buf(), M.owner_root)
 end
 
@@ -145,6 +148,7 @@ function M.register(tabpage, root, cwd)
   set_var(tabpage, root_var, root)
   set_var(tabpage, cwd_var, normalize(cwd))
   register_label(tabpage, root)
+  registered_workspace_roots[tabpage] = root
 end
 
 ---@param tabpage? integer
@@ -367,6 +371,23 @@ local function cleanup_orphan_buffers()
   end
 end
 
+local function cleanup_closed_workspace_lsps()
+  local closed_roots = {}
+  for tabpage, root in pairs(registered_workspace_roots) do
+    if not vim.api.nvim_tabpage_is_valid(tabpage) then
+      registered_workspace_roots[tabpage] = nil
+      if root ~= M.owner_root then closed_roots[root] = true end
+    end
+  end
+
+  local lifecycle = require("core.workspace_lsp")
+  for root in pairs(closed_roots) do
+    lifecycle.stop_orphaned(root, {
+      root_active = function(candidate) return M.find(candidate) ~= nil end,
+    })
+  end
+end
+
 ---@param root string
 ---@param cwd string
 ---@param opts? { dashboard?: boolean }
@@ -489,6 +510,7 @@ function M.setup(opts)
     callback = function()
       vim.schedule(function()
         cleanup_orphan_buffers()
+        cleanup_closed_workspace_lsps()
         changed()
       end)
     end,

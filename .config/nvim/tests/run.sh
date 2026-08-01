@@ -24,6 +24,7 @@ for script in \
   tests/dashboard_git.lua \
   tests/worktrees.lua \
   tests/worktree_tabs.lua \
+  tests/workspace_lsp.lua \
   tests/workspace_transient_tabs.lua \
   tests/workspace_session.lua \
   tests/gitsigns.lua \

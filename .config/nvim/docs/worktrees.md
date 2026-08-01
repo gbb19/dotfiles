@@ -64,7 +64,11 @@ terminal jobs, or pending/running Overseer tasks. With multiple splits, `:q`
 keeps its native window-only behavior. After blockers are cleared, native quit
 atomically saves that worktree's editor layout, closes the tab, and removes
 hidden clean buffers through the normal lifecycle. A dashboard-only or empty
-tab does not overwrite its last useful snapshot.
+tab does not overwrite its last useful snapshot. After buffer cleanup, idle LSP
+clients rooted exclusively inside the closed worktree stop gracefully so their
+server processes can release memory. Clients remain alive when they still have
+an attached buffer, share workspace folders outside that worktree, have no
+concrete root, or belong to a workspace tab that is still open.
 
 Press `s` on any trusted workspace dashboard, use `<leader>sr`, or run
 `:WorkspaceSessionRestore` to restore that root's files, nested split layout,

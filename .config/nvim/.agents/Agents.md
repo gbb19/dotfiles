@@ -85,9 +85,13 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
   เมื่อผ่าน guard แล้วต้องบันทึก declarative JSON session แยกตาม canonical root
   แบบ private/atomic ก่อนปิด โดยเก็บเฉพาะ relative file paths, split topology,
   view/cursor และ tab-local cwd ห้ามเก็บ buffer contents หรือ overwrite snapshot
-  และห้าม persist/apply absolute window width/height ที่อาจแย่งพื้นที่ global
-  statusline/cmdheight ของ UI ปัจจุบัน
-  เดิมด้วย dashboard/empty tab; dashboard `s`, `<leader>sr` และ
+  เดิมด้วย dashboard/empty tab และห้าม persist/apply absolute window width/height
+  ที่อาจแย่งพื้นที่ global statusline/cmdheight ของ UI ปัจจุบัน
+  หลัง auxiliary workspace tab สุดท้ายของ root ถูกปิด ต้อง cleanup buffer ก่อน
+  แล้ว graceful-stop เฉพาะ LSP client ที่มี concrete root อยู่ภายใน worktree นั้น
+  ไม่มี attached buffer และไม่ได้แชร์ workspace folder กับ root อื่น; rootless,
+  shared, attached และ client ของ workspace tab ที่ยังเปิดอยู่ต้องคงไว้;
+  dashboard `s`, `<leader>sr` และ
   `:WorkspaceSessionRestore` ต้องใช้ behavior เดียวกันทั้ง primary/auxiliary tab,
   validate trust/root/path traversal/symlink escape ก่อน restore ลงเฉพาะ tab
   ปัจจุบัน ห้ามสร้างหรือกู้ tab อื่น

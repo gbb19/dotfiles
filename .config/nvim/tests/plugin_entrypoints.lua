@@ -42,6 +42,7 @@ local modules = {
   "core.git.feature",
   "core.git.worktrees",
   "core.workspace_tabs",
+  "core.workspace_lsp",
   "core.workspace_session",
 }
 

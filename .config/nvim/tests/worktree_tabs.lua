@@ -159,9 +159,21 @@ local ok, err = xpcall(function()
   check(tabs.label(middle_tab) == "refill-performance", "B should strip the primary repo prefix from its label")
   check(tabs.label(last_tab) == "machine-error", "C should strip the primary repo prefix from its label")
 
+  local lsp_lifecycle = require("core.workspace_lsp")
+  local original_stop_orphaned = lsp_lifecycle.stop_orphaned
+  local cleanup_roots = {}
+  lsp_lifecycle.stop_orphaned = function(root, opts)
+    cleanup_roots[root] = opts.root_active(root) and "active" or "orphan"
+    return 1
+  end
   vim.api.nvim_set_current_tabpage(middle_tab)
   local closed_middle = quit_closes_tab()
+  local orphan_lsp_cleanup = vim.wait(1000, function() return cleanup_roots[middle_root] ~= nil end, 20)
+  lsp_lifecycle.stop_orphaned = original_stop_orphaned
   check(closed_middle, ":q should close the middle worktree after safety checks pass")
+  check(orphan_lsp_cleanup, "closing a worktree tab should run orphan LSP cleanup")
+  check(cleanup_roots[middle_root] == "orphan", "the closed worktree root should no longer be active")
+  check(cleanup_roots[last_root] == nil, "closing B must not clean up C's LSP clients")
   check(not vim.api.nvim_tabpage_is_valid(middle_tab), "closing B should preserve A and C while removing B")
   check(vim.api.nvim_tabpage_is_valid(last_tab), "closing the middle tab must preserve the final worktree tab")
   check(tabs.session_is_mixed(), "process-level restart should remain blocked while C is still open")
