@@ -334,7 +334,7 @@ end
 ---Delete an unattached local branch only when Git considers it fully merged.
 ---@param branch CoreGitBranch
 ---@param root string
----@param callback fun(ok: boolean, error?: string)
+---@param callback fun(ok: boolean, error?: string, reason?: "not_merged")
 ---@return boolean started
 function M.delete_async(branch, root, callback)
   if not branch or not branch.branch then return reject(callback, "select a local branch first") end
@@ -344,10 +344,125 @@ function M.delete_async(branch, root, callback)
 
   git_async({ "branch", "-d", "--", branch.branch }, root, function(result)
     if result.code ~= 0 then
-      callback(false, result_error(result))
+      local output = table.concat({ result.stderr or "", result.stdout or "" }, "\n")
+      callback(false, result_error(result), output:find("not fully merged", 1, true) and "not_merged" or nil)
       return
     end
     callback(true, nil)
+  end)
+  return true
+end
+
+---List commits reachable only from the selected local branch.
+---@param branch CoreGitBranch
+---@param root string
+---@param callback fun(commits: string[]|nil, error?: string)
+---@return boolean started
+function M.unique_commits_async(branch, root, callback)
+  if not branch or not branch.branch then
+    vim.schedule(function() callback(nil, "select a local branch first") end)
+    return false
+  end
+  if branch.is_remote then
+    vim.schedule(function() callback(nil, "remote-tracking branches cannot be archived here") end)
+    return false
+  end
+
+  local branch_ref = "refs/heads/" .. branch.branch
+  git_async({ "show-ref", "--verify", "--quiet", branch_ref }, root, function(exists)
+    if exists.code ~= 0 then
+      callback(nil, "branch no longer exists: " .. branch.branch)
+      return
+    end
+    git_async({ "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags" }, root,
+      function(refs_result)
+        if refs_result.code ~= 0 then
+          callback(nil, result_error(refs_result))
+          return
+        end
+
+        local args = { "log", "--oneline", "--no-decorate", "--max-count=20", branch_ref }
+        local other_refs = {}
+        for _, ref in ipairs(vim.split(vim.trim(refs_result.stdout or ""), "\n", { plain = true })) do
+          if ref ~= "" and ref ~= branch_ref then other_refs[#other_refs + 1] = ref end
+        end
+        if #other_refs > 0 then
+          args[#args + 1] = "--not"
+          vim.list_extend(args, other_refs)
+        end
+
+        git_async(args, root, function(log_result)
+          if log_result.code ~= 0 then
+            callback(nil, result_error(log_result))
+            return
+          end
+          local commits = {}
+          for _, line in ipairs(vim.split(vim.trim(log_result.stdout or ""), "\n", { plain = true })) do
+            if line ~= "" then commits[#commits + 1] = line end
+          end
+          callback(commits, nil)
+        end)
+      end)
+  end)
+  return true
+end
+
+local function archive_tag_name(branch, oid)
+  return ("archive/deleted/%s/%s-%s"):format(
+    branch,
+    os.date("!%Y%m%dT%H%M%SZ"),
+    oid:sub(1, 12)
+  )
+end
+
+---Archive an unattached local branch tip as a tag, then force-delete the branch.
+---@param branch CoreGitBranch
+---@param root string
+---@param callback fun(ok: boolean, error?: string, archive_tag?: string)
+---@return boolean started
+function M.archive_and_force_delete_async(branch, root, callback)
+  if not branch or not branch.branch then return reject(callback, "select a local branch first") end
+  if branch.is_remote then return reject(callback, "remote-tracking branches cannot be deleted here") end
+  if branch.current then return reject(callback, "cannot delete the current branch") end
+  if branch.worktree then return reject(callback, "cannot delete a branch attached to a worktree") end
+
+  local branch_ref = "refs/heads/" .. branch.branch
+  git_async({ "rev-parse", "--verify", branch_ref .. "^{commit}" }, root, function(resolve)
+    if resolve.code ~= 0 then
+      callback(false, "branch no longer exists: " .. branch.branch)
+      return
+    end
+    local oid = vim.trim(resolve.stdout or "")
+    local archive_tag = archive_tag_name(branch.branch, oid)
+    git_async({ "check-ref-format", "refs/tags/" .. archive_tag }, root, function(check)
+      if check.code ~= 0 then
+        callback(false, result_error(check))
+        return
+      end
+      git_async({ "tag", archive_tag, oid }, root, function(tag_result)
+        if tag_result.code ~= 0 then
+          callback(false, result_error(tag_result))
+          return
+        end
+
+        git_async({ "rev-parse", "--verify", branch_ref .. "^{commit}" }, root, function(recheck)
+          local current_oid = recheck.code == 0 and vim.trim(recheck.stdout or "") or nil
+          if current_oid ~= oid then
+            callback(false, ("branch changed while deleting; nothing was deleted (archived earlier tip as %s)")
+              :format(archive_tag), archive_tag)
+            return
+          end
+
+          git_async({ "branch", "-D", "--", branch.branch }, root, function(deleted)
+            if deleted.code ~= 0 then
+              callback(false, result_error(deleted) .. " (recovery tag: " .. archive_tag .. ")", archive_tag)
+              return
+            end
+            callback(true, nil, archive_tag)
+          end)
+        end)
+      end)
+    end)
   end)
   return true
 end

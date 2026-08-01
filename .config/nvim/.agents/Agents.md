@@ -41,7 +41,10 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
 - branch management ใน `<leader>gc` ต้องใช้ async argv, validate ref ก่อนสร้าง/
   rename, recheck modified buffers กับ dirty worktree ที่ execution boundary
   ก่อน create+checkout; delete อนุญาตเฉพาะ local branch ที่ไม่ current/attached
-  และใช้ `git branch -d` เท่านั้น ห้าม `-D` หรือลบ remote branch
+  โดยลอง `git branch -d` ก่อนเสมอ; ถ้าไม่ fully merged จึงอนุญาต `-D` เฉพาะ
+  หลังแสดง unique commits, ยืนยันรอบสอง, สร้าง local recovery tag สำเร็จ และ
+  recheck ว่า branch tip ไม่เปลี่ยน ห้าม force-delete โดยไม่มี archive หรือ
+  ลบ remote branch
 - current-line blame ของ Gitsigns ต้องถือ Git object ที่ไม่มี `relpath` ระหว่าง
   checkout เป็น stale context และข้าม blame รอบนั้น โดยห้ามซ่อน error อื่น
 - custom actions ใน branch/worktree picker ใช้ Ctrl-only เพราะ terminal อาจดัก

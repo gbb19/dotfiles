@@ -196,17 +196,76 @@ local ok, err = xpcall(function()
     "safe branch deletion should remove the local ref"
   )
 
-  local unmerged_delete_done, unmerged_deleted = false, nil
+  local unmerged_delete_done, unmerged_deleted, unmerged_delete_reason = false, nil, nil
   git_branches.delete_async({
     branch = "feature/managed-renamed",
     is_remote = false,
     current = false,
-  }, temp_root, function(delete_ok)
-    unmerged_deleted, unmerged_delete_done = delete_ok, true
+  }, temp_root, function(delete_ok, _, reason)
+    unmerged_deleted, unmerged_delete_reason, unmerged_delete_done = delete_ok, reason, true
   end)
   check(vim.wait(3000, function() return unmerged_delete_done end, 20), "unmerged deletion should complete")
   check(not unmerged_deleted, "safe deletion must preserve an unmerged branch")
+  check(unmerged_delete_reason == "not_merged", "safe deletion should identify the archive fallback case")
   run({ "git", "show-ref", "--verify", "refs/heads/feature/managed-renamed" }, temp_root)
+
+  local attached_archive_done, attached_archive_error = false, nil
+  local attached_archive_started = git_branches.archive_and_force_delete_async({
+    branch = "feature/managed-renamed",
+    is_remote = false,
+    current = false,
+    worktree = { current = false },
+  }, temp_root, function(_, archive_err)
+    attached_archive_error, attached_archive_done = archive_err, true
+  end)
+  check(not attached_archive_started, "archived force-delete must reject an attached branch before starting Git")
+  check(vim.wait(1000, function() return attached_archive_done end, 20), "attached archive rejection should callback")
+  check(
+    attached_archive_error == "cannot delete a branch attached to a worktree",
+    "archived force-delete should preserve attached worktrees"
+  )
+  run({ "git", "show-ref", "--verify", "refs/heads/feature/managed-renamed" }, temp_root)
+
+  run({ "git", "switch", "-q", "-c", "feature/archive-delete", "main" }, temp_root)
+  vim.fn.writefile({ "return 'archive-only'" }, source_file)
+  run({ "git", "add", "." }, temp_root)
+  run({ "git", "commit", "-q", "-m", "archive-only commit" }, temp_root)
+  local archive_head = vim.trim(run({ "git", "rev-parse", "feature/archive-delete" }, temp_root).stdout)
+  run({ "git", "switch", "-q", "main" }, temp_root)
+  local unique_done, unique_commits, unique_error = false, nil, nil
+  git_branches.unique_commits_async({
+    branch = "feature/archive-delete",
+    is_remote = false,
+    current = false,
+  }, temp_root, function(commits, unique_err)
+    unique_commits, unique_error, unique_done = commits, unique_err, true
+  end)
+  check(not unique_done, "unique-commit review must not block")
+  check(vim.wait(3000, function() return unique_done end, 20), "unique-commit review should complete")
+  check(unique_commits and #unique_commits > 0, "archive review failed: " .. tostring(unique_error))
+
+  local archive_done, archived, archive_error, recovery_tag = false, false, nil, nil
+  git_branches.archive_and_force_delete_async({
+    branch = "feature/archive-delete",
+    is_remote = false,
+    current = false,
+  }, temp_root, function(archive_ok, archive_err, tag)
+    archived, archive_error, recovery_tag, archive_done = archive_ok, archive_err, tag, true
+  end)
+  check(not archive_done, "archive-and-force-delete must not block")
+  check(vim.wait(3000, function() return archive_done end, 20), "archive-and-force-delete should complete")
+  check(archived, "archive-and-force-delete failed: " .. tostring(archive_error))
+  check(
+    vim.system({ "git", "show-ref", "--verify", "refs/heads/feature/archive-delete" }, {
+      cwd = temp_root,
+      text = true,
+    }):wait().code ~= 0,
+    "archive-and-force-delete should remove the local branch"
+  )
+  check(
+    recovery_tag and vim.trim(run({ "git", "rev-parse", "refs/tags/" .. recovery_tag }, temp_root).stdout) == archive_head,
+    "recovery tag should preserve the deleted branch tip"
+  )
 
   vim.fn.writefile({ "return false" }, source_file)
   local dirty_create_done, dirty_create_error = false, nil

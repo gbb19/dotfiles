@@ -115,7 +115,7 @@ management:
 |---|---|
 | `<C-a>` | Create and checkout a branch from the selected local/remote base |
 | `<C-e>` | Rename the selected local branch |
-| `<C-x>` | Delete an unattached, fully merged local branch |
+| `<C-x>` | Delete an unattached local branch; archive before any forced deletion |
 | `<C-r>` | Fetch remotes, then refresh branches and attached-worktree status |
 
 Creation validates the new ref name, rechecks loaded modified buffers and
@@ -124,9 +124,20 @@ remote base creates a local tracking branch. Pressing `<CR>` on a remote-only
 branch does the same automatically, using the remote branch name without its
 remote prefix (for example, `origin/feature/api` becomes local `feature/api`).
 Rename excludes remote-tracking branches and branches attached to another
-worktree. Delete requires explicit
-confirmation, excludes current/attached/remote branches, and uses
-`git branch -d` only; there is no force-delete or remote-delete action.
+worktree. Delete requires explicit confirmation and excludes
+current/attached/remote branches. It first uses `git branch -d`. If Git reports
+that the branch is not fully merged, the picker shows up to 20 commits reachable
+only from that branch and offers a second `Archive & Force Delete` confirmation.
+That action creates a local lightweight recovery tag under
+`archive/deleted/<branch>/<UTC timestamp>-<commit>` and verifies that the branch
+tip did not move before running `git branch -D`. Recovery tags are not pushed
+automatically. Restore a branch later with:
+
+```sh
+git switch -c <branch> <archive-tag>
+```
+
+There is no remote-delete action.
 
 Pressing `<CR>` on a branch attached to another worktree restarts Neovim there
 instead of attempting `git checkout` and surfacing Git's "already checked out"

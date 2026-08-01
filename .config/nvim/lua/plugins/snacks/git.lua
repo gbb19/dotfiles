@@ -156,6 +156,40 @@ function M.open(picker_opts)
     end)
   end
 
+  local function review_archive_delete(item)
+    git_branches.unique_commits_async(item, item.cwd or vim.fn.getcwd(), function(commits, err)
+      operation_running = false
+      if not commits then
+        notify("git_branch_archive_failed", err)
+        return
+      end
+      if not picker or picker.closed then return end
+
+      local detail = #commits == 0
+          and "No commits are reachable only from this branch."
+        or table.concat(vim.list_extend({
+          "Commits reachable only from this branch (up to 20):",
+        }, commits), "\n")
+      notify("git_branch_archive_review", detail)
+
+      vim.ui.select({ "Archive & Force Delete", "Cancel" }, {
+        prompt = ("Archive %s as a local recovery tag, then force-delete it?"):format(item.branch),
+      }, function(choice)
+        if choice ~= "Archive & Force Delete" or not picker or picker.closed then return end
+        if not operation_start("git_branch_archive_failed") then return end
+        git_branches.archive_and_force_delete_async(item, item.cwd or vim.fn.getcwd(), function(ok, delete_err, tag)
+          operation_running = false
+          if not ok then
+            notify("git_branch_archive_failed", delete_err)
+            return
+          end
+          notify("git_branch_archived_deleted", ("%s · recovery tag: %s"):format(item.branch, tag))
+          refresh_local()
+        end)
+      end)
+    end)
+  end
+
   local function delete_branch(item)
     if not item or not item.branch then
       notify("git_branch_delete_failed", "select a local branch first")
@@ -175,16 +209,22 @@ function M.open(picker_opts)
     end
 
     vim.ui.select({ "Delete branch", "Cancel" }, {
-      prompt = ("Delete local branch %s? Git will refuse if it is not fully merged."):format(item.branch),
+      prompt = ("Delete local branch %s? Unmerged branches require an archived force-delete confirmation.")
+        :format(item.branch),
     }, function(choice)
       if choice ~= "Delete branch" or not picker or picker.closed then return end
       if not operation_start("git_branch_delete_failed") then return end
-      git_branches.delete_async(item, item.cwd or vim.fn.getcwd(), function(ok, err)
-        operation_running = false
+      git_branches.delete_async(item, item.cwd or vim.fn.getcwd(), function(ok, err, reason)
         if not ok then
+          if reason == "not_merged" then
+            review_archive_delete(item)
+            return
+          end
+          operation_running = false
           notify("git_branch_delete_failed", err)
           return
         end
+        operation_running = false
         notify("git_branch_deleted", "Deleted · " .. item.branch)
         refresh_local()
       end)
