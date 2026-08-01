@@ -94,6 +94,9 @@ local function current_context()
   local tabs = workspace_tabs
   if not tabs or not workspace_security then return nil, nil, "workspace sessions are not initialized" end
   local tabpage = vim.api.nvim_get_current_tabpage()
+  if tabs.is_transient(tabpage) then
+    return nil, nil, "workspace sessions are unavailable inside transient plugin views"
+  end
   local root = tabs.root(tabpage)
   if not root then return nil, nil, "the current tab has no workspace root" end
   root = normalize(root)
@@ -170,7 +173,7 @@ function M.save_all(opts)
   local original_tab = vim.api.nvim_get_current_tabpage()
   local original_win = vim.api.nvim_get_current_win()
   local errors = {}
-  for _, tabpage in ipairs(vim.api.nvim_list_tabpages()) do
+  for _, tabpage in ipairs(workspace_tabs.workspace_tabpages()) do
     if vim.api.nvim_tabpage_is_valid(tabpage) then
       vim.api.nvim_set_current_tabpage(tabpage)
       local saved, detail = M.save({ directory = opts and opts.directory, quiet = true })

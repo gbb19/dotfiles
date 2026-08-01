@@ -100,12 +100,13 @@ local ok, err = xpcall(function()
     end, 20),
     "the worktree tab indicator should show a modified marker"
   )
-  local tab_indicators = require("bufferline.tabpages").get()
-  local target_number = vim.api.nvim_tabpage_get_number(target_tab)
+  local tab_indicators = require("plugins.bufferline.workspace_tabs").render()
+  local selected_indicator = vim.iter(tab_indicators):find(function(item)
+    return item.link == "BufferLineTabSelected"
+  end)
   check(
-    tab_indicators[target_number].component[2].highlight
-      == require("bufferline.config").get().highlights.tab_selected.hl_group,
-    "the active worktree tab indicator should use Bufferline's selected highlight"
+    selected_indicator and selected_indicator.text:find("repo-linked", 1, true) ~= nil,
+    "the active worktree indicator should use Bufferline's selected highlight"
   )
   check(tabs.buffer_belongs(target_buf), "a target buffer should belong to its worktree tab")
   require("plugins.bufferline")

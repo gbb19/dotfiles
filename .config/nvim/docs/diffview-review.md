@@ -18,6 +18,12 @@ The file panel shows a check mark beside reviewed entries and a
 `Review <reviewed>/<total>` counter. Marking a file advances to the next
 unreviewed entry instead of cycling through files that are already complete.
 
+Diffview keeps its upstream native-tab lifecycle, but the tab is registered as
+a transient child of the workspace that opened it. Bufferline therefore shows
+only the parent workspace indicator, `[t`/`]t` skip the Diffview tab, and editor
+sessions omit it. Diffview lookup is scoped by canonical workspace root, so a
+view opened from one worktree cannot be reused by another worktree.
+
 ## Change detection
 
 A reviewed record contains a fingerprint of the actual Git endpoints for that

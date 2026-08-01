@@ -7,8 +7,17 @@ local M = {
 local root_var = "workspace_security_root"
 local cwd_var = "workspace_tab_cwd"
 local label_var = "workspace_tab_label"
+local role_var = "workspace_tab_role"
+local parent_var = "workspace_tab_parent"
+local kind_var = "workspace_tab_kind"
 local workspace_for_path
 local set_tab_dir
+local pending_transient
+local changed
+
+local function pack(...)
+  return { n = select("#", ...), ... }
+end
 
 local function claim_blank_buffer(bufnr, root)
   if not root
@@ -28,9 +37,14 @@ local function normalize(path)
   return vim.uv.fs_realpath(absolute) or absolute
 end
 
-local function get_var(tabpage, name)
+local function get_value_var(tabpage, name)
   local ok, value = pcall(vim.api.nvim_tabpage_get_var, tabpage, name)
-  return ok and type(value) == "string" and value ~= "" and value or nil
+  return ok and value or nil
+end
+
+local function get_var(tabpage, name)
+  local value = get_value_var(tabpage, name)
+  return type(value) == "string" and value ~= "" and value or nil
 end
 
 local function set_var(tabpage, name, value)
@@ -65,12 +79,14 @@ end
 
 local function refresh_tab_names()
   for _, tabpage in ipairs(vim.api.nvim_list_tabpages()) do
+    if M.is_transient(tabpage) then goto continue end
     local root = M.root(tabpage)
     if root then
       local label = get_var(tabpage, label_var) or label_for_root(root)
       local name = label .. (tab_modified(tabpage, root) and " *" or "")
       if get_var(tabpage, "name") ~= name then set_var(tabpage, "name", name) end
     end
+    ::continue::
   end
 end
 
@@ -87,6 +103,7 @@ end
 
 local function register_label(tabpage, root)
   local label = label_for_root(root)
+  set_var(tabpage, role_var, "workspace")
   set_var(tabpage, label_var, label)
   set_var(tabpage, "name", label)
 end
@@ -131,6 +148,112 @@ function M.register(tabpage, root, cwd)
 end
 
 ---@param tabpage? integer
+---@return string
+function M.role(tabpage)
+  tabpage = tabpage or vim.api.nvim_get_current_tabpage()
+  if not vim.api.nvim_tabpage_is_valid(tabpage) then return "invalid" end
+  return get_var(tabpage, role_var) or "workspace"
+end
+
+---@param tabpage? integer
+---@return boolean
+function M.is_transient(tabpage)
+  return M.role(tabpage) == "transient"
+end
+
+---@param tabpage? integer
+---@return integer|nil
+function M.parent(tabpage)
+  tabpage = tabpage or vim.api.nvim_get_current_tabpage()
+  if not vim.api.nvim_tabpage_is_valid(tabpage) then return nil end
+  local parent = tonumber(get_value_var(tabpage, parent_var))
+  return parent and vim.api.nvim_tabpage_is_valid(parent) and parent or nil
+end
+
+---@param tabpage? integer
+---@return string|nil
+function M.kind(tabpage)
+  tabpage = tabpage or vim.api.nvim_get_current_tabpage()
+  return vim.api.nvim_tabpage_is_valid(tabpage) and get_var(tabpage, kind_var) or nil
+end
+
+---@param tabpage integer
+---@param parent integer
+---@param kind string
+function M.register_transient(tabpage, parent, kind)
+  if not vim.api.nvim_tabpage_is_valid(tabpage)
+    or not vim.api.nvim_tabpage_is_valid(parent)
+    or tabpage == parent
+  then
+    return false
+  end
+  local root = M.root(parent)
+  if not root then return false end
+  local parent_number = vim.api.nvim_tabpage_get_number(parent)
+  local ok, inherited_cwd = pcall(vim.fn.getcwd, -1, parent_number)
+  local cwd = ok and inherited_cwd or M.cwd(parent) or root
+  set_var(tabpage, role_var, "transient")
+  set_var(tabpage, parent_var, parent)
+  set_var(tabpage, kind_var, kind)
+  set_var(tabpage, root_var, normalize(root))
+  set_var(tabpage, cwd_var, normalize(cwd))
+  changed()
+  return true
+end
+
+---@param kind string
+---@param callback function
+function M.with_transient(kind, callback)
+  local previous = pending_transient
+  pending_transient = {
+    kind = kind,
+    parent = M.effective_workspace_tab(),
+  }
+  local result = pack(xpcall(callback, debug.traceback))
+  pending_transient = previous
+  if not result[1] then error(result[2], 0) end
+  return unpack(result, 2, result.n)
+end
+
+---@return integer[]
+function M.workspace_tabpages()
+  return vim.tbl_filter(function(tabpage)
+    return vim.api.nvim_tabpage_is_valid(tabpage) and not M.is_transient(tabpage)
+  end, vim.api.nvim_list_tabpages())
+end
+
+---@param tabpage? integer
+---@return integer|nil
+function M.effective_workspace_tab(tabpage)
+  tabpage = tabpage or vim.api.nvim_get_current_tabpage()
+  if not vim.api.nvim_tabpage_is_valid(tabpage) then return nil end
+  if not M.is_transient(tabpage) then return tabpage end
+  local parent = M.parent(tabpage)
+  if parent then return parent end
+  local root = M.root(tabpage)
+  for _, candidate in ipairs(M.workspace_tabpages()) do
+    if M.root(candidate) == root then return candidate end
+  end
+  return nil
+end
+
+---@param delta integer
+function M.cycle(delta)
+  local tabpages = M.workspace_tabpages()
+  if #tabpages == 0 then return end
+  local current = M.effective_workspace_tab()
+  local index = 1
+  for candidate_index, tabpage in ipairs(tabpages) do
+    if tabpage == current then
+      index = candidate_index
+      break
+    end
+  end
+  index = ((index - 1 + delta) % #tabpages) + 1
+  vim.api.nvim_set_current_tabpage(tabpages[index])
+end
+
+---@param tabpage? integer
 ---@return string|nil
 function M.label(tabpage)
   tabpage = tabpage or vim.api.nvim_get_current_tabpage()
@@ -142,7 +265,7 @@ end
 ---@return integer|nil
 function M.find(root)
   root = normalize(root)
-  for _, tabpage in ipairs(vim.api.nvim_list_tabpages()) do
+  for _, tabpage in ipairs(M.workspace_tabpages()) do
     if M.root(tabpage) == root then return tabpage end
   end
   return nil
@@ -157,7 +280,7 @@ end
 
 ---@return boolean
 function M.has_auxiliary_tabs()
-  for _, tabpage in ipairs(vim.api.nvim_list_tabpages()) do
+  for _, tabpage in ipairs(M.workspace_tabpages()) do
     if M.is_auxiliary(tabpage) then return true end
   end
   return false
@@ -207,7 +330,7 @@ function M.session_is_mixed()
   return M.has_auxiliary_tabs() or M.has_auxiliary_buffers()
 end
 
-local function changed()
+changed = function()
   vim.schedule(function()
     refresh_tab_names()
     pcall(vim.cmd, "redrawtabline")
@@ -315,6 +438,18 @@ function M.setup(opts)
     close = require("core.workspace_tab_close"),
   })
   local group = vim.api.nvim_create_augroup("WorkspaceTabs", { clear = true })
+  vim.api.nvim_create_autocmd("TabNewEntered", {
+    group = group,
+    callback = function()
+      if not pending_transient or not pending_transient.parent then return end
+      M.register_transient(
+        vim.api.nvim_get_current_tabpage(),
+        pending_transient.parent,
+        pending_transient.kind
+      )
+    end,
+    desc = "Attach transient tabs to their source workspace",
+  })
   vim.api.nvim_create_autocmd("BufEnter", {
     group = group,
     callback = function(args)

@@ -13,24 +13,33 @@ local function cache_key()
     .. (git_repo.current_branch() or "HEAD")
 end
 
-local function find_tab()
+local function find_tab(root)
+  local tabs = require("core.workspace_tabs")
   for _, tabpage in ipairs(vim.api.nvim_list_tabpages()) do
+    if not tabs.is_transient(tabpage)
+      or tabs.kind(tabpage) ~= "diffview"
+      or tabs.root(tabpage) ~= root
+    then
+      goto continue
+    end
     for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tabpage)) do
       if vim.bo[vim.api.nvim_win_get_buf(win)].filetype:match("^Diffview") then
         return tabpage
       end
     end
+    ::continue::
   end
 end
 
 function M.open_command(command)
-  local tabpage = find_tab()
+  local tabs = require("core.workspace_tabs")
+  local tabpage = find_tab(tabs.root())
   if tabpage then
     vim.api.nvim_set_current_tabpage(tabpage)
     return
   end
   require("plugins.diffview")
-  vim.cmd(command)
+  tabs.with_transient("diffview", function() vim.cmd(command) end)
 end
 
 function M.close()
@@ -153,5 +162,7 @@ function M.open_line_feature_diff()
   utils.notify(result.kind == "merge" and "git_open_merge" or "git_open_commit", result.detail)
   M.open_command("DiffviewOpen " .. result.commit .. "^!")
 end
+
+M._find_tab = find_tab
 
 return M

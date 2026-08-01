@@ -29,7 +29,10 @@ The suite currently covers:
   sessions shared by primary and worktree tabs. Session coverage includes private atomic JSON, relative paths,
   nested split/view/cwd restoration into only the current tab, empty-tab
   snapshot preservation, modified-buffer refusal, root mismatch, traversal,
-  and symlink-escape rejection. The Git branch
+  and symlink-escape rejection. Transient Diffview coverage verifies inherited
+  root/cwd/parent context, workspace-only Bufferline indicators and tab
+  navigation, session exclusion, real view lifecycle, and per-root view reuse.
+  The Git branch
   picker is also covered for attached-only clean/dirty badges, existing divergence, async refresh,
   validated local/remote-base creation with dirty guards, rename guards, and
   merged-only local deletion. Branch/worktree actions use Ctrl-only contracts,

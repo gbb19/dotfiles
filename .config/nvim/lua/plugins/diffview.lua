@@ -256,6 +256,12 @@ if diffview_ok then
 
     hooks = {
       view_opened = function(view)
+        local tabs = require("core.workspace_tabs")
+        if not tabs.is_transient(view.tabpage) then
+          local lib_ok, lib = pcall(require, "diffview.lib")
+          local parent = lib_ok and lib.get_prev_non_view_tabpage() or nil
+          if parent then tabs.register_transient(view.tabpage, parent, "diffview") end
+        end
         review.attach(view, function()
           vim.schedule(function()
             if review.supports(view) then pcall(update_review_extmarks, view) end

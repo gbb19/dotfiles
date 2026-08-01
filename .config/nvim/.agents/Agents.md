@@ -68,6 +68,12 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
   และ worktree ที่เปิดใน tab ห้าม remove; native tab ใช้ `[t`/`]t` สำหรับ
   previous/next และ Bufferline แสดง `primary`/worktree-name indicator, active highlight
   และ per-root modified `*` เมื่อมีหลาย tab;
+  plugin-owned native tabs เช่น Diffview ต้องลงทะเบียนเป็น transient child ของ
+  source workspace ตั้งแต่ `TabNewEntered`, inherit canonical root/cwd แต่ห้าม
+  แสดงเป็น workspace indicator, ห้ามถูก workspace session serialize และ `[t`/`]t`
+  ต้องข้าม transient tabs; Bufferline indicator ต้องใช้ public custom area เพื่อ
+  render เฉพาะ workspace tabs และขณะอยู่ transient tab ให้ highlight parent
+  workspace ส่วน Diffview reuse ต้อง namespace ต่อ root ห้าม focus view ของอีก worktree
   การลบ buffer สุดท้ายของ tab ต้องใช้ root-owned scratch replacement และห้าม
   fallback ไปแสดง buffer จาก workspace tab อื่น; placeholder จาก `tabnew` ต้อง
   claim target root ทันที, ไม่แสดงข้าม tab, คง Bufferline ไว้แม้เปิดจาก dashboard

@@ -11,9 +11,13 @@ vim.keymap.set("n", "<C-j>", "<C-w>j", { desc = "Go to lower window" })
 vim.keymap.set("n", "<C-k>", "<C-w>k", { desc = "Go to upper window" })
 vim.keymap.set("n", "<C-l>", "<C-w>l", { desc = "Go to right window" })
 
--- Native tab navigation (worktree tabs use the same tabpage primitives)
-vim.keymap.set("n", "[t", "<cmd>tabprevious<CR>", { desc = "Previous Tab" })
-vim.keymap.set("n", "]t", "<cmd>tabnext<CR>", { desc = "Next Tab" })
+-- Navigate workspace tabs while skipping transient plugin views such as Diffview.
+vim.keymap.set("n", "[t", function()
+  require("core.workspace_tabs").cycle(-vim.v.count1)
+end, { desc = "Previous Tab" })
+vim.keymap.set("n", "]t", function()
+  require("core.workspace_tabs").cycle(vim.v.count1)
+end, { desc = "Next Tab" })
 
 -- Stay in visual mode after indenting
 vim.keymap.set("v", "<", "<gv", { desc = "Indent left and keep selection" })

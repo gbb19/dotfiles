@@ -133,6 +133,7 @@ function M.on_cmdline_leave(tabs)
   if vim.v.event.abort or vim.v.event.cmdtype ~= ":" or not is_quit_command(vim.fn.getcmdline()) then return end
 
   local tabpage = vim.api.nvim_get_current_tabpage()
+  if tabs.is_transient(tabpage) then return end
   local current_win = vim.api.nvim_get_current_win()
   if vim.api.nvim_win_get_config(current_win).relative ~= "" then return end
 

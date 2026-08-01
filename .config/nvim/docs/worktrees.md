@@ -46,7 +46,11 @@ The relative subdirectory preservation used by restart-based jumps also applies
 to worktree tabs. Use `]t` and `[t` to move to the next and previous native tab.
 When more than one tab is open, Bufferline shows named indicators such as
 `primary` and `refill-performance` on its right edge, highlights the active tab,
-and appends `*` when that workspace owns a modified buffer. A new worktree tab owns its temporary
+and appends `*` when that workspace owns a modified buffer. Plugin-owned native
+tabs such as Diffview are transient children rather than workspaces: they inherit
+their source root/cwd, do not add another indicator, and keep the parent workspace
+indicator selected. `[t` and `]t` navigate only workspace tabs and skip these
+transient views. A new worktree tab owns its temporary
 workspace placeholder immediately, so it cannot appear as `[No Name]` in another
 tab. Its dashboard reuses that tab's normal window instead of opening a floating
 editor/backdrop pair, so the placeholder cannot remain exposed as a one-line
@@ -71,6 +75,8 @@ file/cwd path before changing the UI, including rejecting traversal and symlink
 escapes. `:WorkspaceSessionSave` is available for an explicit snapshot.
 Snapshots are private atomic JSON files under Neovim's state directory; they do
 not contain file contents or executable Vim commands.
+Transient plugin tabs are omitted from save-all and cannot be restored over a
+workspace tab accidentally.
 
 Linked worktrees retain independent trust identities. An unknown target asks
 for explicit process-only or persistent trust before its tab is created; Safe

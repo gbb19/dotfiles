@@ -2,6 +2,7 @@
 -- Add bufferline.nvim using built-in vim.pack (without web-devicons since icons are disabled)
 vim.pack.add({ "https://github.com/akinsho/bufferline.nvim" })
 local navigation = require("plugins.bufferline.navigation")
+local workspace_tabs = require("plugins.bufferline.workspace_tabs")
 
 local ok, bufferline = pcall(require, "bufferline")
 if ok then
@@ -47,8 +48,12 @@ if ok then
       show_buffer_icons = false,       -- Disable icons to match our clean iconless theme
       show_buffer_close_icons = false, -- Disable tab close buttons
       show_close_icon = false,         -- Disable global close button
-      -- Show native tabpage numbers when more than one workspace tab is open.
-      show_tab_indicators = true,
+      -- Native indicators include plugin-owned tabs such as Diffview. Render
+      -- only registered workspace tabs through Bufferline's public custom area.
+      show_tab_indicators = false,
+      custom_areas = {
+        right = workspace_tabs.render,
+      },
       separator_style = "thin",        -- Edge-aligned separators without a full-cell gap
       diagnostics = false,             -- Disable diagnostics on tabs to remove icons/numbers
       indicator = {

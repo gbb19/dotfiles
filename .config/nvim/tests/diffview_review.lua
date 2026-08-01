@@ -165,8 +165,6 @@ refresh(view)
 reviewed, total = review.progress(view)
 check(reviewed == 0 and total == 1, "files removed from the diff should no longer count toward progress")
 
-vim.fn.delete(temp_root, "rf")
-review._test.set_storage_root(nil)
 review._test.reset_runtime()
 
 require("plugins.diffview")
@@ -185,6 +183,28 @@ end
 check(has_mapping("file_panel", "v", "Toggle file reviewed status"), "file panel should retain its review toggle")
 check(has_mapping("file_panel", "<M-u>", "Select unreviewed file"), "file panel should expose unreviewed navigation")
 check(has_mapping("file_panel", "<M-r>", "Resume code review"), "file panel should expose review resume")
+
+local source_tab = vim.api.nvim_get_current_tabpage()
+local workspace_tabs = require("core.workspace_tabs")
+local source_root = workspace_tabs.root(source_tab)
+local opened, open_error = pcall(function()
+  require("plugins.diffview.actions").open_command("DiffviewOpen")
+end)
+check(opened, "Diffview should open through the transient-tab wrapper: " .. tostring(open_error))
+local diffview_tab = vim.api.nvim_get_current_tabpage()
+check(diffview_tab ~= source_tab, "Diffview should retain its native child tab")
+check(workspace_tabs.is_transient(diffview_tab), "a real Diffview tab should be transient")
+check(workspace_tabs.parent(diffview_tab) == source_tab, "a real Diffview tab should retain its source")
+check(workspace_tabs.root(diffview_tab) == source_root, "a real Diffview tab should inherit its root")
+if vim.api.nvim_tabpage_is_valid(diffview_tab) then
+  pcall(require("plugins.diffview.actions").close)
+  vim.wait(1000, function() return not vim.api.nvim_tabpage_is_valid(diffview_tab) end, 20)
+end
+if vim.api.nvim_tabpage_is_valid(source_tab) then vim.api.nvim_set_current_tabpage(source_tab) end
+
+vim.fn.delete(temp_root, "rf")
+review._test.set_storage_root(nil)
+review._test.reset_runtime()
 
 if #failures > 0 then
   io.stderr:write(("Diffview review test failed (%d/%d):\n- %s\n"):format(

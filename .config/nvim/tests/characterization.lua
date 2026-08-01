@@ -56,8 +56,9 @@ end
 local bufferline_loaded, bufferline_error = pcall(require, "plugins.bufferline")
 check(bufferline_loaded, "bufferline navigation guard failed to load: " .. tostring(bufferline_error))
 check(
-  require("bufferline.config").get().options.show_tab_indicators == true,
-  "Bufferline should show native tab indicators when multiple workspace tabs are open"
+  require("bufferline.config").get().options.show_tab_indicators == false
+    and type(require("bufferline.config").get().options.custom_areas.right) == "function",
+  "Bufferline should render filtered workspace indicators through its public custom area"
 )
 local source_for_result = vim.api.nvim_create_buf(true, false)
 vim.b[source_for_result].workspace_security_root = require("core.workspace_tabs").root()
