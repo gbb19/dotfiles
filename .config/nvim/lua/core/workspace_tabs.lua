@@ -6,6 +6,7 @@ local M = {
 
 local root_var = "workspace_security_root"
 local cwd_var = "workspace_tab_cwd"
+local label_var = "workspace_tab_label"
 local workspace_for_path
 local set_tab_dir
 
@@ -36,6 +37,60 @@ local function set_var(tabpage, name, value)
   vim.api.nvim_tabpage_set_var(tabpage, name, value)
 end
 
+local function label_for_root(root)
+  if root == M.owner_root then return "primary" end
+  local label = vim.fs.basename(root)
+  local owner = M.owner_root and vim.fs.basename(M.owner_root) or ""
+  local prefix = owner ~= "" and (owner .. "-") or ""
+  if prefix ~= "" and vim.startswith(label, prefix) then label = label:sub(#prefix + 1) end
+  return label ~= "" and label or "worktree"
+end
+
+local function tab_modified(tabpage, root)
+  local visible = {}
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tabpage)) do
+    visible[vim.api.nvim_win_get_buf(win)] = true
+  end
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_valid(bufnr)
+      and vim.api.nvim_buf_is_loaded(bufnr)
+      and vim.bo[bufnr].modified
+      and (M.buffer_root(bufnr) == root or visible[bufnr])
+    then
+      return true
+    end
+  end
+  return false
+end
+
+local function refresh_tab_names()
+  for _, tabpage in ipairs(vim.api.nvim_list_tabpages()) do
+    local root = M.root(tabpage)
+    if root then
+      local label = get_var(tabpage, label_var) or label_for_root(root)
+      local name = label .. (tab_modified(tabpage, root) and " *" or "")
+      if get_var(tabpage, "name") ~= name then set_var(tabpage, "name", name) end
+    end
+  end
+end
+
+local label_refresh_pending = false
+local function refresh_labels()
+  if label_refresh_pending then return end
+  label_refresh_pending = true
+  vim.schedule(function()
+    label_refresh_pending = false
+    refresh_tab_names()
+    pcall(vim.cmd, "redrawtabline")
+  end)
+end
+
+local function register_label(tabpage, root)
+  local label = label_for_root(root)
+  set_var(tabpage, label_var, label)
+  set_var(tabpage, "name", label)
+end
+
 ---@param root string
 ---@param opts? { workspace_for_path?: fun(path: string, current_root?: string): string, set_tab_dir?: function }
 function M.initialize(root, opts)
@@ -45,6 +100,7 @@ function M.initialize(root, opts)
   local tabpage = vim.api.nvim_get_current_tabpage()
   set_var(tabpage, root_var, M.owner_root)
   set_var(tabpage, cwd_var, normalize(vim.fn.getcwd()))
+  register_label(tabpage, M.owner_root)
   claim_blank_buffer(vim.api.nvim_get_current_buf(), M.owner_root)
 end
 
@@ -68,8 +124,18 @@ end
 ---@param root string
 ---@param cwd string
 function M.register(tabpage, root, cwd)
-  set_var(tabpage, root_var, normalize(root))
+  root = normalize(root)
+  set_var(tabpage, root_var, root)
   set_var(tabpage, cwd_var, normalize(cwd))
+  register_label(tabpage, root)
+end
+
+---@param tabpage? integer
+---@return string|nil
+function M.label(tabpage)
+  tabpage = tabpage or vim.api.nvim_get_current_tabpage()
+  if not vim.api.nvim_tabpage_is_valid(tabpage) then return nil end
+  return get_var(tabpage, label_var)
 end
 
 ---@param root string
@@ -143,6 +209,7 @@ end
 
 local function changed()
   vim.schedule(function()
+    refresh_tab_names()
     pcall(vim.cmd, "redrawtabline")
     local ok, lualine = pcall(require, "lualine")
     if ok then pcall(lualine.refresh) end
@@ -275,6 +342,11 @@ function M.setup()
   vim.api.nvim_create_autocmd("TabEnter", {
     group = group,
     callback = changed,
+  })
+  vim.api.nvim_create_autocmd({ "BufModifiedSet", "BufAdd", "BufDelete", "BufWipeout" }, {
+    group = group,
+    callback = refresh_labels,
+    desc = "Refresh worktree tab labels and modified markers",
   })
   vim.api.nvim_create_autocmd("TabClosed", {
     group = group,

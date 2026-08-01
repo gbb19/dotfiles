@@ -44,8 +44,9 @@ the process-global cwd remains owned by the launch workspace. Selecting an
 already-open worktree focuses its existing tab instead of creating a duplicate.
 The relative subdirectory preservation used by restart-based jumps also applies
 to worktree tabs. Use `]t` and `[t` to move to the next and previous native tab.
-When more than one tab is open, Bufferline shows numbered tab indicators on its
-right edge and highlights the active tab. A new worktree tab owns its temporary
+When more than one tab is open, Bufferline shows named indicators such as
+`primary` and `refill-performance` on its right edge, highlights the active tab,
+and appends `*` when that workspace owns a modified buffer. A new worktree tab owns its temporary
 workspace placeholder immediately, so it cannot appear as `[No Name]` in another
 tab. Its dashboard reuses that tab's normal window instead of opening a floating
 editor/backdrop pair, so the placeholder cannot remain exposed as a one-line

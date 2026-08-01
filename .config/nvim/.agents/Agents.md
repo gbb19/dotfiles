@@ -66,7 +66,8 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
   trust identity แยก, Safe Mode ห้ามเปิด, และห้าม execute target project config
   ใน process เดิม Bufferline/buffer picker/picker resume ต้องแยกตาม tab root
   และ worktree ที่เปิดใน tab ห้าม remove; native tab ใช้ `[t`/`]t` สำหรับ
-  previous/next และ Bufferline แสดง numbered active-tab indicator เมื่อมีหลาย tab;
+  previous/next และ Bufferline แสดง `primary`/worktree-name indicator, active highlight
+  และ per-root modified `*` เมื่อมีหลาย tab;
   การลบ buffer สุดท้ายของ tab ต้องใช้ root-owned scratch replacement และห้าม
   fallback ไปแสดง buffer จาก workspace tab อื่น; placeholder จาก `tabnew` ต้อง
   claim target root ทันที, ไม่แสดงข้าม tab, คง Bufferline ไว้แม้เปิดจาก dashboard

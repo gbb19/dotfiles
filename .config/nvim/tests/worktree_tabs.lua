@@ -37,6 +37,8 @@ local ok, err = xpcall(function()
   check(opened and target_tab ~= nil, "a trusted worktree tab should open: " .. tostring(open_error))
   local target_placeholder = vim.api.nvim_get_current_buf()
   check(#vim.api.nvim_list_tabpages() == initial_tabs + 1, "opening should create exactly one tab")
+  check(tabs.label(original_tab) == "primary", "the launch tab indicator should be named primary")
+  check(tabs.label(target_tab) == "repo-linked", "the linked tab indicator should use its worktree name")
   check(tabs.root() == target_root, "the new tab should own the target workspace root")
   check(vim.fn.getcwd() == target_cwd, "the new tab should use the preserved target tcd")
   check(vim.fn.getcwd(-1, -1) == global_cwd, "tcd must not change the process-global cwd")
@@ -93,6 +95,20 @@ local ok, err = xpcall(function()
     rendered_bufferline:find("[No Name]", 1, true) == nil,
     "Bufferline should not render an unowned placeholder from another tab"
   )
+  check(
+    vim.wait(1000, function()
+      local ok_name, name = pcall(vim.api.nvim_tabpage_get_var, target_tab, "name")
+      return ok_name and name == "repo-linked *"
+    end, 20),
+    "the worktree tab indicator should show a modified marker"
+  )
+  local tab_indicators = require("bufferline.tabpages").get()
+  local target_number = vim.api.nvim_tabpage_get_number(target_tab)
+  check(
+    tab_indicators[target_number].component[2].highlight
+      == require("bufferline.config").get().highlights.tab_selected.hl_group,
+    "the active worktree tab indicator should use Bufferline's selected highlight"
+  )
   check(tabs.buffer_belongs(target_buf), "a target buffer should belong to its worktree tab")
   require("plugins.bufferline")
   local buffer_filter = require("bufferline.config").get().options.custom_filter
@@ -126,8 +142,9 @@ local ok, err = xpcall(function()
 
   -- Three-tab lifecycle: close the middle worktree, reopen it, exercise every
   -- safety blocker, then close the final auxiliary tab and resume sessions.
-  local middle_root = vim.fs.joinpath(temp_root, "repo-middle")
-  local last_root = vim.fs.joinpath(temp_root, "repo-last")
+  local owner_dir = vim.fs.basename(tabs.owner_root)
+  local middle_root = vim.fs.joinpath(temp_root, owner_dir .. "-refill-performance")
+  local last_root = vim.fs.joinpath(temp_root, owner_dir .. "-machine-error")
   vim.fn.mkdir(vim.fs.joinpath(middle_root, ".git"), "p")
   vim.fn.mkdir(vim.fs.joinpath(last_root, ".git"), "p")
   middle_root = vim.uv.fs_realpath(middle_root)
@@ -141,6 +158,8 @@ local ok, err = xpcall(function()
   local opened_last, last_error, last_tab = tabs.open(last_root, last_root, { dashboard = false })
   check(opened_last, "the final worktree tab should open: " .. tostring(last_error))
   check(#vim.api.nvim_list_tabpages() == initial_tabs + 2, "A -> B -> C should create three workspace tabs")
+  check(tabs.label(middle_tab) == "refill-performance", "B should strip the primary repo prefix from its label")
+  check(tabs.label(last_tab) == "machine-error", "C should strip the primary repo prefix from its label")
 
   vim.api.nvim_set_current_tabpage(middle_tab)
   local closed_middle = quit_closes_tab()
