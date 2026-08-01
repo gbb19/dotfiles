@@ -38,6 +38,9 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
   แสดง full branch name ก่อน metadata และ worktree picker ขึ้นด้วย branch ที่ย่อแบบเก็บหัว/ท้ายและจำกัดความกว้าง
   ก่อน metadata โดย worktree picker ห้ามแสดง primary ซ้ำทั้ง role กับชื่อ
   worktree; ทั้งสอง picker ใช้ `●` เป็น marker เดียวกันสำหรับรายการ active
+- dashboard แสดง current Git branch เฉพาะ trusted attached branch โดย resolve
+  แบบ async, omit ใน detached/non-Git/Safe Mode และ refresh เฉพาะ dashboard ที่
+  ยังเปิดอยู่ ห้ามเพิ่ม synchronous Git process ใน startup/render path
 - branch management ใน `<leader>gc` ต้องใช้ async argv, validate ref ก่อนสร้าง/
   rename, recheck modified buffers กับ dirty worktree ที่ execution boundary
   ก่อน create+checkout; delete อนุญาตเฉพาะ local branch ที่ไม่ current/attached

@@ -22,6 +22,12 @@ from either input or normal mode to toggle a compact contextual overlay. It
 shows only the branch or worktree actions owned by this config instead of every
 generic Snacks navigation, history, layout, and preview mapping.
 
+In a trusted Git workspace, the dashboard shows a centered ` branch` line
+above the Neovim version/startup-time footer. Branch discovery is asynchronous,
+long names use the shared Git label compactor, and detached/non-Git/Safe Mode
+workspaces omit the line. An open dashboard refreshes after config-managed
+checkout/create/rename operations and after focus, shell, or directory changes.
+
 | Key | Action |
 |---|---|
 | `<CR>` | Restart Neovim in the selected worktree |

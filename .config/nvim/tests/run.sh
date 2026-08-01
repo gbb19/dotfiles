@@ -21,6 +21,7 @@ for script in \
   tests/snacks_resume.lua \
   tests/snacks_terminal.lua \
   tests/auto_session.lua \
+  tests/dashboard_git.lua \
   tests/worktrees.lua \
   tests/gitsigns.lua \
   tests/diffview_review.lua \

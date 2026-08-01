@@ -12,6 +12,7 @@ if not ok then
   return
 end
 local picker_resume = require("plugins.snacks.resume")
+local dashboard_git = require("plugins.snacks.dashboard_git")
 snacks.setup({
   bigfile = { enabled = true },
   dashboard = {
@@ -37,6 +38,7 @@ snacks.setup({
       { icon = " ", title = "Keymaps", section = "keys", indent = 2, padding = 1 },
       { icon = " ", title = "Recent Files", section = "recent_files", indent = 2, padding = 1 },
       { icon = " ", title = "Projects", section = "projects", indent = 2, padding = 1 },
+      dashboard_git.section,
       function()
         local version = vim.version()
         local stats = { string.format("⚡ Neovim v%d.%d.%d", version.major, version.minor, version.patch) }
@@ -63,6 +65,7 @@ snacks.setup({
   indent = { enabled = true, char = "│", animate = { enabled = false }, scope = { enabled = true } },
   words = { enabled = true },
 })
+dashboard_git.setup()
 
 local function ensure_unfixed_window()
   if vim.bo.filetype == "kulala_result" then

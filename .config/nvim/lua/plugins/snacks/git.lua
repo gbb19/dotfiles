@@ -4,6 +4,7 @@ local M = {}
 local preview_timer = nil
 local ensure_unfixed_window = nil
 local git_help = require("plugins.snacks.git_help")
+local dashboard_git = require("plugins.snacks.dashboard_git")
 
 local help_entries = {
   { key = "<CR>", desc = "Checkout branch or switch to its worktree" },
@@ -176,6 +177,7 @@ function M.open(picker_opts)
         end
         require("plugins.snacks.resume").clear({ "files", "grep" })
         notify("git_branch_created", "Created and checked out · " .. vim.trim(name))
+        dashboard_git.refresh_if_visible()
         if picker and not picker.closed then picker:close() end
         vim.cmd.checktime()
       end)
@@ -208,6 +210,7 @@ function M.open(picker_opts)
           return
         end
         notify("git_branch_renamed", ("%s → %s"):format(item.branch, vim.trim(name)))
+        dashboard_git.refresh_if_visible()
         refresh_local()
       end)
     end)
@@ -303,6 +306,7 @@ function M.open(picker_opts)
       end
       require("plugins.snacks.resume").clear({ "files", "grep" })
       notify("git_branch_checked_out", "Checked out · " .. branch)
+      dashboard_git.refresh_if_visible()
       vim.cmd.checktime()
       local lualine_ok, lualine = pcall(require, "lualine")
       if lualine_ok then pcall(lualine.refresh) end

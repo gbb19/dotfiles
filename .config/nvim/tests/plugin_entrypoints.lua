@@ -4,6 +4,7 @@ local modules = {
   "plugins.snacks.grep",
   "plugins.snacks.git",
   "plugins.snacks.git_help",
+  "plugins.snacks.dashboard_git",
   "plugins.snacks.worktrees",
   "plugins.snacks.terminal",
   "plugins.dap.integrations",
