@@ -28,6 +28,8 @@ local ok, err = xpcall(function()
   vim.fn.writefile({ "dashboard" }, vim.fs.joinpath(temp_root, "README.md"))
   run({ "git", "add", "README.md" }, temp_root)
   run({ "git", "commit", "-q", "-m", "dashboard branch" }, temp_root)
+  local long_branch = "feature/dashboard-displays-the-complete-current-branch-name"
+  run({ "git", "switch", "-q", "-c", long_branch }, temp_root)
   vim.cmd.cd(vim.fn.fnameescape(temp_root))
 
   local section
@@ -36,7 +38,7 @@ local ok, err = xpcall(function()
     return section ~= nil
   end, 20), "dashboard should resolve the current Git branch asynchronously")
   local text = table.concat(vim.tbl_map(function(chunk) return chunk[1] end, section.text))
-  check(text:find("main", 1, true) ~= nil, "dashboard should render the current branch")
+  check(text:find(long_branch, 1, true) ~= nil, "dashboard should render the full current branch name")
   check(section.align == "center", "dashboard branch should be centered")
 
   run({ "git", "switch", "--detach", "-q" }, temp_root)

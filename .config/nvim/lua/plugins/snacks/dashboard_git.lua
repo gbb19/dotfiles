@@ -82,13 +82,12 @@ function M.section()
   if not state.resolved and not state.loading then M.refresh(cwd) end
   if not state.branch then return nil end
 
-  local branch = require("core.git.display").compact(state.branch, 48)
   return {
     align = "center",
     padding = 1,
     text = {
       { " ", hl = "SnacksDashboardIcon" },
-      { branch, hl = "SnacksDashboardDesc" },
+      { state.branch, hl = "SnacksDashboardDesc" },
     },
   }
 end
