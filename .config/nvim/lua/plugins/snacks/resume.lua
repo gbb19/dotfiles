@@ -1,6 +1,14 @@
 local M = {}
 
 M.state = {}
+M.states = {}
+
+local function state_bucket()
+  local root = require("core.workspace_tabs").root() or "__default"
+  M.states[root] = M.states[root] or {}
+  M.state = M.states[root]
+  return M.state
+end
 
 ---Capture the state needed to resume a picker without rerunning its finder.
 ---@param source string
@@ -8,7 +16,7 @@ M.state = {}
 function M.capture(source, picker)
   local is_live = picker.opts and picker.opts.live
   local items = not is_live and ((picker.finder and picker.finder.items) or (picker.list and picker.list.items)) or nil
-  M.state[source] = {
+  state_bucket()[source] = {
     opts = picker.init_opts or {},
     selected = picker:selected({ fallback = false }),
     cursor = picker.list.cursor,
@@ -38,30 +46,29 @@ end
 ---@param source string
 ---@return boolean
 function M.has(source)
-  return M.state[source] ~= nil
+  return state_bucket()[source] ~= nil
 end
 
 ---Discard cached picker state whose results may no longer be valid.
 ---@param sources? string|string[]
 function M.clear(sources)
+  local state = state_bucket()
   if sources == nil then
-    for source in pairs(M.state) do
-      M.state[source] = nil
+    for source in pairs(state) do
+      state[source] = nil
     end
     return
   end
 
   if type(sources) == "string" then sources = { sources } end
-  for _, source in ipairs(sources) do
-    M.state[source] = nil
-  end
+  for _, source in ipairs(sources) do state[source] = nil end
 end
 
 ---Resume a captured picker with its cached items and viewport.
 ---@param source string
 ---@return snacks.Picker|nil
 function M.resume(source)
-  local state = M.state[source]
+  local state = state_bucket()[source]
   if not state then
     return nil
   end

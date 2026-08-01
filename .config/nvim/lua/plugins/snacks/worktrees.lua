@@ -6,6 +6,7 @@ local git_help = require("plugins.snacks.git_help")
 
 local help_entries = {
   { key = "<CR>", desc = "Restart Neovim in the selected worktree" },
+  { key = "<S-CR>", desc = "Open or focus the worktree in a tcd tab" },
   { key = "<C-a>", desc = "Add an existing or new branch worktree" },
   { key = "<C-e>", desc = "Remove a clean inactive worktree" },
   { key = "<C-o>", desc = "Restart and restore the worktree session" },
@@ -63,6 +64,59 @@ local function jump(worktree, context, opts)
   local core = require("core.git.worktrees")
   local ok, err = core.jump(core.workspace_path(worktree, context), opts)
   if not ok then notify("git_worktree_jump_failed", err) end
+end
+
+local function open_tab(worktree, context)
+  if not worktree then return end
+  local core = require("core.git.worktrees")
+  core.context_async(context.cwd, function(refreshed, refresh_error)
+    if not refreshed then
+      notify("git_worktree_jump_failed", refresh_error)
+      return
+    end
+
+    local selected_path = vim.fs.normalize(worktree.path)
+    local current
+    for _, candidate in ipairs(refreshed.worktrees) do
+      if vim.fs.normalize(candidate.path) == selected_path then
+        current = candidate
+        break
+      end
+    end
+    if not current then
+      notify("git_worktree_jump_failed", "selected worktree no longer exists")
+      return
+    end
+
+    local root = vim.uv.fs_realpath(current.path) or vim.fs.normalize(current.path)
+    local target = core.workspace_path(current, refreshed)
+    local security = require("core.workspace_security")
+    local function admit_and_open(opts)
+      local admitted, trust_error = security.admit_root(root, opts)
+      if not admitted then
+        notify("git_worktree_jump_failed", trust_error)
+        return
+      end
+      local opened, open_error = require("core.workspace_tabs").open(root, target)
+      if not opened then notify("git_worktree_jump_failed", open_error) end
+    end
+
+    if security.is_root_trusted(root) then
+      admit_and_open()
+      return
+    end
+
+    vim.ui.select({
+      { label = "Trust once & open tab", opts = { once = true } },
+      { label = "Always trust & open tab", opts = { persist = true } },
+      { label = "Cancel" },
+    }, {
+      prompt = "Trust worktree before opening? · " .. vim.fn.fnamemodify(root, ":~"),
+      format_item = function(choice) return choice.label end,
+    }, function(choice)
+      if choice and choice.opts then admit_and_open(choice.opts) end
+    end)
+  end)
 end
 
 local function with_worktree_name(context, callback)
@@ -179,6 +233,10 @@ local function remove(worktree, context, reopen)
     notify("git_worktree_remove_failed", worktree.primary
       and "the primary worktree cannot be removed"
       or "cannot remove the active worktree")
+    return
+  end
+  if require("core.workspace_tabs").find(worktree.path) then
+    notify("git_worktree_remove_failed", "cannot remove a worktree that is open in a tab")
     return
   end
 
@@ -338,6 +396,9 @@ local function status_chunks(worktree)
   end
 
   if worktree.primary then add("[primary]", "Special") end
+  if require("core.workspace_tabs").find(worktree.path) and not worktree.current then
+    add("[tab]", "DiagnosticInfo")
+  end
   if worktree.locked then add("[locked]", "DiagnosticWarn") end
   if worktree.prunable then add("[prunable]", "DiagnosticWarn") end
   if worktree.status_loading then
@@ -571,6 +632,13 @@ function M.open()
           end)
         end,
       },
+      worktree_open_tab = {
+        desc = "Worktree · Open or focus in a tcd tab",
+        action = function(picker, item)
+          picker:close()
+          vim.schedule(function() open_tab(item and item.worktree, context) end)
+        end,
+      },
       worktree_fetch = {
         desc = "Worktree · Fetch all remotes and prune refs",
         action = function(picker)
@@ -611,6 +679,7 @@ function M.open()
           ["<C-a>"] = { "worktree_add_menu", mode = { "i", "n" } },
           ["<C-e>"] = { "worktree_remove", mode = { "i", "n" } },
           ["<C-o>"] = { "worktree_restore_session", mode = { "i", "n" } },
+          ["<S-CR>"] = { "worktree_open_tab", mode = { "i", "n" } },
           ["<C-r>"] = { "worktree_refresh", mode = { "i", "n" } },
           ["<C-x>"] = { "worktree_maintenance_menu", mode = { "i", "n" } },
           ["?"] = { "worktree_keymaps", mode = { "i", "n" } },
@@ -623,6 +692,7 @@ function M.open()
     end,
   })
   scan_status()
+  return picker
 end
 
 ---@param opts? { ensure_unfixed_window?: function }

@@ -89,46 +89,51 @@ end
 function M.install(overseer, opts)
   opts = opts or {}
   local security = require("core.workspace_security")
-  local root = assert(canonical(opts.root or security.root or vim.fn.getcwd()))
+  local function root()
+    return assert(canonical(opts.root or security.current_root() or security.root or vim.fn.getcwd()))
+  end
   local vs_util = opts.vs_util or require("overseer.vscode.vs_util")
   local variables = opts.variables or require("overseer.vscode.variables")
   if vs_util._dotfiles_workspace_root then return end
-  vs_util._dotfiles_workspace_root = root
+  vs_util._dotfiles_workspace_root = true
 
   vs_util.get_tasks_file = function(cwd, dir)
-    return M.get_tasks_file(cwd, dir, root)
+    return M.get_tasks_file(cwd, dir, root())
   end
 
   local original_precalculate = variables.precalculate_vars
   variables.precalculate_vars = function()
     local values = original_precalculate()
-    values.workspaceFolder = root
-    values.workspaceRoot = root
-    values.workspaceFolderBasename = vim.fs.basename(root)
-    values.fileWorkspaceFolder = root
-    values.cwd = root
+    local active_root = root()
+    values.workspaceFolder = active_root
+    values.workspaceRoot = active_root
+    values.workspaceFolderBasename = vim.fs.basename(active_root)
+    values.fileWorkspaceFolder = active_root
+    values.cwd = active_root
     return values
   end
 
   local original_replace = variables.replace_vars
   variables.replace_vars = function(value, params, precalculated)
+    local active_root = root()
     precalculated = vim.tbl_extend("force", precalculated or {}, {
-      workspaceFolder = root,
-      workspaceRoot = root,
-      workspaceFolderBasename = vim.fs.basename(root),
-      fileWorkspaceFolder = root,
-      cwd = root,
+      workspaceFolder = active_root,
+      workspaceRoot = active_root,
+      workspaceFolderBasename = vim.fs.basename(active_root),
+      fileWorkspaceFolder = active_root,
+      cwd = active_root,
     })
     return original_replace(value, params, precalculated)
   end
 
   overseer.add_template_hook({ module = "^vscode$" }, function(task_defn)
+    local active_root = root()
     local escaped
-    task_defn.cwd, escaped = M.task_cwd(task_defn.cwd, root)
+    task_defn.cwd, escaped = M.task_cwd(task_defn.cwd, active_root)
     if escaped then
       vim.notify_once(
         ("Overseer task cwd escaped the workspace; using %s instead"):format(
-          vim.fn.fnamemodify(root, ":~")
+          vim.fn.fnamemodify(active_root, ":~")
         ),
         vim.log.levels.WARN,
         { title = "Workspace Tasks" }

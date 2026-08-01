@@ -1,0 +1,232 @@
+-- Tab-local workspace registry used by trusted Git worktree tabs.
+
+local M = {
+  owner_root = nil,
+}
+
+local root_var = "workspace_security_root"
+local cwd_var = "workspace_tab_cwd"
+local workspace_for_path
+local set_tab_dir
+
+local function normalize(path)
+  local absolute = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
+  return vim.uv.fs_realpath(absolute) or absolute
+end
+
+local function get_var(tabpage, name)
+  local ok, value = pcall(vim.api.nvim_tabpage_get_var, tabpage, name)
+  return ok and type(value) == "string" and value ~= "" and value or nil
+end
+
+local function set_var(tabpage, name, value)
+  vim.api.nvim_tabpage_set_var(tabpage, name, value)
+end
+
+---@param root string
+---@param opts? { workspace_for_path?: fun(path: string, current_root?: string): string, set_tab_dir?: function }
+function M.initialize(root, opts)
+  M.owner_root = normalize(root)
+  workspace_for_path = opts and opts.workspace_for_path or workspace_for_path
+  set_tab_dir = opts and opts.set_tab_dir or set_tab_dir
+  local tabpage = vim.api.nvim_get_current_tabpage()
+  set_var(tabpage, root_var, M.owner_root)
+  set_var(tabpage, cwd_var, normalize(vim.fn.getcwd()))
+end
+
+---@param tabpage? integer
+---@return string|nil
+function M.root(tabpage)
+  tabpage = tabpage or vim.api.nvim_get_current_tabpage()
+  if not vim.api.nvim_tabpage_is_valid(tabpage) then return nil end
+  return get_var(tabpage, root_var) or M.owner_root
+end
+
+---@param tabpage? integer
+---@return string|nil
+function M.cwd(tabpage)
+  tabpage = tabpage or vim.api.nvim_get_current_tabpage()
+  if not vim.api.nvim_tabpage_is_valid(tabpage) then return nil end
+  return get_var(tabpage, cwd_var)
+end
+
+---@param tabpage integer
+---@param root string
+---@param cwd string
+function M.register(tabpage, root, cwd)
+  set_var(tabpage, root_var, normalize(root))
+  set_var(tabpage, cwd_var, normalize(cwd))
+end
+
+---@param root string
+---@return integer|nil
+function M.find(root)
+  root = normalize(root)
+  for _, tabpage in ipairs(vim.api.nvim_list_tabpages()) do
+    if M.root(tabpage) == root then return tabpage end
+  end
+  return nil
+end
+
+---@param tabpage? integer
+---@return boolean
+function M.is_auxiliary(tabpage)
+  local root = M.root(tabpage)
+  return root ~= nil and M.owner_root ~= nil and root ~= M.owner_root
+end
+
+---@return boolean
+function M.has_auxiliary_tabs()
+  for _, tabpage in ipairs(vim.api.nvim_list_tabpages()) do
+    if M.is_auxiliary(tabpage) then return true end
+  end
+  return false
+end
+
+---@param bufnr integer
+---@return string|nil
+function M.buffer_root(bufnr)
+  if not vim.api.nvim_buf_is_valid(bufnr) then return nil end
+  local assigned = vim.b[bufnr].workspace_security_root
+  if type(assigned) == "string" and assigned ~= "" then return assigned end
+  local name = vim.api.nvim_buf_get_name(bufnr)
+  if name == "" or name:match("^[%a][%w+.-]*://") then return nil end
+  return workspace_for_path and workspace_for_path(name, M.root()) or nil
+end
+
+---@param bufnr integer
+---@param tabpage? integer
+---@return boolean
+function M.buffer_belongs(bufnr, tabpage)
+  local root = M.buffer_root(bufnr)
+  return root == nil or root == M.root(tabpage)
+end
+
+---@return boolean
+function M.has_auxiliary_buffers()
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].buflisted then
+      local root = M.buffer_root(bufnr)
+      if root and M.owner_root and root ~= M.owner_root then return true end
+    end
+  end
+  return false
+end
+
+---@return boolean
+function M.session_is_mixed()
+  return M.has_auxiliary_tabs() or M.has_auxiliary_buffers()
+end
+
+local function changed()
+  vim.schedule(function()
+    pcall(vim.cmd, "redrawtabline")
+    local ok, lualine = pcall(require, "lualine")
+    if ok then pcall(lualine.refresh) end
+    pcall(vim.api.nvim_exec_autocmds, "User", { pattern = "WorkspaceTabChanged" })
+  end)
+end
+
+local function cleanup_orphan_buffers()
+  local modified = 0
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].buflisted then
+      local root = M.buffer_root(bufnr)
+      local visible = #(vim.fn.win_findbuf(bufnr) or {}) > 0
+      if root and root ~= M.owner_root and not M.find(root) and not visible then
+        if vim.bo[bufnr].modified then
+          modified = modified + 1
+        else
+          pcall(vim.api.nvim_buf_delete, bufnr, { force = false })
+        end
+      end
+    end
+  end
+  if modified > 0 then
+    require("core.notify").notify(
+      "worktree_buffers_kept",
+      ("%d modified worktree buffer%s kept; session autosave remains paused"):format(
+        modified,
+        modified == 1 and " was" or "s were"
+      ),
+      { title = "Worktree Tabs" }
+    )
+  end
+end
+
+---@param root string
+---@param cwd string
+---@param opts? { dashboard?: boolean }
+---@return boolean
+---@return string|nil
+---@return integer|nil
+function M.open(root, cwd, opts)
+  root, cwd = normalize(root), normalize(cwd)
+  if vim.fn.isdirectory(root) ~= 1 or vim.fn.isdirectory(cwd) ~= 1 then
+    return false, "target worktree directory does not exist", nil
+  end
+
+  local existing = M.find(root)
+  if existing then
+    vim.api.nvim_set_current_tabpage(existing)
+    if not set_tab_dir then return false, "workspace tab security is not initialized", nil end
+    local ok, err = set_tab_dir(cwd, root)
+    if not ok then return false, err, nil end
+    M.register(existing, root, cwd)
+    changed()
+    return true, nil, existing
+  end
+
+  local source = vim.api.nvim_get_current_tabpage()
+  if not M.session_is_mixed() then
+    local auto_session = package.loaded["auto-session"]
+    if type(auto_session) == "table" and type(auto_session.auto_save_session) == "function" then
+      local saved, save_error = pcall(auto_session.auto_save_session)
+      if not saved then return false, tostring(save_error), nil end
+    end
+  end
+  local created
+  local ok, err = xpcall(function()
+    vim.cmd("tabnew")
+    created = vim.api.nvim_get_current_tabpage()
+    M.register(created, root, cwd)
+    if not set_tab_dir then error("workspace tab security is not initialized") end
+    local changed_cwd, cwd_error = set_tab_dir(cwd, root)
+    if not changed_cwd then error(cwd_error) end
+    if not opts or opts.dashboard ~= false then
+      local snacks_ok, snacks = pcall(require, "snacks")
+      if snacks_ok and snacks.dashboard and type(snacks.dashboard.open) == "function" then
+        snacks.dashboard.open()
+      end
+    end
+  end, debug.traceback)
+  if not ok then
+    if created and vim.api.nvim_tabpage_is_valid(created) then
+      pcall(vim.api.nvim_set_current_tabpage, created)
+      pcall(vim.cmd, "tabclose!")
+    end
+    if vim.api.nvim_tabpage_is_valid(source) then pcall(vim.api.nvim_set_current_tabpage, source) end
+    return false, tostring(err), nil
+  end
+  changed()
+  return true, nil, created
+end
+
+function M.setup()
+  local group = vim.api.nvim_create_augroup("WorkspaceTabs", { clear = true })
+  vim.api.nvim_create_autocmd("TabEnter", {
+    group = group,
+    callback = changed,
+  })
+  vim.api.nvim_create_autocmd("TabClosed", {
+    group = group,
+    callback = function()
+      vim.schedule(function()
+        cleanup_orphan_buffers()
+        changed()
+      end)
+    end,
+  })
+end
+
+return M

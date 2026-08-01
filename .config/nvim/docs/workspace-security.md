@@ -37,6 +37,14 @@ Explicitly changing to a different workspace still restarts Neovim so tooling
 from the old workspace is torn down before the new path is classified.
 `DirChangedPre` preserves the source session before cwd changes.
 
+The worktree manager has one narrower trusted exception: `<leader>gw` then
+`<S-CR>` may register an exact Git worktree root to a native tab and apply
+`tcd`. Registration happens before that tab reads project files, requires an
+explicit process-only or persistent trust decision, and never executes the
+target's project-local configuration in the already-running process. Ordinary
+cross-workspace edits and directory changes still use the isolated/restart
+boundaries below.
+
 Opening a file whose resolved workspace differs from the active workspace takes
 an isolated path instead. The outer process detects it at `BufReadPre`, marks
 the temporary buffer as unlisted `nofile` quarantine so LSP, Tree-sitter,

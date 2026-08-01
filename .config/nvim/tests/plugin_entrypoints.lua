@@ -40,6 +40,8 @@ local modules = {
   "core.project_config",
   "core.git.feature",
   "core.git.worktrees",
+  "core.workspace_tabs",
+  "core.session_guard",
 }
 
 local failures = {}

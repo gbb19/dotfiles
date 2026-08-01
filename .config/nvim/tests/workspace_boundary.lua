@@ -55,6 +55,10 @@ local ok, err = xpcall(function()
   vim.fn.writefile({ "Generated commit message" }, commit_message)
 
   security.root = vim.uv.fs_realpath(worktree)
+  require("core.workspace_tabs").initialize(security.root, {
+    workspace_for_path = security.workspace_for_path,
+    set_tab_dir = security.set_tab_dir,
+  })
   nested_call = nil
   vim.cmd.edit(vim.fn.fnameescape(commit_message))
   local commit_buf = vim.fn.bufnr(commit_message)
@@ -77,6 +81,10 @@ local ok, err = xpcall(function()
   check(nested_call == nil, "the linked-worktree commit message must not launch nested Neovim")
   pcall(vim.api.nvim_buf_delete, commit_buf, { force = true })
   security.root = source_root
+  require("core.workspace_tabs").initialize(source_root, {
+    workspace_for_path = security.workspace_for_path,
+    set_tab_dir = security.set_tab_dir,
+  })
 
   vim.cmd.edit(vim.fn.fnameescape(target))
   local quarantined_buf = vim.fn.bufnr(target)

@@ -93,8 +93,13 @@ function M.section()
 end
 
 function M.setup()
-  vim.api.nvim_create_autocmd({ "FocusGained", "ShellCmdPost", "DirChanged" }, {
+  vim.api.nvim_create_autocmd({ "FocusGained", "ShellCmdPost", "DirChanged", "TabEnter" }, {
     group = vim.api.nvim_create_augroup("SnacksDashboardGit", { clear = true }),
+    callback = M.refresh_if_visible,
+  })
+  vim.api.nvim_create_autocmd("User", {
+    group = "SnacksDashboardGit",
+    pattern = "WorkspaceTabChanged",
     callback = M.refresh_if_visible,
   })
 end

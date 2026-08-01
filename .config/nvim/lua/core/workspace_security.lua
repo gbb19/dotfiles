@@ -14,6 +14,7 @@ local pending_launch_path = nil
 local pending_launch_cwd = nil
 local session_trust = require("core.workspace_security.session")
 local restart
+local trusted_roots = {}
 
 local function normalize(path)
   local absolute = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
@@ -194,7 +195,7 @@ end
 ---@param root? string
 ---@return boolean
 function M.is_git_editor_artifact(path, root)
-  root = normalize(root or M.root or vim.fn.getcwd())
+  root = normalize(root or M.root or M.current_root() or vim.fn.getcwd())
   local dotgit = vim.fs.joinpath(root, ".git")
   local dotgit_stat = vim.uv.fs_stat(dotgit)
   if not dotgit_stat or dotgit_stat.type ~= "file" then return false end
@@ -233,7 +234,7 @@ function M.workspace_for_path(path, current_root)
   local stat = vim.uv.fs_stat(path)
   local directory = stat and stat.type == "directory" and path or vim.fs.dirname(path)
   local root = M.resolve_root(directory)
-  current_root = normalize(current_root or M.root or vim.fn.getcwd())
+  current_root = normalize(current_root or M.current_root() or M.root or vim.fn.getcwd())
 
   if not vim.uv.fs_stat(vim.fs.joinpath(root, ".git")) and is_within(path, current_root) then
     return current_root
@@ -353,6 +354,10 @@ local function enter_global_quarantine()
 end
 
 local function transition_workspace(target_cwd, command)
+  if require("core.workspace_tabs").session_is_mixed() then
+    notify("workspace_restart_failed", "close worktree tabs and their buffers before changing the process workspace")
+    return false
+  end
   local restore_auto_save, session_error = prepare_session_restart()
   if not restore_auto_save then
     notify("workspace_restart_failed", session_error)
@@ -417,12 +422,16 @@ local function register_buffer_boundary()
       end
       if testing then return end
       if is_internal_runtime_path(fullpath) then return end
-      if M.is_git_editor_artifact(fullpath) then
+      local current_root = M.current_root()
+      if M.is_git_editor_artifact(fullpath, current_root) then
         protect_git_editor_artifact(args.buf)
         return
       end
-      local target_root = M.workspace_for_path(fullpath)
-      if target_root == M.root then return end
+      local target_root = M.workspace_for_path(fullpath, current_root)
+      if target_root == current_root then
+        vim.b[args.buf].workspace_security_root = target_root
+        return
+      end
       local source = vim.fn.bufnr("#")
       quarantine_buffer(args.buf)
       if args.event == "BufNewFile" then
@@ -509,6 +518,8 @@ function M.initialize(opts)
   M.root = opts.root and M.resolve_root(opts.root) or launch_root(prefer_cwd)
   local trusted_for_session = session_trust.consume(M.root)
   M.mode, M.reason = classify(M.root, opts, trusted_for_session)
+  trusted_roots = {}
+  if M.mode == "trusted" then trusted_roots[M.root] = M.reason end
   vim.g.workspace_safe_mode = M.mode == "safe"
 
   if M.mode == "safe" then
@@ -517,13 +528,26 @@ function M.initialize(opts)
     vim.o.modeline = false
     vim.g.editorconfig = false
   end
+  require("core.workspace_tabs").initialize(M.root, {
+    workspace_for_path = M.workspace_for_path,
+    set_tab_dir = function(path, root) return M.set_tab_dir(path, root) end,
+  })
   register_buffer_boundary()
   return M.mode
 end
 
 ---@return boolean
-function M.is_trusted()
-  return M.mode == "trusted"
+function M.current_root()
+  local ok, tabs = pcall(require, "core.workspace_tabs")
+  return ok and tabs.root() or M.root
+end
+
+---@param root? string
+---@return boolean
+function M.is_trusted(root)
+  root = normalize(root or M.current_root() or M.root)
+  if M.mode ~= "trusted" then return false end
+  return root == M.root or trusted_roots[root] ~= nil
 end
 
 ---@return boolean
@@ -531,11 +555,41 @@ function M.is_safe()
   return not M.is_trusted()
 end
 
+---@param root string
+---@return boolean
+function M.is_root_trusted(root)
+  root = normalize(root)
+  return testing or M.is_trusted(root) or (vim.env[safe_env] ~= root and M.is_persistently_trusted(root))
+end
+
+---Admit one exact workspace root into this already-trusted Neovim process.
+---@param root string
+---@param opts? { persist?: boolean }
+---@return boolean
+---@return string|nil
+function M.admit_root(root, opts)
+  root = normalize(root)
+  if M.mode ~= "trusted" then return false, "worktree tabs are disabled in Safe Mode" end
+  if vim.env[safe_env] == root then return false, "target workspace is forced into Safe Mode" end
+  if opts and opts.persist then
+    local ok, err = M.set_persistent_trust(root, true)
+    if not ok then return false, err end
+    trusted_roots[root] = "persistent"
+    return true, nil
+  end
+  if not M.is_root_trusted(root) and not (opts and opts.once) then
+    return false, "target workspace is not trusted"
+  end
+  trusted_roots[root] = M.is_persistently_trusted(root) and "persistent" or "tab-session"
+  return true, nil
+end
+
 ---@param bufnr? integer
 ---@return boolean
 function M.is_buffer_allowed(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  return M.is_trusted()
+  local root = vim.api.nvim_buf_is_valid(bufnr) and vim.b[bufnr].workspace_security_root or nil
+  return M.is_trusted(root)
     and vim.api.nvim_buf_is_valid(bufnr)
     and vim.b[bufnr].workspace_security_quarantined ~= true
     and vim.b[bufnr].workspace_security_git_editor_artifact ~= true
@@ -709,10 +763,28 @@ function M.set_current_dir_for_restart(path)
   return true, nil
 end
 
+---Set a tab-local cwd after its exact workspace root has been admitted.
+---@param path string
+---@param root? string
+---@return boolean
+---@return string|nil
+function M.set_tab_dir(path, root)
+  path = normalize(path)
+  root = normalize(root or M.resolve_root(path))
+  if not M.is_trusted(root) then return false, "target workspace is not trusted" end
+  if M.resolve_root(path) ~= root then return false, "target directory escaped its worktree" end
+  managed_directory_change = true
+  local ok, err = pcall(vim.cmd, "tcd " .. vim.fn.fnameescape(path))
+  managed_directory_change = false
+  if not ok then return false, tostring(err) end
+  require("core.workspace_tabs").register(vim.api.nvim_get_current_tabpage(), root, path)
+  return true, nil
+end
+
 function M.setup()
   vim.api.nvim_create_user_command("WorkspaceStatus", function()
     local status = M.is_trusted() and "trusted" or "safe"
-    notify("workspace_status", ("%s · %s"):format(status, vim.fn.fnamemodify(M.root, ":~")))
+    notify("workspace_status", ("%s · %s"):format(status, vim.fn.fnamemodify(M.current_root(), ":~")))
   end, { desc = "Show workspace security status" })
 
   vim.api.nvim_create_user_command("WorkspaceTrustOnce", M.trust_once, {
@@ -745,7 +817,7 @@ function M.setup()
       end
       local requested = normalize(args.file)
       local next_root = M.resolve_root(requested)
-      if next_root == M.root then return end
+      if next_root == M.current_root() then return end
       if has_modified_buffers() then
         enter_global_quarantine()
         notify("workspace_change_pending", "save your buffers, then run :restart")
@@ -754,6 +826,7 @@ function M.setup()
       transition_workspace(requested)
     end,
   })
+  require("core.workspace_tabs").setup()
 end
 
 return M

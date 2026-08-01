@@ -23,6 +23,7 @@ for script in \
   tests/auto_session.lua \
   tests/dashboard_git.lua \
   tests/worktrees.lua \
+  tests/worktree_tabs.lua \
   tests/gitsigns.lua \
   tests/diffview_review.lua \
   tests/overseer_workspace.lua \

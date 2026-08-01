@@ -889,6 +889,9 @@ end
 function M.jump(target, opts)
   if not M.restart_available() then return false, "native :restart requires Neovim 0.12 or newer" end
   if vim.fn.isdirectory(target) ~= 1 then return false, "target directory does not exist" end
+  if require("core.workspace_tabs").session_is_mixed() then
+    return false, "close worktree tabs and their buffers before restarting into another worktree"
+  end
   if has_modified_buffers() then
     return false, "save or discard modified buffers before switching worktrees"
   end

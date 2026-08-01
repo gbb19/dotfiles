@@ -1,6 +1,20 @@
 -- Guard Bufferline actions from replacing plugin-owned or winfixbuf windows.
 
 local M = {}
+local history = {}
+
+local function current_history()
+  local tabpage = vim.api.nvim_get_current_tabpage()
+  history[tabpage] = history[tabpage] or {}
+  return history[tabpage]
+end
+
+local function allowed(bufnr)
+  return type(bufnr) == "number"
+    and bufnr >= 0
+    and vim.api.nvim_buf_is_valid(bufnr)
+    and require("core.workspace_tabs").buffer_belongs(bufnr)
+end
 
 local function route_kulala_result(callback)
   if vim.bo.filetype ~= "kulala_result" then return false end
@@ -43,6 +57,7 @@ end
 
 ---@param bufnr integer
 function M.switch(bufnr)
+  if not allowed(bufnr) then return end
   if route_kulala_result(function() vim.cmd("buffer " .. bufnr) end) then return end
   use_unfixed_window(function() vim.cmd("buffer " .. bufnr) end)
 end
@@ -53,7 +68,28 @@ function M.cycle(command)
     -- A newly created editor already contains the source buffer intended by b#.
     if command ~= "b#" then vim.cmd(command) end
   end) then return end
-  use_unfixed_window(function() vim.cmd(command) end)
+  use_unfixed_window(function()
+    if command == "b#" then
+      local state = current_history()
+      local target = allowed(state.previous) and state.previous or vim.fn.bufnr("#")
+      if allowed(target) then vim.cmd("buffer " .. target) end
+      return
+    end
+    vim.cmd(command)
+  end)
+end
+
+function M.setup()
+  vim.api.nvim_create_autocmd("BufEnter", {
+    group = vim.api.nvim_create_augroup("BufferlineWorkspaceHistory", { clear = true }),
+    callback = function(args)
+      if not vim.bo[args.buf].buflisted or not allowed(args.buf) then return end
+      local state = current_history()
+      if state.current ~= args.buf then
+        state.previous, state.current = state.current, args.buf
+      end
+    end,
+  })
 end
 
 function M.delete()

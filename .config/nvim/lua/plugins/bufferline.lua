@@ -66,12 +66,16 @@ if ok then
         end
         -- Result panes own their navigation/history and should not mix with file buffers.
         local filetype = vim.bo[buf_number].filetype
-        return filetype ~= "database_result" and filetype ~= "kulala_result"
+        return filetype ~= "database_result"
+          and filetype ~= "kulala_result"
+          and require("core.workspace_tabs").buffer_belongs(buf_number)
       end,
 
     },
   })
 end
+
+navigation.setup()
 
 -- Buffer navigation keymaps
 vim.keymap.set("n", "[b", function() navigation.cycle("BufferLineCyclePrev") end, { desc = "Prev Buffer" })

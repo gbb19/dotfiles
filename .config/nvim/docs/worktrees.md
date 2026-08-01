@@ -31,11 +31,40 @@ checkout/create/rename operations and after focus, shell, or directory changes.
 | Key | Action |
 |---|---|
 | `<CR>` | Restart Neovim in the selected worktree |
+| `<S-CR>` | Open or focus the selected worktree in a tab-local `tcd` workspace |
 | `<C-a>` | Add menu: existing branch or new branch + worktree |
 | `<C-e>` | Remove a clean, inactive worktree; keep its branch |
 | `<C-o>` | Restart in the selected worktree and restore that directory's session once |
 | `<C-x>` | Maintenance menu: fetch remotes or preview prune |
 | `<C-r>` | Refresh the worktree list and async status |
+
+`<S-CR>` keeps the current Neovim process and opens the selected worktree in a
+native tab. The tab receives its own canonical workspace root and `tcd`, while
+the process-global cwd remains owned by the launch workspace. Selecting an
+already-open worktree focuses its existing tab instead of creating a duplicate.
+The relative subdirectory preservation used by restart-based jumps also applies
+to worktree tabs.
+
+Linked worktrees retain independent trust identities. An unknown target asks
+for explicit process-only or persistent trust before its tab is created; Safe
+Mode never admits a worktree tab. Target project-local `.nvim.lua`, `.nvimrc`,
+or `.exrc` files are not executed inside the existing process. Use `<CR>` or
+`<C-o>` when the target must start with its own complete project configuration.
+
+Bufferline, the buffer picker, alternate-buffer navigation, and cached
+file/grep picker state are scoped to the active worktree tab. LSP and Gitsigns
+remain buffer-rooted, while the dashboard, lualine, terminals, Git commands,
+and Overseer resolve the active tab workspace. Worktrees open in another tab
+show `[tab]` and cannot be removed.
+
+Auto-session remains owned by the launch workspace. Before the first auxiliary
+tab opens, the launch session gets an ordinary save opportunity. Session save
+and restore are then blocked while an auxiliary tab or listed auxiliary buffer
+exists, preventing one directory session from capturing another worktree.
+Closing a tab wipes its unmodified, hidden worktree buffers; modified buffers
+are kept and continue to pause session persistence until they are saved or
+deleted. Restart-based `<CR>`/`<C-o>` actions likewise require an isolated
+workspace first. Worktree tabs are therefore intentionally ephemeral.
 
 Creation, removal, fetch, prune, and per-worktree status run their Git pipelines
 asynchronously. Neovim remains responsive while Git validates refs, checks out
@@ -195,6 +224,8 @@ or child process.
 
 ### Next
 
+- [x] Open or focus a trusted worktree in a tab-local `tcd` workspace with
+  `<S-CR>` while isolating buffers, picker state, and auto-session ownership.
 - [x] Show dirty/ahead/behind status asynchronously in the picker.
 - [x] Add an explicit fetch action before creating from a remote branch.
 - [x] Add safe `git worktree prune` support with a preview.

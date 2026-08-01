@@ -27,6 +27,7 @@ snacks.setup({
         desc = "Restore Session",
         action = function()
           if not require("core.workspace_security").require_trusted("Project sessions") then return end
+          if not require("core.session_guard").require_isolated("Session restore") then return end
           vim.cmd("AutoSession restore")
         end,
       },

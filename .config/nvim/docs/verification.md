@@ -23,11 +23,14 @@ The suite currently covers:
   preservation, local exclude policy, selectable new-branch bases, async
   dirty/ahead/behind status, fetch, dry-run-first metadata prune with branch
   preservation, create/remove guards, one-shot target-session handoff, and
-  native restart availability. The Git branch picker is also covered for
-  attached-only clean/dirty badges, existing divergence, async refresh,
+  native restart availability, trusted tab-local `tcd` workspaces, tab reuse,
+  process-global cwd preservation, mixed-workspace session guards, workspace-
+  scoped Bufferline visibility, and picker-resume isolation. The Git branch
+  picker is also covered for attached-only clean/dirty badges, existing divergence, async refresh,
   validated local/remote-base creation with dirty guards, rename guards, and
-  merged-only local deletion. Branch/worktree actions use Ctrl-only contracts,
-  with grouped worktree add and maintenance menus and no custom Meta mappings.
+  merged-only local deletion. Branch/worktree actions use Ctrl-only contracts
+  plus the explicit worktree-tab `<S-CR>` action, with grouped worktree add and
+  maintenance menus and no custom Meta mappings.
   Both pickers lead with bounded branch labels; the worktree picker also avoids
   a duplicate primary label, and full details remain in search/preview.
   Gitsigns current-line blame is also covered for the transient missing-path

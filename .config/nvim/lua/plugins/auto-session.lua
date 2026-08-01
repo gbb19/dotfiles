@@ -1,5 +1,6 @@
 if not require("core.workspace_security").require_trusted("Project sessions") then return end
 local restore_worktree_session = require("core.git.worktrees").take_session_restore_request()
+local session_guard = require("core.session_guard")
 
 -- Add auto-session using built-in vim.pack
 vim.pack.add({ "https://github.com/rmagatti/auto-session" })
@@ -59,6 +60,7 @@ if ok then
       "kulala_ws_input",
     },
     pre_save_cmds = {
+      session_guard.pre_save,
       function()
         -- Wipe out generated result buffers before saving a file-oriented session.
         for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
@@ -73,6 +75,9 @@ if ok then
           end
         end
       end,
+    },
+    pre_restore_cmds = {
+      session_guard.pre_restore,
     },
     post_restore_cmds = {
       function()
@@ -97,8 +102,12 @@ if ok then
   })
 
   -- Keymaps for manual session management
-  vim.keymap.set("n", "<leader>sr", "<cmd>AutoSession restore<cr>", { desc = "Restore Session (Current Directory)" })
-  vim.keymap.set("n", "<leader>ss", "<cmd>AutoSession search<cr>", { desc = "Search / Load Session" })
+  vim.keymap.set("n", "<leader>sr", function()
+    if session_guard.require_isolated("Session restore") then vim.cmd("AutoSession restore") end
+  end, { desc = "Restore Session (Current Directory)" })
+  vim.keymap.set("n", "<leader>ss", function()
+    if session_guard.require_isolated("Session search") then vim.cmd("AutoSession search") end
+  end, { desc = "Search / Load Session" })
 
   if restore_worktree_session then
     -- The request includes the canonical target cwd and was consumed above, so

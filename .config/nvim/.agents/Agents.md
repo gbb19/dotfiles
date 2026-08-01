@@ -51,8 +51,9 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
   ชื่อ local branch, ห้าม overwrite branch เดิม และเก็บ recovery tag ไว้
 - current-line blame ของ Gitsigns ต้องถือ Git object ที่ไม่มี `relpath` ระหว่าง
   checkout เป็น stale context และข้าม blame รอบนั้น โดยห้ามซ่อน error อื่น
-- custom actions ใน branch/worktree picker ใช้ Ctrl-only เพราะ terminal อาจดัก
-  Meta; worktree add และ maintenance รวมเป็นเมนูเพื่อลดจำนวน keymap และห้าม
+- custom actions ใน branch/worktree picker ใช้ Ctrl-only ยกเว้น `<S-CR>` สำหรับ
+  worktree tab เพราะ terminal อาจดัก Meta; worktree add และ maintenance รวม
+  เป็นเมนูเพื่อลดจำนวน keymap และห้าม
   นำ Meta mappings กลับมาโดยไม่ตรวจ terminal workflow; title ของ picker ต้อง
   สั้นและใช้ `?` เปิด contextual keymap help ได้ตรงจาก input/normal mode โดย
   แสดงเฉพาะ domain actions ของ branch/worktree แทน generic Snacks mappings
@@ -60,6 +61,14 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
 - การ restore session ตอนสลับ worktree ต้องเป็น explicit, ผูกกับ canonical cwd
   เป้าหมาย, consume ก่อน project config และใช้ครั้งเดียว; Safe Mode ต้องทิ้ง
   request แทนการเก็บไว้ข้าม restart
+- worktree picker ใช้ `<S-CR>` เปิดหรือ focus trusted worktree ใน native tab
+  ด้วย `tcd` โดย preserve relative cwd และห้ามเปลี่ยน global cwd; target ต้องมี
+  trust identity แยก, Safe Mode ห้ามเปิด, และห้าม execute target project config
+  ใน process เดิม Bufferline/buffer picker/picker resume ต้องแยกตาม tab root
+  และ worktree ที่เปิดใน tab ห้าม remove
+- auto-session ยังคงเป็นของ launch workspace และห้าม save/restore เมื่อมี
+  auxiliary worktree tab หรือ listed auxiliary buffer; tab เหล่านี้เป็น
+  ephemeral และ `<CR>`/`<C-o>` แบบ restart ต้องรอจน workspace isolated ก่อน
 - อย่า commit หรือ stage การเปลี่ยนแปลงโดยอัตโนมัติ เว้นแต่ผู้ใช้ร้องขอ
   เมื่อ commit ให้ทำเป็น atomic commit และรวม lockfile เมื่อ plugin เปลี่ยน
 - รักษาการเปลี่ยนแปลงเดิมของผู้ใช้และอย่าแก้ไฟล์นอก scope

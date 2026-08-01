@@ -1,7 +1,12 @@
 local M = {}
 
-local label = ""
-local generation = 0
+local states = {}
+
+local function current_state(cwd)
+  cwd = vim.fs.normalize(cwd or vim.fn.getcwd())
+  states[cwd] = states[cwd] or { label = "", generation = 0 }
+  return states[cwd], cwd
+end
 
 ---Format a compact worktree badge from Git rev-parse output.
 ---@param root string
@@ -32,18 +37,18 @@ end
 ---Return the cached lualine component value.
 ---@return string
 function M.status()
-  return label
+  return current_state().label
 end
 
 ---Resolve worktree state asynchronously and refresh lualine when it changes.
 function M.refresh()
   if require("core.workspace_security").is_safe() then
-    label = ""
+    current_state().label = ""
     return
   end
-  generation = generation + 1
-  local current_generation = generation
-  local cwd = vim.fn.getcwd()
+  local state, cwd = current_state()
+  state.generation = state.generation + 1
+  local current_generation = state.generation
 
   vim.system({
     "git",
@@ -54,7 +59,7 @@ function M.refresh()
     "--abbrev-ref",
     "HEAD",
   }, { cwd = cwd, text = true }, vim.schedule_wrap(function(result)
-    if current_generation ~= generation then return end
+    if current_generation ~= state.generation then return end
 
     local next_label = ""
     if result.code == 0 then
@@ -62,8 +67,8 @@ function M.refresh()
       if #lines >= 3 then next_label = M.format(lines[1], lines[2], lines[3]) end
     end
 
-    if next_label == label then return end
-    label = next_label
+    if next_label == state.label then return end
+    state.label = next_label
     local ok, lualine = pcall(require, "lualine")
     if ok then pcall(lualine.refresh) end
   end))
@@ -71,8 +76,13 @@ end
 
 function M.setup()
   M.refresh()
-  vim.api.nvim_create_autocmd("DirChanged", {
+  vim.api.nvim_create_autocmd({ "DirChanged", "TabEnter" }, {
     group = vim.api.nvim_create_augroup("LualineWorktree", { clear = true }),
+    callback = M.refresh,
+  })
+  vim.api.nvim_create_autocmd("User", {
+    group = "LualineWorktree",
+    pattern = "WorkspaceTabChanged",
     callback = M.refresh,
   })
 end
