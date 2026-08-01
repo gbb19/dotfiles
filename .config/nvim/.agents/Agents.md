@@ -71,7 +71,9 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
   fallback ไปแสดง buffer จาก workspace tab อื่น; placeholder จาก `tabnew` ต้อง
   claim target root ทันที, ไม่แสดงข้าม tab, คง Bufferline ไว้แม้เปิดจาก dashboard
   และ cleanup เมื่อ real file buffer แรกเข้า tab; dashboard ของ worktree tab ต้อง
-  reuse normal placeholder window ห้ามเปิดเป็น float/backdrop ที่ทิ้ง duplicate split
+  reuse normal placeholder window ห้ามเปิดเป็น float/backdrop ที่ทิ้ง duplicate split;
+  `<leader>tq`/`:WorktreeTabClose` ปิดได้เฉพาะ auxiliary tab และต้อง block เมื่อมี
+  modified buffer, running terminal หรือ pending/running Overseer task ของ root นั้น
 - auto-session ยังคงเป็นของ launch workspace และห้าม save/restore เมื่อมี
   auxiliary worktree tab หรือ listed auxiliary buffer; tab เหล่านี้เป็น
   ephemeral และ `<CR>`/`<C-o>` แบบ restart ต้องรอจน workspace isolated ก่อน

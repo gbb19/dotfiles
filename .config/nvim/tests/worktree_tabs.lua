@@ -116,6 +116,92 @@ local ok, err = xpcall(function()
   vim.api.nvim_buf_delete(target_buf, { force = true })
   check(not tabs.session_is_mixed(), "the session guard should clear after auxiliary tabs and buffers are gone")
   check(session_guard.pre_save(), "auto-session saves should resume in an isolated owner workspace")
+
+  -- Three-tab lifecycle: close the middle worktree, reopen it, exercise every
+  -- safety blocker, then close the final auxiliary tab and resume sessions.
+  local middle_root = vim.fs.joinpath(temp_root, "repo-middle")
+  local last_root = vim.fs.joinpath(temp_root, "repo-last")
+  vim.fn.mkdir(vim.fs.joinpath(middle_root, ".git"), "p")
+  vim.fn.mkdir(vim.fs.joinpath(last_root, ".git"), "p")
+  middle_root = vim.uv.fs_realpath(middle_root)
+  last_root = vim.uv.fs_realpath(last_root)
+  check(security.admit_root(middle_root, { once = true }), "the middle worktree should be admitted")
+  check(security.admit_root(last_root, { once = true }), "the final worktree should be admitted")
+
+  local opened_middle, middle_error, middle_tab = tabs.open(middle_root, middle_root, { dashboard = false })
+  check(opened_middle, "the middle worktree tab should open: " .. tostring(middle_error))
+  local middle_placeholder = vim.api.nvim_get_current_buf()
+  local opened_last, last_error, last_tab = tabs.open(last_root, last_root, { dashboard = false })
+  check(opened_last, "the final worktree tab should open: " .. tostring(last_error))
+  check(#vim.api.nvim_list_tabpages() == initial_tabs + 2, "A -> B -> C should create three workspace tabs")
+
+  vim.api.nvim_set_current_tabpage(middle_tab)
+  local closed_middle, close_middle_error = tabs.close_current()
+  check(closed_middle, "safe close should close the middle worktree: " .. tostring(close_middle_error))
+  check(not vim.api.nvim_tabpage_is_valid(middle_tab), "closing B should preserve A and C while removing B")
+  check(vim.api.nvim_tabpage_is_valid(last_tab), "closing the middle tab must preserve the final worktree tab")
+  check(tabs.session_is_mixed(), "auto-session should remain paused while C is still open")
+  check(
+    vim.wait(1000, function() return not vim.api.nvim_buf_is_valid(middle_placeholder) end, 20),
+    "closing the middle tab should clean its hidden placeholder"
+  )
+
+  local reopened_middle, reopen_middle_error, reopened_middle_tab = tabs.open(
+    middle_root,
+    middle_root,
+    { dashboard = false }
+  )
+  check(reopened_middle, "the closed middle worktree should reopen: " .. tostring(reopen_middle_error))
+  local middle_file = vim.fs.joinpath(middle_root, "modified.lua")
+  vim.fn.writefile({ "return true" }, middle_file)
+  local middle_buf = vim.fn.bufadd(middle_file)
+  vim.fn.bufload(middle_buf)
+  vim.bo[middle_buf].buflisted = true
+  vim.b[middle_buf].workspace_security_root = middle_root
+  vim.api.nvim_set_current_buf(middle_buf)
+  vim.bo[middle_buf].modified = true
+  local closed_modified = tabs.close_current()
+  check(not closed_modified, "safe close should refuse a worktree with modified buffers")
+  check(vim.api.nvim_tabpage_is_valid(reopened_middle_tab), "a modified-buffer refusal must preserve the tab")
+  vim.bo[middle_buf].modified = false
+
+  local term_buf = vim.api.nvim_create_buf(true, false)
+  vim.api.nvim_set_current_buf(term_buf)
+  local terminal_job = vim.fn.termopen(vim.o.shell, { cwd = middle_root })
+  vim.b[term_buf].snacks_terminal = { cwd = middle_root }
+  local closed_terminal = tabs.close_current()
+  pcall(vim.fn.jobstop, terminal_job)
+  pcall(vim.fn.jobwait, { terminal_job }, 1000)
+  vim.api.nvim_set_current_buf(middle_buf)
+  if vim.api.nvim_buf_is_valid(term_buf) then vim.api.nvim_buf_delete(term_buf, { force = true }) end
+  check(not closed_terminal, "safe close should refuse a worktree with a running terminal")
+  check(vim.api.nvim_tabpage_is_valid(reopened_middle_tab), "a running-terminal refusal must preserve the tab")
+
+  local previous_overseer = package.loaded["overseer"]
+  package.loaded["overseer"] = {
+    list_tasks = function()
+      return { { cwd = middle_root, is_complete = function() return false end } }
+    end,
+  }
+  local closed_task = tabs.close_current()
+  package.loaded["overseer"] = previous_overseer
+  check(not closed_task, "safe close should refuse a worktree with a pending Overseer task")
+  check(vim.api.nvim_tabpage_is_valid(reopened_middle_tab), "a running-task refusal must preserve the tab")
+
+  local safely_closed_middle, safe_middle_error = tabs.close_current()
+  check(safely_closed_middle, "B should close after all blockers clear: " .. tostring(safe_middle_error))
+  check(vim.api.nvim_tabpage_is_valid(last_tab), "closing reopened B must keep C available")
+  vim.api.nvim_set_current_tabpage(last_tab)
+  local safely_closed_last, safe_last_error = tabs.close_current()
+  check(safely_closed_last, "the final auxiliary tab should close safely: " .. tostring(safe_last_error))
+  check(
+    vim.wait(1000, function() return not tabs.session_is_mixed() end, 20),
+    "closing the final auxiliary tab should clean hidden buffers and unpause sessions"
+  )
+  check(tabs.root() == tabs.owner_root, "closing C should return to launch workspace A")
+  check(session_guard.pre_save(), "auto-session should resume after A is isolated again")
+  local closed_owner = tabs.close_current()
+  check(not closed_owner, "the safe worktree close action must refuse the launch workspace tab")
 end, debug.traceback)
 
 if vim.api.nvim_tabpage_is_valid(original_tab) then vim.api.nvim_set_current_tabpage(original_tab) end

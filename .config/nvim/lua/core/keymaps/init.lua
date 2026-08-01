@@ -14,6 +14,9 @@ vim.keymap.set("n", "<C-l>", "<C-w>l", { desc = "Go to right window" })
 -- Native tab navigation (worktree tabs use the same tabpage primitives)
 vim.keymap.set("n", "[t", "<cmd>tabprevious<CR>", { desc = "Previous Tab" })
 vim.keymap.set("n", "]t", "<cmd>tabnext<CR>", { desc = "Next Tab" })
+vim.keymap.set("n", "<leader>tq", function()
+  require("core.workspace_tabs").close_current()
+end, { desc = "Close Worktree Tab" })
 
 -- Stay in visual mode after indenting
 vim.keymap.set("v", "<", "<gv", { desc = "Indent left and keep selection" })
