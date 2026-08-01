@@ -451,7 +451,7 @@ function M.open()
 
   picker = Snacks.picker({
     source = "git_worktrees",
-    title = "Git Worktrees  <C-a> add · <C-e> remove · <C-o> session · <C-x> maintenance · <C-r> refresh",
+    title = "Git Worktrees  [?] keymaps",
     finder = function()
       local items = {}
       for _, worktree in ipairs(context.worktrees) do
@@ -523,36 +523,36 @@ function M.open()
     end,
     actions = {
       worktree_add_menu = {
-        desc = "Add worktree from existing or new branch",
+        desc = "Worktree · Add from existing or new branch",
         action = function(active_picker) add_menu(active_picker) end,
       },
       worktree_maintenance_menu = {
-        desc = "Fetch remotes or preview worktree prune",
+        desc = "Worktree · Fetch remotes or preview prune",
         action = function(active_picker) maintenance_menu(active_picker) end,
       },
       worktree_add = {
-        desc = "Add worktree from existing branch",
+        desc = "Worktree · Add from existing branch",
         action = function(picker)
           picker:close()
           vim.schedule(function() use_existing(context) end)
         end,
       },
       worktree_new = {
-        desc = "Create new branch and worktree",
+        desc = "Worktree · Create new branch and worktree",
         action = function(picker)
           picker:close()
           vim.schedule(function() create_new(context) end)
         end,
       },
       worktree_primary = {
-        desc = "Go to primary worktree",
+        desc = "Worktree · Go to primary worktree",
         action = function(picker)
           picker:close()
           vim.schedule(function() jump(context.worktrees[1], context) end)
         end,
       },
       worktree_restore_session = {
-        desc = "Go to worktree and restore its session",
+        desc = "Worktree · Go and restore its session",
         action = function(picker, item)
           picker:close()
           vim.schedule(function()
@@ -561,25 +561,25 @@ function M.open()
         end,
       },
       worktree_fetch = {
-        desc = "Fetch all remotes and prune remote refs",
+        desc = "Worktree · Fetch all remotes and prune refs",
         action = function(picker)
           picker:close()
           vim.schedule(function() fetch(context, reopen) end)
         end,
       },
       worktree_prune = {
-        desc = "Preview and prune expired worktree metadata",
+        desc = "Worktree · Preview and prune expired metadata",
         action = function(picker)
           picker:close()
           vim.schedule(function() prune(context, reopen) end)
         end,
       },
       worktree_refresh = {
-        desc = "Refresh worktrees and status",
+        desc = "Worktree · Refresh worktrees and status",
         action = function() refresh_context() end,
       },
       worktree_remove = {
-        desc = "Remove worktree",
+        desc = "Worktree · Remove clean inactive worktree",
         action = function(picker, item)
           picker:close()
           vim.schedule(function()
@@ -596,6 +596,7 @@ function M.open()
           ["<C-o>"] = { "worktree_restore_session", mode = { "i", "n" } },
           ["<C-r>"] = { "worktree_refresh", mode = { "i", "n" } },
           ["<C-x>"] = { "worktree_maintenance_menu", mode = { "i", "n" } },
+          ["?"] = { "toggle_help_input", mode = { "i", "n" } },
         },
       },
     },

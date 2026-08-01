@@ -302,7 +302,7 @@ function M.open(picker_opts)
   mark_loading()
   local config = vim.tbl_deep_extend("force", {
       source = "git_branches",
-      title = "Git Branches  <CR> checkout · <C-a> new · <C-e> rename · <C-o> recover · <C-x> delete · <C-r> fetch/refresh",
+      title = "Git Branches  [?] keymaps",
       finder = function(_, ctx)
         local root = ctx:git_root()
         local branches = git_branches.list(root)
@@ -384,23 +384,23 @@ function M.open(picker_opts)
       end,
       actions = {
         git_branch_create = {
-          desc = "Create and checkout branch from selection",
+          desc = "Branch · Create and checkout from selection",
           action = function(_, item) create_branch(item) end,
         },
         git_branch_rename = {
-          desc = "Rename selected local branch",
+          desc = "Branch · Rename selected local branch",
           action = function(_, item) rename_branch(item) end,
         },
         git_branch_safe_delete = {
-          desc = "Safely delete selected local branch",
+          desc = "Branch · Delete selected local branch",
           action = function(_, item) delete_branch(item) end,
         },
         git_branch_recover = {
-          desc = "Recover a local branch from an archive tag",
+          desc = "Branch · Recover from an archive tag",
           action = recover_branch,
         },
         git_branches_refresh = {
-          desc = "Fetch remotes and refresh branches/worktree status",
+          desc = "Branch · Fetch remotes and refresh status",
           action = fetch_and_refresh,
         },
       },
@@ -412,6 +412,7 @@ function M.open(picker_opts)
             ["<C-o>"] = { "git_branch_recover", mode = { "i", "n" } },
             ["<C-r>"] = { "git_branches_refresh", mode = { "i", "n" } },
             ["<C-x>"] = { "git_branch_safe_delete", mode = { "i", "n" } },
+            ["?"] = { "toggle_help_input", mode = { "i", "n" } },
           },
         },
       },

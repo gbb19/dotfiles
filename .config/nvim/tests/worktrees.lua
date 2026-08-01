@@ -464,6 +464,12 @@ local ok, err = xpcall(function()
   check(picker_opened, "Git branch picker should open: " .. tostring(opened_picker))
   check(opened_picker == fake_picker and picker_config ~= nil, "Git branch picker should return its picker")
   check(picker_fetch_called, "Git branch picker should fetch remote refs when it opens")
+  check(picker_config.title == "Git Branches  [?] keymaps", "Git branch picker should keep its title compact")
+  check(
+    picker_config.win.input.keys["?"][1] == "toggle_help_input"
+      and vim.tbl_contains(picker_config.win.input.keys["?"].mode, "i"),
+    "Git branch picker should open keymap help directly from input mode"
+  )
   check(
     picker_config.win.input.keys["<C-r>"][1] == "git_branches_refresh",
     "Git branch picker should expose async branch/status refresh"
@@ -478,6 +484,10 @@ local ok, err = xpcall(function()
     check(
       picker_config.win.input.keys[key][1] == action and picker_config.actions[action] ~= nil,
       ("Git branch picker should bind %s to %s"):format(key, action)
+    )
+    check(
+      vim.startswith(picker_config.actions[action].desc, "Branch · "),
+      ("Git branch help should group %s as a branch action"):format(action)
     )
   end
   check(
@@ -563,6 +573,15 @@ local ok, err = xpcall(function()
   local worktree_picker_opened, worktree_picker_error = pcall(worktree_picker.open)
   Snacks.picker = original_picker
   check(worktree_picker_opened, "Worktree picker should open: " .. tostring(worktree_picker_error))
+  check(
+    worktree_picker_config.title == "Git Worktrees  [?] keymaps",
+    "Git worktree picker should keep its title compact"
+  )
+  check(
+    worktree_picker_config.win.input.keys["?"][1] == "toggle_help_input"
+      and vim.tbl_contains(worktree_picker_config.win.input.keys["?"].mode, "i"),
+    "Git worktree picker should open keymap help directly from input mode"
+  )
   local worktree_action_keys = {
     ["<C-a>"] = "worktree_add_menu",
     ["<C-e>"] = "worktree_remove",
@@ -575,6 +594,10 @@ local ok, err = xpcall(function()
       worktree_picker_config.win.input.keys[key][1] == action
         and worktree_picker_config.actions[action] ~= nil,
       ("Worktree picker should bind %s to %s"):format(key, action)
+    )
+    check(
+      vim.startswith(worktree_picker_config.actions[action].desc, "Worktree · "),
+      ("Git worktree help should group %s as a worktree action"):format(action)
     )
   end
   for _, key in ipairs({ "<M-a>", "<M-c>", "<M-d>", "<M-f>", "<M-n>", "<M-p>", "<M-r>", "<M-s>", "<M-x>" }) do
