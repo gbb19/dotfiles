@@ -45,7 +45,12 @@ already-open worktree focuses its existing tab instead of creating a duplicate.
 The relative subdirectory preservation used by restart-based jumps also applies
 to worktree tabs. Use `]t` and `[t` to move to the next and previous native tab.
 When more than one tab is open, Bufferline shows numbered tab indicators on its
-right edge and highlights the active tab.
+right edge and highlights the active tab. A new worktree tab owns its temporary
+workspace placeholder immediately, so it cannot appear as `[No Name]` in another
+tab. Its dashboard reuses that tab's normal window instead of opening a floating
+editor/backdrop pair, so the placeholder cannot remain exposed as a one-line
+split after selecting a file. Bufferline remains visible, and the placeholder is
+removed after the first real file buffer enters that tab.
 
 Linked worktrees retain independent trust identities. An unknown target asks
 for explicit process-only or persistent trust before its tab is created; Safe
@@ -57,7 +62,9 @@ Bufferline, the buffer picker, alternate-buffer navigation, and cached
 file/grep picker state are scoped to the active worktree tab. LSP and Gitsigns
 remain buffer-rooted, while the dashboard, lualine, terminals, Git commands,
 and Overseer resolve the active tab workspace. Worktrees open in another tab
-show `[tab]` and cannot be removed.
+show `[tab]` and cannot be removed. Deleting the last listed file buffer in a
+worktree tab creates a root-owned empty buffer; it never reveals a buffer from
+another worktree tab as the replacement.
 
 Auto-session remains owned by the launch workspace. Before the first auxiliary
 tab opens, the launch session gets an ordinary save opportunity. Session save

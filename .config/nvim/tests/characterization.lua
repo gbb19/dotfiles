@@ -59,6 +59,7 @@ check(
   "Bufferline should show native tab indicators when multiple workspace tabs are open"
 )
 local source_for_result = vim.api.nvim_create_buf(true, false)
+vim.b[source_for_result].workspace_security_root = require("core.workspace_tabs").root()
 vim.cmd("tabnew")
 local locked_result = vim.api.nvim_get_current_buf()
 vim.bo[locked_result].filetype = "kulala_result"
@@ -95,6 +96,7 @@ check(
 )
 
 local click_target = vim.api.nvim_create_buf(true, false)
+vim.b[click_target].workspace_security_root = require("core.workspace_tabs").root()
 vim.api.nvim_set_current_win(locked_result_win)
 vim.wo[locked_result_win].winfixbuf = false
 if type(left_mouse_command) == "function" then left_mouse_command(click_target) end
@@ -142,6 +144,43 @@ vim.wo[locked_result_win].winfixbuf = false
 vim.cmd("tabclose!")
 if vim.api.nvim_buf_is_valid(click_target) then vim.api.nvim_buf_delete(click_target, { force = true }) end
 vim.api.nvim_buf_delete(source_for_result, { force = true })
+
+-- Deleting the final buffer in one worktree tab must not reveal a listed
+-- buffer owned by another worktree tab through Snacks' global MRU fallback.
+local workspace_tabs = require("core.workspace_tabs")
+local original_tab = vim.api.nvim_get_current_tabpage()
+local original_buf = vim.api.nvim_get_current_buf()
+local owner_root = workspace_tabs.root(original_tab)
+local owner_buf = vim.api.nvim_create_buf(true, false)
+vim.b[owner_buf].workspace_security_root = owner_root
+vim.api.nvim_set_current_buf(owner_buf)
+vim.cmd("tabnew")
+local isolated_tab = vim.api.nvim_get_current_tabpage()
+local tab_seed = vim.api.nvim_get_current_buf()
+local isolated_root = owner_root .. "-buffer-delete-test"
+workspace_tabs.register(isolated_tab, isolated_root, isolated_root)
+local isolated_buf = vim.api.nvim_create_buf(true, false)
+vim.b[isolated_buf].workspace_security_root = isolated_root
+vim.api.nvim_set_current_buf(isolated_buf)
+local delete_isolated = keymap("n", " bd")
+if delete_isolated and type(delete_isolated.callback) == "function" then delete_isolated.callback() end
+local replacement_buf = vim.api.nvim_get_current_buf()
+check(
+  not vim.bo[isolated_buf].buflisted,
+  "deleting the final worktree buffer should remove the requested buffer"
+)
+check(replacement_buf ~= owner_buf, "deleting the final worktree buffer must not reveal another tab's buffer")
+check(
+  workspace_tabs.buffer_root(replacement_buf) == isolated_root,
+  "the replacement scratch buffer should remain owned by the active worktree tab"
+)
+vim.cmd("tabclose!")
+vim.api.nvim_set_current_buf(original_buf)
+for _, bufnr in ipairs({ owner_buf, isolated_buf, replacement_buf, tab_seed }) do
+  if vim.api.nvim_buf_is_valid(bufnr) and bufnr ~= original_buf then
+    pcall(vim.api.nvim_buf_delete, bufnr, { force = true })
+  end
+end
 
 local commands = vim.api.nvim_get_commands({})
 for _, command in ipairs({

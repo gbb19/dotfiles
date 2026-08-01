@@ -55,6 +55,12 @@ if ok then
         style = "none",                -- Disable the highlighted color bar on the active tab
       },
       modified_icon = "*",             -- Use clean asterisk '*' instead of circle icons for unsaved files
+      name_formatter = function(buf)
+        if vim.b[buf.bufnr].workspace_tab_placeholder == true then
+          local root = require("core.workspace_tabs").buffer_root(buf.bufnr)
+          return root and vim.fs.basename(root) or "Workspace"
+        end
+      end,
       left_mouse_command = navigation.switch,
       groups = {
         items = {

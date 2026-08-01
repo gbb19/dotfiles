@@ -9,6 +9,19 @@ local cwd_var = "workspace_tab_cwd"
 local workspace_for_path
 local set_tab_dir
 
+local function claim_blank_buffer(bufnr, root)
+  if not root
+    or not vim.api.nvim_buf_is_valid(bufnr)
+    or not vim.bo[bufnr].buflisted
+    or vim.bo[bufnr].buftype ~= ""
+    or vim.api.nvim_buf_get_name(bufnr) ~= ""
+  then
+    return
+  end
+  local assigned = vim.b[bufnr].workspace_security_root
+  if type(assigned) ~= "string" or assigned == "" then vim.b[bufnr].workspace_security_root = root end
+end
+
 local function normalize(path)
   local absolute = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
   return vim.uv.fs_realpath(absolute) or absolute
@@ -32,6 +45,7 @@ function M.initialize(root, opts)
   local tabpage = vim.api.nvim_get_current_tabpage()
   set_var(tabpage, root_var, M.owner_root)
   set_var(tabpage, cwd_var, normalize(vim.fn.getcwd()))
+  claim_blank_buffer(vim.api.nvim_get_current_buf(), M.owner_root)
 end
 
 ---@param tabpage? integer
@@ -99,7 +113,16 @@ end
 ---@return boolean
 function M.buffer_belongs(bufnr, tabpage)
   local root = M.buffer_root(bufnr)
-  return root == nil or root == M.root(tabpage)
+  if root ~= nil then return root == M.root(tabpage) end
+
+  -- Unowned transient buffers are local only while they are visible in the
+  -- requested tab. Hidden unnamed buffers must never leak across workspaces.
+  tabpage = tabpage or vim.api.nvim_get_current_tabpage()
+  if not vim.api.nvim_tabpage_is_valid(tabpage) then return false end
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tabpage)) do
+    if vim.api.nvim_win_get_buf(win) == bufnr then return true end
+  end
+  return false
 end
 
 ---@return boolean
@@ -190,13 +213,23 @@ function M.open(root, cwd, opts)
     vim.cmd("tabnew")
     created = vim.api.nvim_get_current_tabpage()
     M.register(created, root, cwd)
+    local placeholder = vim.api.nvim_get_current_buf()
+    vim.b[placeholder].workspace_security_root = root
+    vim.b[placeholder].workspace_tab_placeholder = true
+    -- Bufferline is normally file-lazy. Worktree tabs can be opened directly
+    -- from the dashboard, so load it here and restore the shared tabline.
+    pcall(require, "plugins.bufferline")
+    vim.o.showtabline = 2
     if not set_tab_dir then error("workspace tab security is not initialized") end
     local changed_cwd, cwd_error = set_tab_dir(cwd, root)
     if not changed_cwd then error(cwd_error) end
     if not opts or opts.dashboard ~= false then
       local snacks_ok, snacks = pcall(require, "snacks")
       if snacks_ok and snacks.dashboard and type(snacks.dashboard.open) == "function" then
-        snacks.dashboard.open()
+        -- A manual dashboard defaults to a floating window with a backdrop.
+        -- Reuse this tab's normal placeholder window instead so opening a file
+        -- cannot leave the placeholder exposed as a one-line split underneath.
+        snacks.dashboard.open({ buf = placeholder, win = vim.api.nvim_get_current_win() })
       end
     end
   end, debug.traceback)
@@ -214,6 +247,31 @@ end
 
 function M.setup()
   local group = vim.api.nvim_create_augroup("WorkspaceTabs", { clear = true })
+  vim.api.nvim_create_autocmd("BufEnter", {
+    group = group,
+    callback = function(args)
+      local root = M.root()
+      claim_blank_buffer(args.buf, root)
+      if vim.b[args.buf].workspace_tab_placeholder == true
+        or not vim.bo[args.buf].buflisted
+        or vim.bo[args.buf].buftype ~= ""
+        or M.buffer_root(args.buf) ~= root
+      then
+        return
+      end
+      vim.schedule(function()
+        for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+          if vim.api.nvim_buf_is_valid(bufnr)
+            and vim.b[bufnr].workspace_tab_placeholder == true
+            and M.buffer_root(bufnr) == root
+            and #(vim.fn.win_findbuf(bufnr) or {}) == 0
+          then
+            pcall(vim.api.nvim_buf_delete, bufnr, { force = true })
+          end
+        end
+      end)
+    end,
+  })
   vim.api.nvim_create_autocmd("TabEnter", {
     group = group,
     callback = changed,

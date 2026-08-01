@@ -26,8 +26,9 @@ local ok, err = xpcall(function()
   check(admitted, "explicit tab-session trust should admit a target: " .. tostring(admit_error))
   check(security.is_trusted(target_root), "the admitted root should be trusted for this process")
 
-  local opened, open_error, target_tab = tabs.open(target_root, target_cwd, { dashboard = false })
+  local opened, open_error, target_tab = tabs.open(target_root, target_cwd)
   check(opened and target_tab ~= nil, "a trusted worktree tab should open: " .. tostring(open_error))
+  local target_placeholder = vim.api.nvim_get_current_buf()
   check(#vim.api.nvim_list_tabpages() == initial_tabs + 1, "opening should create exactly one tab")
   check(tabs.root() == target_root, "the new tab should own the target workspace root")
   check(vim.fn.getcwd() == target_cwd, "the new tab should use the preserved target tcd")
@@ -36,6 +37,21 @@ local ok, err = xpcall(function()
   check(tabs.session_is_mixed(), "an auxiliary worktree tab should pause directory-owned sessions")
   check(not session_guard.pre_save(), "auto-session saves should be rejected while worktree tabs are open")
   check(not session_guard.pre_restore(), "auto-session restores should be rejected while worktree tabs are open")
+  check(vim.o.showtabline == 2, "opening a worktree tab should keep Bufferline visible")
+  local normal_windows = vim.tbl_filter(function(win)
+    return vim.api.nvim_win_get_config(win).relative == ""
+  end, vim.api.nvim_tabpage_list_wins(target_tab))
+  check(#normal_windows == 1, "the worktree dashboard should reuse the tab's only normal window")
+  check(
+    vim.api.nvim_win_get_config(vim.api.nvim_get_current_win()).relative == ""
+      and vim.bo.filetype == "snacks_dashboard",
+    "the worktree dashboard must not open as a floating editor above the placeholder"
+  )
+  check(
+    vim.b[target_placeholder].workspace_tab_placeholder == true
+      and tabs.buffer_root(target_placeholder) == target_root,
+    "the new tab placeholder should be owned by the target workspace"
+  )
 
   local reopened, reopen_error, reused_tab = tabs.open(target_root, target_root, { dashboard = false })
   check(reopened, "an existing worktree tab should be reusable: " .. tostring(reopen_error))
@@ -56,6 +72,20 @@ local ok, err = xpcall(function()
   vim.b[target_buf].workspace_security_root = target_root
   vim.b[clean_target_buf].workspace_security_root = target_root
   vim.bo[target_buf].modified = true
+  vim.api.nvim_set_current_buf(target_buf)
+  check(
+    vim.wait(1000, function() return not vim.api.nvim_buf_is_valid(target_placeholder) end, 20),
+    "entering the first real worktree buffer should remove the tab placeholder"
+  )
+  local rendered_bufferline = _G.nvim_bufferline()
+  check(
+    rendered_bufferline:find("tracked.lua", 1, true) ~= nil,
+    "Bufferline should render the real file opened from the worktree dashboard"
+  )
+  check(
+    rendered_bufferline:find("[No Name]", 1, true) == nil,
+    "Bufferline should not render an unowned placeholder from another tab"
+  )
   check(tabs.buffer_belongs(target_buf), "a target buffer should belong to its worktree tab")
   require("plugins.bufferline")
   local buffer_filter = require("bufferline.config").get().options.custom_filter
@@ -68,6 +98,7 @@ local ok, err = xpcall(function()
   check(tabs.root() == tabs.owner_root, "returning should restore the owner workspace context")
   check(not tabs.buffer_belongs(target_buf), "the owner tab should reject auxiliary worktree buffers")
   check(not buffer_filter(target_buf), "Bufferline should hide auxiliary buffers from the owner tab")
+  check(not buffer_filter(target_placeholder), "Bufferline should hide the target placeholder from the owner tab")
   check(not resume.has("files"), "picker resume state should be namespaced by workspace root")
   check(vim.fn.getcwd() == original_cwd, "the owner tab cwd should remain unchanged")
 

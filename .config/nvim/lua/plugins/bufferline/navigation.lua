@@ -16,6 +16,76 @@ local function allowed(bufnr)
     and require("core.workspace_tabs").buffer_belongs(bufnr)
 end
 
+local function normal_buffer(bufnr)
+  if not vim.api.nvim_buf_is_valid(bufnr) or not vim.bo[bufnr].buflisted then return false end
+  local filetype = vim.bo[bufnr].filetype
+  return vim.bo[bufnr].buftype == "" and filetype ~= "database_result" and filetype ~= "kulala_result"
+end
+
+local function visible_in_tab(bufnr, tabpage)
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tabpage)) do
+    if vim.api.nvim_win_get_buf(win) == bufnr then return true end
+  end
+  return false
+end
+
+local function replacement_for(tabpage, target)
+  local tabs = require("core.workspace_tabs")
+  local root = tabs.root(tabpage)
+  local candidates = {}
+  for _, info in ipairs(vim.fn.getbufinfo({ buflisted = 1 })) do
+    local bufnr = info.bufnr
+    if bufnr ~= target and normal_buffer(bufnr) then
+      local buffer_root = tabs.buffer_root(bufnr)
+      -- An unnamed buffer without an assigned root is only eligible while it
+      -- is already visible in this tab. This keeps scratch buffers from being
+      -- treated as process-global replacements.
+      if buffer_root == root or (buffer_root == nil and visible_in_tab(bufnr, tabpage)) then
+        candidates[#candidates + 1] = info
+      end
+    end
+  end
+  table.sort(candidates, function(a, b) return (a.lastused or 0) > (b.lastused or 0) end)
+  if candidates[1] then return candidates[1].bufnr, false end
+
+  local scratch = vim.api.nvim_create_buf(true, false)
+  if root then vim.b[scratch].workspace_security_root = root end
+  return scratch, true
+end
+
+local function workspace_safe_delete()
+  local target = vim.api.nvim_get_current_buf()
+  local created = {}
+  local replacements = {}
+
+  -- Snacks.bufdelete chooses from every listed buffer in the process. Prime
+  -- each affected window's alternate buffer with one owned by that window's
+  -- workspace so its global fallback cannot leak another tab's buffer.
+  for _, win in ipairs(vim.fn.win_findbuf(target)) do
+    local tabpage = vim.api.nvim_win_get_tabpage(win)
+    local replacement = replacements[tabpage]
+    if not replacement then
+      local was_created
+      replacement, was_created = replacement_for(tabpage, target)
+      replacements[tabpage] = replacement
+      if was_created then created[#created + 1] = replacement end
+    end
+    vim.api.nvim_win_set_buf(win, replacement)
+    vim.api.nvim_win_set_buf(win, target)
+  end
+
+  local ok, err = pcall(Snacks.bufdelete, { buf = target })
+  local deleted = not vim.api.nvim_buf_is_valid(target) or not vim.bo[target].buflisted
+  if not deleted then
+    -- The user cancelled the modified-buffer prompt. Remove any placeholder
+    -- that was created solely for this attempted deletion.
+    for _, bufnr in ipairs(created) do
+      if vim.api.nvim_buf_is_valid(bufnr) then pcall(vim.api.nvim_buf_delete, bufnr, { force = true }) end
+    end
+  end
+  if not ok then error(err) end
+end
+
 local function route_kulala_result(callback)
   if vim.bo.filetype ~= "kulala_result" then return false end
   local win = require("plugins.kulala.results").ensure_editor_window()
@@ -93,11 +163,11 @@ function M.setup()
 end
 
 function M.delete()
-  if route_kulala_result(function() Snacks.bufdelete() end) then return end
+  if route_kulala_result(workspace_safe_delete) then return end
 
   local current_win = vim.api.nvim_get_current_win()
   if not vim.wo[current_win].winfixbuf then
-    Snacks.bufdelete()
+    workspace_safe_delete()
     return
   end
 
@@ -109,7 +179,7 @@ function M.delete()
       and vim.api.nvim_win_get_config(win).relative == ""
     then
       vim.api.nvim_set_current_win(win)
-      Snacks.bufdelete()
+      workspace_safe_delete()
       return
     end
   end
@@ -118,7 +188,7 @@ function M.delete()
   -- can choose its replacement buffer without triggering E1513.
   local target_buf = vim.api.nvim_win_get_buf(current_win)
   vim.wo[current_win].winfixbuf = false
-  local ok, err = pcall(Snacks.bufdelete)
+  local ok, err = pcall(workspace_safe_delete)
   if vim.api.nvim_win_is_valid(current_win) and vim.api.nvim_win_get_buf(current_win) == target_buf then
     vim.wo[current_win].winfixbuf = true
   end
