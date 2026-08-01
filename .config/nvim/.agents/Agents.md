@@ -393,10 +393,12 @@ static caching, live non-caching, cursor restoration และ clear-search beha
 และ auxiliary worktree tabs ใช้ declarative JSON ที่ไม่มี Ex commands และเก็บ
 ทั้ง visible split layout และ listed regular file buffers ใต้ canonical root;
 hidden buffers ต้อง restore กลับเป็น loaded/listed เพื่อให้กลับเข้า Bufferline
-โดยไม่สร้าง window เพิ่ม ส่วน unnamed, terminal, Kulala, database results, picker
+โดยไม่สร้าง window เพิ่ม และ Bufferline pins ต้อง persist ด้วย relative path
+พร้อม restore แบบ exact เฉพาะ buffers ของ workspace นั้น ส่วน unnamed, terminal, Kulala, database results, picker
 และ plugin `nofile` buffers ต้องถูก omit โดยไม่ต้องปิดหรือ mutate ระหว่าง save
 Dashboard/empty tab ต้องรักษา snapshot ที่มีประโยชน์เดิม และ schema ใหม่ต้องยัง
-อ่าน layout-only session version 1 ได้
+อ่าน layout-only session version 1 กับ buffer-list session version 2 ได้ โดย
+legacy restore ต้องไม่เขียนทับ process-local pin state
 
 Restore ต้อง preflight state ทั้งก้อนก่อนเปลี่ยน UI, refuse modified buffers,
 running terminals และ active Overseer tasks, restore nested splits/cursor/view/cwd

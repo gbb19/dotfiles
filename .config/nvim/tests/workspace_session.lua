@@ -1,6 +1,7 @@
 local security = require("core.workspace_security")
 local tabs = require("core.workspace_tabs")
 local session = require("core.workspace_session")
+local pins = require("plugins.bufferline.pins")
 local assertions = 0
 
 local function check(condition, message)
@@ -84,6 +85,8 @@ local ok, err = xpcall(function()
   vim.fn.bufload(hidden_buf)
   vim.bo[hidden_buf].buflisted = true
   vim.b[hidden_buf].workspace_security_root = target_root
+  check(pins.set(hidden_buf, true), "the hidden-buffer fixture should be pinnable")
+  check(pins.is_pinned(hidden_buf), "the hidden-buffer fixture should start pinned")
   check(#vim.fn.win_findbuf(hidden_buf) == 0, "the hidden-buffer fixture should not occupy a window")
   check(security.set_tab_dir(target_cwd, target_root), "the session should preserve a tab-local subdirectory")
 
@@ -95,7 +98,7 @@ local ok, err = xpcall(function()
   check(state_stat.mode % 512 == 384, "the state file should be private (0600)")
   local encoded = table.concat(vim.fn.readfile(state_path, "b"), "\n")
   local decoded = vim.json.decode(encoded)
-  check(decoded.version == 2 and decoded.root == target_root, "state should bind its schema to the canonical root")
+  check(decoded.version == 3 and decoded.root == target_root, "state should bind its schema to the canonical root")
   check(decoded.cwd == "packages/app", "state should store cwd relative to the worktree")
   check(decoded.layout.kind == "row", "state should preserve the outer vertical split")
   check(decoded.layout.children[2].kind == "col", "state should preserve the nested horizontal split")
@@ -108,6 +111,7 @@ local ok, err = xpcall(function()
     vim.deep_equal(buffer_paths, { "a.lua", "b.lua", "c.lua", "d.lua" }),
     "state should include visible and hidden listed workspace buffers"
   )
+  check(vim.deep_equal(decoded.pinned, { "d.lua" }), "state should persist pinned buffers by relative path")
   check(
     first_leaf(decoded.layout).width == nil and first_leaf(decoded.layout).height == nil,
     "state should not persist UI-specific absolute window dimensions"
@@ -115,7 +119,9 @@ local ok, err = xpcall(function()
   check(not encoded:find("%-%- a%.lua line"), "state must not persist file contents")
 
   local tabs_before = vim.api.nvim_list_tabpages()
-  vim.api.nvim_buf_delete(hidden_buf, { force = true })
+  check(pins.delete(hidden_buf, { force = true }), "deleting a pinned buffer should clean its runtime pin safely")
+  local stale_pin_buf = vim.fn.bufnr(vim.fs.joinpath(target_root, "a.lua"))
+  check(pins.set(stale_pin_buf, true), "the stale pin fixture should be pinnable")
   vim.cmd("only")
   vim.cmd("enew")
   vim.b.workspace_security_root = target_root
@@ -146,6 +152,8 @@ local ok, err = xpcall(function()
     "restore should reload hidden listed buffers"
   )
   check(#vim.fn.win_findbuf(restored_hidden) == 0, "restored hidden buffers should not alter the saved split layout")
+  check(pins.is_pinned(restored_hidden), "restore should recover a hidden buffer's pinned state")
+  check(not pins.is_pinned(stale_pin_buf), "restore should remove a stale pin absent from the saved workspace state")
   local buffer_filter = require("bufferline.config").get().options.custom_filter
   check(
     buffer_filter(restored_hidden),
@@ -195,6 +203,19 @@ local ok, err = xpcall(function()
   local buffer_traversal = session.restore({ quiet = true })
   check(not buffer_traversal, "a traversal path in the hidden buffer list should fail before UI mutation")
 
+  tampered = vim.deepcopy(valid_state)
+  tampered.pinned[1] = "../outside.lua"
+  vim.fn.writefile({ vim.json.encode(tampered) }, state_path, "b")
+  local pinned_traversal = session.restore({ quiet = true })
+  check(not pinned_traversal, "a traversal path in the pinned buffer list should fail before UI mutation")
+
+  tampered = vim.deepcopy(valid_state)
+  tampered.pinned[1] = "a.lua"
+  tampered.buffers = { "b.lua", "c.lua", "d.lua" }
+  vim.fn.writefile({ vim.json.encode(tampered) }, state_path, "b")
+  local orphan_pin = session.restore({ quiet = true })
+  check(not orphan_pin, "a pin outside the saved buffer list should fail before UI mutation")
+
   local outside = vim.fs.joinpath(temp_root, "outside.lua")
   vim.fn.writefile({ "return 'outside'" }, outside)
   local link = vim.fs.joinpath(target_root, "escape.lua")
@@ -206,6 +227,14 @@ local ok, err = xpcall(function()
   check(not escaped and #normal_windows(target_tab) == window_count, "a symlink escaping the root should be rejected")
 
   local legacy = vim.deepcopy(valid_state)
+  legacy.version = 2
+  legacy.pinned = nil
+  check(pins.set(stale_pin_buf, true), "the legacy compatibility pin fixture should be pinnable")
+  vim.fn.writefile({ vim.json.encode(legacy) }, state_path, "b")
+  check(session.restore({ quiet = true }), "version 2 buffer-list sessions should remain restorable")
+  check(pins.is_pinned(stale_pin_buf), "version 2 restore should leave process-local pin state unchanged")
+  check(pins.set(stale_pin_buf, false), "the legacy compatibility pin fixture should be removable")
+
   legacy.version = 1
   legacy.buffers = nil
   vim.fn.writefile({ vim.json.encode(legacy) }, state_path, "b")

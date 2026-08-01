@@ -13,6 +13,7 @@ local modules = {
   "plugins.dap.virtual_text",
   "plugins.overseer.workspace",
   "plugins.bufferline.navigation",
+  "plugins.bufferline.pins",
   "plugins.bufferline.workspace_tabs",
   "plugins.database.statusline",
   "plugins.lualine.worktree",

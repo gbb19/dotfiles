@@ -2,7 +2,7 @@
 
 local M = {}
 
-local state_version = 2
+local state_version = 3
 local max_state_bytes = 1024 * 1024
 local max_buffers = 1024
 local max_windows = 64
@@ -82,7 +82,9 @@ end
 
 local function serialize_buffers(root)
   local buffers = {}
+  local pinned = {}
   local seen = {}
+  local pins = require("plugins.bufferline.pins")
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_valid(bufnr)
       and vim.bo[bufnr].buflisted
@@ -92,11 +94,12 @@ local function serialize_buffers(root)
       if relative and not seen[relative] then
         seen[relative] = true
         buffers[#buffers + 1] = relative
+        if pins.is_pinned(bufnr) then pinned[#pinned + 1] = relative end
         if #buffers > max_buffers then return nil, "workspace has too many listed buffers to save" end
       end
     end
   end
-  return buffers
+  return buffers, pinned
 end
 
 local function serialize_layout(layout, leaves)
@@ -170,10 +173,10 @@ function M.save(opts)
   local layout = serialize_layout(vim.fn.winlayout(), leaves)
   -- A dashboard-only or empty tab must not erase its last useful snapshot.
   if not layout then return true, "empty" end
-  local buffers, buffer_error = serialize_buffers(root)
+  local buffers, pinned_or_error = serialize_buffers(root)
   if not buffers then
-    if not (opts and opts.quiet) then notify("worktree_tab_session_save_failed", buffer_error) end
-    return false, buffer_error
+    if not (opts and opts.quiet) then notify("worktree_tab_session_save_failed", pinned_or_error) end
+    return false, pinned_or_error
   end
 
   local cwd = normalize(vim.fn.getcwd(-1, vim.api.nvim_tabpage_get_number(tabpage)))
@@ -184,6 +187,7 @@ function M.save(opts)
     cwd = relative_cwd,
     saved_at = os.time(),
     buffers = buffers,
+    pinned = pinned_or_error,
     layout = layout,
   })
   if not ok then
@@ -316,7 +320,7 @@ local function validate_buffers(buffers, root)
 end
 
 local function validate_state(state, root)
-  if (state.version ~= 1 and state.version ~= state_version) or state.root ~= root then
+  if (state.version ~= 1 and state.version ~= 2 and state.version ~= state_version) or state.root ~= root then
     return nil, "workspace session belongs to a different root"
   end
   local cwd_relative = state.cwd == "." and "." or state.cwd
@@ -330,7 +334,19 @@ local function validate_state(state, root)
   if not layout then return nil, layout_error end
   local buffers, buffer_error = validate_buffers(state.version == 1 and nil or state.buffers, root)
   if not buffers then return nil, buffer_error end
-  return { cwd = cwd, buffers = buffers, layout = layout }, nil
+  local pinned
+  if state.version == state_version then
+    if state.pinned == nil then return nil, "workspace session has no pinned buffer list" end
+    local pin_error
+    pinned, pin_error = validate_buffers(state.pinned, root)
+    if not pinned then return nil, pin_error end
+    local saved = {}
+    for _, path in ipairs(buffers) do saved[path] = true end
+    for _, path in ipairs(pinned) do
+      if not saved[path] then return nil, "workspace session pins a buffer outside its buffer list" end
+    end
+  end
+  return { cwd = cwd, buffers = buffers, pinned = pinned, layout = layout }, nil
 end
 
 local function prepare_buffer(path, root, load)
@@ -448,6 +464,13 @@ function M.restore(opts)
   if not prepared then
     if not (opts and opts.quiet) then notify("worktree_tab_session_restore_failed", prepare_error) end
     return false, prepare_error
+  end
+  if validated.pinned then
+    local pins_applied, pin_error = require("plugins.bufferline.pins").apply(validated.buffers, validated.pinned)
+    if not pins_applied then
+      if not (opts and opts.quiet) then notify("worktree_tab_session_restore_failed", pin_error) end
+      return false, pin_error
+    end
   end
   local changed_cwd, cwd_error = workspace_security.set_tab_dir(validated.cwd, root)
   if not changed_cwd then

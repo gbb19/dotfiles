@@ -1,19 +1,7 @@
 -- Pinned-first, MRU-sorted buffer picker.
 
 local M = {}
-
-local function is_pinned(bufnr)
-  local ok, groups = pcall(require, "bufferline.groups")
-  if ok and groups and type(groups._is_pinned) == "function" and groups._is_pinned({ id = bufnr }) then return true end
-  local configured = vim.g.BufferlinePinnedBuffers
-  if type(configured) == "string" and configured ~= "" then
-    local path = vim.api.nvim_buf_get_name(bufnr)
-    for _, pinned in ipairs(vim.split(configured, ",")) do
-      if pinned == path or pinned == tostring(bufnr) then return true end
-    end
-  end
-  return false
-end
+local pins = require("plugins.bufferline.pins")
 
 local function quick_confirm(view)
   return function(picker)
@@ -51,7 +39,7 @@ function M.setup(ensure_unfixed_window)
               info.changed == 1 and "+" or "",
             }
             items[#items + 1] = {
-              buf = bufnr, name = name, file = name, is_pinned = is_pinned(bufnr), info = info,
+              buf = bufnr, name = name, file = name, is_pinned = pins.is_pinned(bufnr), info = info,
               lastused = info.lastused or 0, flags = table.concat(flags), buftype = vim.bo[bufnr].buftype,
               filetype = vim.bo[bufnr].filetype, pos = mark[1] ~= 0 and mark or { info.lnum or 1, 0 },
             }

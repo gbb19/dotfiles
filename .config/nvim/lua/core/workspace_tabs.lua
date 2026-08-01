@@ -374,6 +374,7 @@ changed = function()
 end
 
 local function cleanup_orphan_buffers()
+  local pins = require("plugins.bufferline.pins")
   local modified = 0
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].buflisted then
@@ -383,7 +384,7 @@ local function cleanup_orphan_buffers()
         if vim.bo[bufnr].modified then
           modified = modified + 1
         else
-          pcall(vim.api.nvim_buf_delete, bufnr, { force = false })
+          pins.delete(bufnr, { force = false })
         end
       end
     end
@@ -519,7 +520,7 @@ function M.setup(opts)
             and M.buffer_root(bufnr) == root
             and #(vim.fn.win_findbuf(bufnr) or {}) == 0
           then
-            pcall(vim.api.nvim_buf_delete, bufnr, { force = true })
+            require("plugins.bufferline.pins").delete(bufnr, { force = true })
           end
         end
       end)

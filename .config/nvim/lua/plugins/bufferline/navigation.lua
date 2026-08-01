@@ -55,6 +55,8 @@ end
 
 local function workspace_safe_delete()
   local target = vim.api.nvim_get_current_buf()
+  local pins = require("plugins.bufferline.pins")
+  local was_pinned = pins.is_pinned(target)
   local created = {}
   local replacements = {}
 
@@ -74,9 +76,14 @@ local function workspace_safe_delete()
     vim.api.nvim_win_set_buf(win, target)
   end
 
+  if was_pinned then
+    local unpinned, pin_error = pins.set(target, false)
+    if not unpinned then error(pin_error) end
+  end
   local ok, err = pcall(Snacks.bufdelete, { buf = target })
   local deleted = not vim.api.nvim_buf_is_valid(target) or not vim.bo[target].buflisted
   if not deleted then
+    if was_pinned then pins.set(target, true) end
     -- The user cancelled the modified-buffer prompt. Remove any placeholder
     -- that was created solely for this attempted deletion.
     for _, bufnr in ipairs(created) do
