@@ -28,6 +28,7 @@ function M.open(picker_opts)
   local cancel_status = function() end
   local refresh_generation = 0
   local operation_running = false
+  local fetch_running = false
   local picker
 
   local function mark_loading()
@@ -57,7 +58,7 @@ function M.open(picker_opts)
     render_status()
   end
 
-  local function refresh()
+  local function refresh_local()
     refresh_generation = refresh_generation + 1
     local generation = refresh_generation
     cancel_status()
@@ -67,6 +68,24 @@ function M.open(picker_opts)
       mark_loading()
       picker:refresh()
       scan_status()
+    end)
+  end
+
+  local function fetch_and_refresh()
+    if fetch_running then return end
+    if not worktree_context then
+      refresh_local()
+      return
+    end
+    fetch_running = true
+    worktrees.fetch_async(worktree_context, function(ok, err)
+      fetch_running = false
+      if not picker or picker.closed then return end
+      if not ok then
+        notify("git_branch_fetch_failed", err)
+        return
+      end
+      refresh_local()
     end)
   end
 
@@ -95,7 +114,7 @@ function M.open(picker_opts)
         operation_running = false
         if not ok then
           notify("git_branch_create_failed", err)
-          refresh()
+          refresh_local()
           return
         end
         require("plugins.snacks.resume").clear({ "files", "grep" })
@@ -132,7 +151,7 @@ function M.open(picker_opts)
           return
         end
         notify("git_branch_renamed", ("%s → %s"):format(item.branch, vim.trim(name)))
-        refresh()
+        refresh_local()
       end)
     end)
   end
@@ -167,15 +186,37 @@ function M.open(picker_opts)
           return
         end
         notify("git_branch_deleted", "Deleted · " .. item.branch)
-        refresh()
+        refresh_local()
       end)
     end)
+  end
+
+  local function checkout_branch(item)
+    if not item or not item.branch then
+      notify("git_branch_checkout_failed", "select a branch first")
+      return
+    end
+    if not operation_start("git_branch_checkout_failed") then return end
+    local root = item.cwd or vim.fn.getcwd()
+    local started = git_branches.checkout_async(item, root, function(ok, err, branch)
+      operation_running = false
+      if not ok then
+        notify("git_branch_checkout_failed", err)
+        return
+      end
+      require("plugins.snacks.resume").clear({ "files", "grep" })
+      notify("git_branch_checked_out", "Checked out · " .. branch)
+      vim.cmd.checktime()
+      local lualine_ok, lualine = pcall(require, "lualine")
+      if lualine_ok then pcall(lualine.refresh) end
+    end)
+    if started and picker and not picker.closed then picker:close() end
   end
 
   mark_loading()
   local config = vim.tbl_deep_extend("force", {
       source = "git_branches",
-      title = "Git Branches  <CR> checkout/switch · <C-a> new · <C-e> rename · <C-x> delete · <C-r> refresh",
+      title = "Git Branches  <CR> checkout/switch · <C-a> new · <C-e> rename · <C-x> delete · <C-r> fetch/refresh",
       finder = function(_, ctx)
         local root = ctx:git_root()
         local branches = git_branches.list(root)
@@ -253,11 +294,7 @@ function M.open(picker_opts)
           end)
           return
         end
-        -- A checkout can replace the repository's entire file set. Cached
-        -- static picker items would otherwise point at paths from the branch
-        -- we just left.
-        require("plugins.snacks.resume").clear({ "files", "grep" })
-        require("snacks.picker.actions").git_checkout(picker, item)
+        checkout_branch(item)
       end,
       actions = {
         git_branch_create = {
@@ -273,8 +310,8 @@ function M.open(picker_opts)
           action = function(_, item) delete_branch(item) end,
         },
         git_branches_refresh = {
-          desc = "Refresh branches and worktree status",
-          action = refresh,
+          desc = "Fetch remotes and refresh branches/worktree status",
+          action = fetch_and_refresh,
         },
       },
       win = {
@@ -297,6 +334,7 @@ function M.open(picker_opts)
   end
   picker = Snacks.picker(config)
   scan_status()
+  fetch_and_refresh()
   return picker
 end
 

@@ -96,8 +96,10 @@ The `<leader>gc` branch picker marks attached branches with `[primary]` or
 `[WT]`, followed by an asynchronously resolved `[clean]` or `[dirty]` state.
 Only attached branches receive a worktree state; an unattached local branch or
 remote-tracking branch has no working directory to classify. Existing upstream
-divergence remains visible as `↑ahead` and `↓behind`. Press `<C-r>` to refresh
-the branch list and all attached worktree states while the picker stays open.
+divergence remains visible as `↑ahead` and `↓behind`. The picker fetches and
+prunes remote refs asynchronously when it opens. Press `<C-r>` to fetch again
+and refresh the branch list plus all attached worktree states while the picker
+stays open.
 `<leader>gc` displays the full branch label, while `<leader>gw` leads with a bounded branch label, so their
 rows scan consistently without allowing a long name to consume the list.
 Branch metadata follows in `<leader>gc`; linked-worktree name and status follow
@@ -114,12 +116,15 @@ management:
 | `<C-a>` | Create and checkout a branch from the selected local/remote base |
 | `<C-e>` | Rename the selected local branch |
 | `<C-x>` | Delete an unattached, fully merged local branch |
-| `<C-r>` | Refresh branches and attached-worktree status |
+| `<C-r>` | Fetch remotes, then refresh branches and attached-worktree status |
 
 Creation validates the new ref name, rechecks loaded modified buffers and
 `git status`, and refuses to switch when the current worktree is dirty. A
-remote base creates a local tracking branch. Rename excludes remote-tracking
-branches and branches attached to another worktree. Delete requires explicit
+remote base creates a local tracking branch. Pressing `<CR>` on a remote-only
+branch does the same automatically, using the remote branch name without its
+remote prefix (for example, `origin/feature/api` becomes local `feature/api`).
+Rename excludes remote-tracking branches and branches attached to another
+worktree. Delete requires explicit
 confirmation, excludes current/attached/remote branches, and uses
 `git branch -d` only; there is no force-delete or remote-delete action.
 

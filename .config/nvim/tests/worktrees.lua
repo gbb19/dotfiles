@@ -347,14 +347,22 @@ local ok, err = xpcall(function()
     refresh = function() end,
   }
   local original_picker = Snacks.picker
+  local original_branch_fetch = worktrees.fetch_async
+  local picker_fetch_called = false
+  worktrees.fetch_async = function()
+    picker_fetch_called = true
+    return {}
+  end
   Snacks.picker = function(config)
     picker_config = config
     return fake_picker
   end
   local picker_opened, opened_picker = pcall(branch_picker.open)
   Snacks.picker = original_picker
+  worktrees.fetch_async = original_branch_fetch
   check(picker_opened, "Git branch picker should open: " .. tostring(opened_picker))
   check(opened_picker == fake_picker and picker_config ~= nil, "Git branch picker should return its picker")
+  check(picker_fetch_called, "Git branch picker should fetch remote refs when it opens")
   check(
     picker_config.win.input.keys["<C-r>"][1] == "git_branches_refresh",
     "Git branch picker should expose async branch/status refresh"
@@ -611,10 +619,11 @@ local ok, err = xpcall(function()
   run({ "git", "init", "--bare", "-q", remote_root })
   run({ "git", "remote", "add", "origin", remote_root }, temp_root)
   run({ "git", "push", "-q", "-u", "origin", "main" }, temp_root)
-  run({ "git", "branch", "remote-only", "main" }, temp_root)
-  run({ "git", "push", "-q", "origin", "remote-only" }, temp_root)
-  run({ "git", "branch", "-D", "remote-only" }, temp_root)
-  run({ "git", "update-ref", "-d", "refs/remotes/origin/remote-only" }, temp_root)
+  local remote_only_branch = "vw/refill-performance/add-machine-error-view"
+  run({ "git", "branch", remote_only_branch, "main" }, temp_root)
+  run({ "git", "push", "-q", "origin", remote_only_branch }, temp_root)
+  run({ "git", "branch", "-D", remote_only_branch }, temp_root)
+  run({ "git", "update-ref", "-d", "refs/remotes/origin/" .. remote_only_branch }, temp_root)
   local fetch_done, fetch_ok, fetch_error = false, false, nil
   worktrees.fetch_async(context, function(fetched, fetch_err)
     fetch_ok, fetch_error, fetch_done = fetched, fetch_err, true
@@ -622,11 +631,34 @@ local ok, err = xpcall(function()
   check(not fetch_done, "fetch must not block while Git contacts remotes")
   check(vim.wait(3000, function() return fetch_done end, 20), "fetch should complete")
   check(fetch_ok, "fetch failed: " .. tostring(fetch_error))
-  run({ "git", "show-ref", "--verify", "refs/remotes/origin/remote-only" }, temp_root)
+  run({ "git", "show-ref", "--verify", "refs/remotes/origin/" .. remote_only_branch }, temp_root)
+
+  local checkout_done, checkout_ok, checkout_error, checked_out_branch = false, false, nil, nil
+  git_branches.checkout_async({
+    branch = "origin/" .. remote_only_branch,
+    is_remote = true,
+  }, temp_root, function(switched, checkout_err, branch)
+    checkout_ok, checkout_error, checked_out_branch, checkout_done = switched, checkout_err, branch, true
+  end)
+  check(not checkout_done, "remote branch checkout must not block")
+  check(vim.wait(3000, function() return checkout_done end, 20), "remote branch checkout should complete")
+  check(checkout_ok, "remote branch checkout failed: " .. tostring(checkout_error))
+  check(checked_out_branch == remote_only_branch, "remote checkout should report the local branch name")
+  check(
+    vim.trim(run({ "git", "branch", "--show-current" }, temp_root).stdout) == remote_only_branch,
+    "remote-only checkout should create and switch to a local branch instead of detaching HEAD"
+  )
+  check(
+    vim.trim(run({ "git", "rev-parse", "--abbrev-ref", "@{upstream}" }, temp_root).stdout)
+      == "origin/" .. remote_only_branch,
+    "remote-only checkout should configure the selected remote ref as upstream"
+  )
+  run({ "git", "switch", "-q", "main" }, temp_root)
+  run({ "git", "branch", "-d", remote_only_branch }, temp_root)
 
   local tracking_done, tracking_created, tracking_error = false, false, nil
   git_branches.create_async("feature/tracking-test", {
-    branch = "origin/remote-only",
+    branch = "origin/" .. remote_only_branch,
     is_remote = true,
   }, temp_root, function(created_ok, create_err)
     tracking_created, tracking_error, tracking_done = created_ok, create_err, true
@@ -635,7 +667,7 @@ local ok, err = xpcall(function()
   check(tracking_created, "tracking branch creation failed: " .. tostring(tracking_error))
   check(
     vim.trim(run({ "git", "rev-parse", "--abbrev-ref", "@{upstream}" }, temp_root).stdout)
-      == "origin/remote-only",
+      == "origin/" .. remote_only_branch,
     "creating from a remote selection should configure its upstream"
   )
   run({ "git", "switch", "-q", "main" }, temp_root)

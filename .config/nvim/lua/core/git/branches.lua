@@ -70,7 +70,10 @@ end
 function M.parse_local(lines, root)
   local items = {}
   for _, line in ipairs(lines) do
-    if line ~= "" and not line:find("HEAD%s*%->") then
+    if line ~= ""
+      and not line:find("HEAD%s*%->")
+      and not line:match("^%*%s+%(HEAD%s+detached")
+    then
       local status, branch = line:match("^(.)%s+(%S+)")
       if branch then
         local status_str = line:match("%[%S+:%s*([^%]]+)%]")
@@ -169,6 +172,81 @@ function M.list(root)
   end
 
   return items
+end
+
+local function switch_async(args, root, branch, callback)
+  git_async(args, root, function(result)
+    if result.code ~= 0 then
+      callback(false, result_error(result))
+      return
+    end
+    callback(true, nil, branch)
+  end)
+end
+
+---Switch to a local branch, or create a local tracking branch for a remote ref.
+---@param selected CoreGitBranch
+---@param root string
+---@param callback fun(ok: boolean, error?: string, branch?: string)
+---@return boolean started
+function M.checkout_async(selected, root, callback)
+  if not selected or not selected.branch then return reject(callback, "select a branch first") end
+
+  if not selected.is_remote then
+    switch_async({ "switch", "--", selected.branch }, root, selected.branch, callback)
+    return true
+  end
+
+  local local_name = selected.branch:match("^[^/]+/(.+)$")
+  if not local_name then return reject(callback, "remote branch has no local branch name") end
+
+  with_valid_name(local_name, root, function(valid_name, name_error)
+    if not valid_name then
+      callback(false, name_error)
+      return
+    end
+
+    git_async({ "show-ref", "--verify", "--quiet", "refs/remotes/" .. selected.branch }, root, function(remote_ref)
+      if remote_ref.code ~= 0 then
+        callback(false, remote_ref.code == 1 and ("remote branch no longer exists: " .. selected.branch)
+          or result_error(remote_ref))
+        return
+      end
+
+      git_async({ "show-ref", "--verify", "--quiet", "refs/heads/" .. valid_name }, root, function(local_ref)
+        if local_ref.code == 0 then
+          switch_async({ "switch", "--", valid_name }, root, valid_name, callback)
+          return
+        end
+        if local_ref.code ~= 1 then
+          callback(false, result_error(local_ref))
+          return
+        end
+        if has_modified_buffers() then
+          callback(false, "save or discard modified buffers before creating and checking out a branch")
+          return
+        end
+
+        git_async({ "status", "--porcelain", "--untracked-files=normal" }, root, function(status)
+          if status.code ~= 0 then
+            callback(false, result_error(status))
+            return
+          end
+          if vim.trim(status.stdout or "") ~= "" then
+            callback(false, "current worktree has uncommitted changes")
+            return
+          end
+          if has_modified_buffers() then
+            callback(false, "save or discard modified buffers before creating and checking out a branch")
+            return
+          end
+
+          switch_async({ "switch", "--track", "-c", valid_name, selected.branch }, root, valid_name, callback)
+        end)
+      end)
+    end)
+  end)
+  return true
 end
 
 ---Create and checkout a local branch from the selected local or remote base.

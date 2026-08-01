@@ -269,6 +269,7 @@ local local_branches = git_branches.parse_local({
   "* main    abc1234 [origin/main: ahead 2, behind 1] current",
   "  feature def5678 [origin/feature: gone] old",
   "  remotes/origin/HEAD -> origin/main",
+  "* (HEAD detached at origin/feature) def5678 detached",
 }, "/repo")
 check(#local_branches == 2, "local Git branch parsing changed")
 check(local_branches[1].branch == "main", "current Git branch name parsing changed")
