@@ -115,6 +115,7 @@ management:
 |---|---|
 | `<C-a>` | Create and checkout a branch from the selected local/remote base |
 | `<C-e>` | Rename the selected local branch |
+| `<C-o>` | Recover a local branch from an archived deletion tag |
 | `<C-x>` | Delete an unattached local branch; archive before any forced deletion |
 | `<C-r>` | Fetch remotes, then refresh branches and attached-worktree status |
 
@@ -131,7 +132,11 @@ only from that branch and offers a second `Archive & Force Delete` confirmation.
 That action creates a local lightweight recovery tag under
 `archive/deleted/<branch>/<UTC timestamp>-<commit>` and verifies that the branch
 tip did not move before running `git branch -D`. Recovery tags are not pushed
-automatically. Restore a branch later with:
+automatically. Restore a branch inside Neovim with `<leader>gc` → `<C-o>`,
+select the archive, then accept the original branch name or enter a new one.
+Recovery refuses to overwrite an existing local branch, keeps the archive tag,
+and does not checkout automatically; select the restored branch in `<leader>gc`
+and press `<CR>` when ready. The equivalent command-line operation is:
 
 ```sh
 git switch -c <branch> <archive-tag>

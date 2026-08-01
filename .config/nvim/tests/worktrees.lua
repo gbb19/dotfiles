@@ -267,6 +267,48 @@ local ok, err = xpcall(function()
     "recovery tag should preserve the deleted branch tip"
   )
 
+  local archives_done, archives, archives_error = false, nil, nil
+  git_branches.list_archives_async(temp_root, function(listed, list_err)
+    archives, archives_error, archives_done = listed, list_err, true
+  end)
+  check(not archives_done, "archive listing must not block")
+  check(vim.wait(3000, function() return archives_done end, 20), "archive listing should complete")
+  check(archives and #archives == 1, "archive listing failed: " .. tostring(archives_error))
+  local archive = archives and archives[1]
+  check(
+    archive and archive.tag == recovery_tag and archive.branch == "feature/archive-delete",
+    "archive listing should recover the original branch identity"
+  )
+  check(archive and archive.commit == archive_head, "archive listing should retain the archived commit")
+
+  local recovery_done, recovered, recovery_error, recovered_branch = false, false, nil, nil
+  git_branches.recover_archive_async(archive, "feature/archive-delete", temp_root, function(recover_ok, recover_err, branch)
+    recovered, recovery_error, recovered_branch, recovery_done = recover_ok, recover_err, branch, true
+  end)
+  check(not recovery_done, "branch recovery must not block")
+  check(vim.wait(3000, function() return recovery_done end, 20), "branch recovery should complete")
+  check(recovered, "branch recovery failed: " .. tostring(recovery_error))
+  check(recovered_branch == "feature/archive-delete", "branch recovery should report the restored local branch")
+  check(
+    vim.trim(run({ "git", "rev-parse", "refs/heads/feature/archive-delete" }, temp_root).stdout) == archive_head,
+    "recovered branch should point to the archived commit"
+  )
+  check(
+    vim.trim(run({ "git", "rev-parse", "refs/tags/" .. recovery_tag }, temp_root).stdout) == archive_head,
+    "branch recovery should retain its recovery tag"
+  )
+
+  local duplicate_recovery_done, duplicate_recovered, duplicate_recovery_error = false, nil, nil
+  git_branches.recover_archive_async(archive, "feature/archive-delete", temp_root, function(recover_ok, recover_err)
+    duplicate_recovered, duplicate_recovery_error, duplicate_recovery_done = recover_ok, recover_err, true
+  end)
+  check(vim.wait(3000, function() return duplicate_recovery_done end, 20), "duplicate recovery should complete")
+  check(not duplicate_recovered, "branch recovery must not overwrite an existing local branch")
+  check(
+    duplicate_recovery_error == "local branch already exists: feature/archive-delete",
+    "duplicate recovery should return an actionable error"
+  )
+
   vim.fn.writefile({ "return false" }, source_file)
   local dirty_create_done, dirty_create_error = false, nil
   git_branches.create_async("feature/dirty-create", {
@@ -429,6 +471,7 @@ local ok, err = xpcall(function()
   local branch_action_keys = {
     ["<C-a>"] = "git_branch_create",
     ["<C-e>"] = "git_branch_rename",
+    ["<C-o>"] = "git_branch_recover",
     ["<C-x>"] = "git_branch_safe_delete",
   }
   for key, action in pairs(branch_action_keys) do

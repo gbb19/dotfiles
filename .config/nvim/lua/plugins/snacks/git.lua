@@ -98,6 +98,52 @@ function M.open(picker_opts)
     return true
   end
 
+  local function recover_branch()
+    if not operation_start("git_branch_recovery_failed") then return end
+    local root = worktree_context and worktree_context.primary or vim.fn.getcwd()
+    git_branches.list_archives_async(root, function(archives, err)
+      operation_running = false
+      if not archives then
+        notify("git_branch_recovery_failed", err)
+        return
+      end
+      if not picker or picker.closed then return end
+      if #archives == 0 then
+        notify("git_branch_archive_none")
+        return
+      end
+
+      vim.ui.select(archives, {
+        prompt = "Recover archived branch: ",
+        format_item = function(archive)
+          local timestamp = archive.timestamp
+          local display_time = timestamp:sub(1, 4) .. "-" .. timestamp:sub(5, 6) .. "-" .. timestamp:sub(7, 8)
+            .. " " .. timestamp:sub(10, 11) .. ":" .. timestamp:sub(12, 13) .. ":" .. timestamp:sub(14, 15) .. "Z"
+          local subject = archive.subject ~= "" and (" · " .. archive.subject) or ""
+          return ("%s  [%s]  %s%s"):format(archive.branch, display_time, archive.commit:sub(1, 12), subject)
+        end,
+      }, function(archive)
+        if not archive or not picker or picker.closed then return end
+        vim.ui.input({
+          prompt = ("Recover %s as local branch: "):format(archive.branch),
+          default = archive.branch,
+        }, function(name)
+          if name == nil or not picker or picker.closed then return end
+          if not operation_start("git_branch_recovery_failed") then return end
+          git_branches.recover_archive_async(archive, name, root, function(ok, recover_err, branch)
+            operation_running = false
+            if not ok then
+              notify("git_branch_recovery_failed", recover_err)
+              return
+            end
+            notify("git_branch_recovered", ("%s · archive kept: %s"):format(branch, archive.tag))
+            refresh_local()
+          end)
+        end)
+      end)
+    end)
+  end
+
   local function create_branch(item)
     if not item or not item.branch then
       notify("git_branch_create_failed", "select a base branch first")
@@ -256,7 +302,7 @@ function M.open(picker_opts)
   mark_loading()
   local config = vim.tbl_deep_extend("force", {
       source = "git_branches",
-      title = "Git Branches  <CR> checkout/switch · <C-a> new · <C-e> rename · <C-x> delete · <C-r> fetch/refresh",
+      title = "Git Branches  <CR> checkout · <C-a> new · <C-e> rename · <C-o> recover · <C-x> delete · <C-r> fetch/refresh",
       finder = function(_, ctx)
         local root = ctx:git_root()
         local branches = git_branches.list(root)
@@ -349,6 +395,10 @@ function M.open(picker_opts)
           desc = "Safely delete selected local branch",
           action = function(_, item) delete_branch(item) end,
         },
+        git_branch_recover = {
+          desc = "Recover a local branch from an archive tag",
+          action = recover_branch,
+        },
         git_branches_refresh = {
           desc = "Fetch remotes and refresh branches/worktree status",
           action = fetch_and_refresh,
@@ -359,6 +409,7 @@ function M.open(picker_opts)
           keys = {
             ["<C-a>"] = { "git_branch_create", mode = { "i", "n" } },
             ["<C-e>"] = { "git_branch_rename", mode = { "i", "n" } },
+            ["<C-o>"] = { "git_branch_recover", mode = { "i", "n" } },
             ["<C-r>"] = { "git_branches_refresh", mode = { "i", "n" } },
             ["<C-x>"] = { "git_branch_safe_delete", mode = { "i", "n" } },
           },

@@ -44,7 +44,8 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
   โดยลอง `git branch -d` ก่อนเสมอ; ถ้าไม่ fully merged จึงอนุญาต `-D` เฉพาะ
   หลังแสดง unique commits, ยืนยันรอบสอง, สร้าง local recovery tag สำเร็จ และ
   recheck ว่า branch tip ไม่เปลี่ยน ห้าม force-delete โดยไม่มี archive หรือ
-  ลบ remote branch
+  ลบ remote branch; recovery จาก archive ต้อง list/create แบบ async, validate
+  ชื่อ local branch, ห้าม overwrite branch เดิม และเก็บ recovery tag ไว้
 - current-line blame ของ Gitsigns ต้องถือ Git object ที่ไม่มี `relpath` ระหว่าง
   checkout เป็น stale context และข้าม blame รอบนั้น โดยห้ามซ่อน error อื่น
 - custom actions ใน branch/worktree picker ใช้ Ctrl-only เพราะ terminal อาจดัก

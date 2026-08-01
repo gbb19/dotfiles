@@ -467,4 +467,105 @@ function M.archive_and_force_delete_async(branch, root, callback)
   return true
 end
 
+---@class CoreGitBranchArchive
+---@field text string
+---@field tag string
+---@field branch string
+---@field timestamp string
+---@field commit string
+---@field subject string
+
+local archive_prefix = "archive/deleted/"
+
+---Parse recovery tags created by archived branch deletion.
+---@param lines string[]
+---@return CoreGitBranchArchive[]
+function M.parse_archives(lines)
+  local archives = {}
+  for _, line in ipairs(lines) do
+    local tag, commit, subject = line:match("^([^\t]+)\t([^\t]+)\t(.*)$")
+    if tag and vim.startswith(tag, archive_prefix) then
+      local branch, timestamp, archived_oid = tag:sub(#archive_prefix + 1):match("^(.+)/([^/]+)%-([%x]+)$")
+      local valid_timestamp = timestamp
+        and #timestamp == 16
+        and timestamp:match("^%d%d%d%d%d%d%d%dT%d%d%d%d%d%dZ$")
+      if branch and valid_timestamp and archived_oid and #archived_oid == 12 then
+        archives[#archives + 1] = {
+          text = table.concat({ branch, timestamp, commit, subject }, " "),
+          tag = tag,
+          branch = branch,
+          timestamp = timestamp,
+          commit = commit,
+          subject = subject,
+        }
+      end
+    end
+  end
+  table.sort(archives, function(left, right)
+    if left.timestamp == right.timestamp then return left.tag > right.tag end
+    return left.timestamp > right.timestamp
+  end)
+  return archives
+end
+
+---List local archived-branch recovery tags without blocking Neovim.
+---@param root string
+---@param callback fun(archives: CoreGitBranchArchive[]|nil, error?: string)
+---@return vim.SystemObj|nil
+function M.list_archives_async(root, callback)
+  return git_async({
+    "for-each-ref",
+    "--format=%(refname:short)%09%(objectname)%09%(subject)",
+    "refs/tags/" .. archive_prefix,
+  }, root, function(result)
+    if result.code ~= 0 then
+      callback(nil, result_error(result))
+      return
+    end
+    callback(M.parse_archives(vim.split(vim.trim(result.stdout or ""), "\n", { plain = true })), nil)
+  end)
+end
+
+---Restore a local branch from an archived-branch recovery tag.
+---@param archive CoreGitBranchArchive
+---@param name string
+---@param root string
+---@param callback fun(ok: boolean, error?: string, branch?: string)
+---@return boolean started
+function M.recover_archive_async(archive, name, root, callback)
+  if not archive or not archive.tag then return reject(callback, "select a branch archive first") end
+  if not vim.startswith(archive.tag, archive_prefix) then return reject(callback, "invalid branch archive tag") end
+
+  with_valid_name(name, root, function(valid_name, name_error)
+    if not valid_name then
+      callback(false, name_error)
+      return
+    end
+    git_async({ "show-ref", "--verify", "--quiet", "refs/tags/" .. archive.tag }, root, function(tag_ref)
+      if tag_ref.code ~= 0 then
+        callback(false, "branch archive no longer exists: " .. archive.tag)
+        return
+      end
+      git_async({ "show-ref", "--verify", "--quiet", "refs/heads/" .. valid_name }, root, function(branch_ref)
+        if branch_ref.code == 0 then
+          callback(false, "local branch already exists: " .. valid_name)
+          return
+        end
+        if branch_ref.code ~= 1 then
+          callback(false, result_error(branch_ref))
+          return
+        end
+        git_async({ "branch", "--no-track", valid_name, "refs/tags/" .. archive.tag }, root, function(created)
+          if created.code ~= 0 then
+            callback(false, result_error(created))
+            return
+          end
+          callback(true, nil, valid_name)
+        end)
+      end)
+    end)
+  end)
+  return true
+end
+
 return M
