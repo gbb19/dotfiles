@@ -25,7 +25,11 @@ The suite currently covers:
   preservation, create/remove guards, one-shot target-session handoff, and
   native restart availability, trusted tab-local `tcd` workspaces, tab reuse,
   process-global cwd preservation, mixed-workspace session guards, workspace-
-  scoped Bufferline visibility, and picker-resume isolation. The Git branch
+  scoped Bufferline visibility, picker-resume isolation, and per-root declarative
+  tab sessions. Session coverage includes private atomic JSON, relative paths,
+  nested split/view/cwd restoration into only the current tab, empty-tab
+  snapshot preservation, modified-buffer refusal, root mismatch, traversal,
+  and symlink-escape rejection. The Git branch
   picker is also covered for attached-only clean/dirty badges, existing divergence, async refresh,
   validated local/remote-base creation with dirty guards, rename guards, and
   merged-only local deletion. Branch/worktree actions use Ctrl-only contracts,

@@ -58,8 +58,20 @@ Use ordinary `:q` to close a worktree tab. When `:q`, `:q!`, `:quit`, or
 refuses the command if that worktree still owns modified buffers, running
 terminal jobs, or pending/running Overseer tasks. With multiple splits, `:q`
 keeps its native window-only behavior. After blockers are cleared, native quit
-closes the tab and removes hidden clean buffers through the normal lifecycle;
-auto-session resumes after the last auxiliary tab and buffer are gone.
+atomically saves that worktree's editor layout, closes the tab, and removes
+hidden clean buffers through the normal lifecycle; auto-session resumes after
+the last auxiliary tab and buffer are gone. A dashboard-only or empty tab does
+not overwrite its last useful snapshot.
+
+Press `s` on an auxiliary worktree dashboard, use `<leader>sr`, or run
+`:WorkspaceTabSessionRestore` to restore that root's files, nested split layout,
+window views/cursors, active window, and tab-local cwd into the current tab.
+Restore never creates, closes, or reorders another tab. It refuses modified
+worktree buffers and validates the trusted canonical root plus every relative
+file/cwd path before changing the UI, including rejecting traversal and symlink
+escapes. `:WorkspaceTabSessionSave` is available for an explicit snapshot.
+Snapshots are private atomic JSON files under Neovim's state directory; they do
+not contain file contents or executable Vim commands.
 
 Linked worktrees retain independent trust identities. An unknown target asks
 for explicit process-only or persistent trust before its tab is created; Safe
@@ -82,7 +94,8 @@ exists, preventing one directory session from capturing another worktree.
 Closing a tab wipes its unmodified, hidden worktree buffers; modified buffers
 are kept and continue to pause session persistence until they are saved or
 deleted. Restart-based `<CR>`/`<C-o>` actions likewise require an isolated
-workspace first. Worktree tabs are therefore intentionally ephemeral.
+workspace first. Auxiliary worktree-tab layout persistence remains separate
+from auto-session and is always restored into an already-open matching tab.
 
 Creation, removal, fetch, prune, and per-worktree status run their Git pipelines
 asynchronously. Neovim remains responsive while Git validates refs, checks out

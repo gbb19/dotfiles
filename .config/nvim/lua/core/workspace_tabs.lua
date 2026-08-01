@@ -312,7 +312,13 @@ function M.open(root, cwd, opts)
   return true, nil, created
 end
 
-function M.setup()
+---@param opts? { security?: table }
+function M.setup(opts)
+  require("core.workspace_tab_session").setup({
+    tabs = M,
+    security = opts and opts.security,
+    close = require("core.workspace_tab_close"),
+  })
   local group = vim.api.nvim_create_augroup("WorkspaceTabs", { clear = true })
   vim.api.nvim_create_autocmd("BufEnter", {
     group = group,

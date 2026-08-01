@@ -26,9 +26,9 @@ snacks.setup({
         key = "s",
         desc = "Restore Session",
         action = function()
-          if not require("core.workspace_security").require_trusted("Project sessions") then return end
-          if not require("core.session_guard").require_isolated("Session restore") then return end
-          vim.cmd("AutoSession restore")
+          require("core.workspace_tab_session").restore_or_auto_session({
+            session_guard = require("core.session_guard"),
+          })
         end,
       },
       { icon = " ", key = "c", desc = "Config", action = ":lua Snacks.dashboard.pick('files', {cwd = vim.fn.stdpath('config')})" },

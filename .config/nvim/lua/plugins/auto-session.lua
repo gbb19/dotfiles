@@ -103,7 +103,7 @@ if ok then
 
   -- Keymaps for manual session management
   vim.keymap.set("n", "<leader>sr", function()
-    if session_guard.require_isolated("Session restore") then vim.cmd("AutoSession restore") end
+    require("core.workspace_tab_session").restore_or_auto_session({ session_guard = session_guard })
   end, { desc = "Restore Session (Current Directory)" })
   vim.keymap.set("n", "<leader>ss", function()
     if session_guard.require_isolated("Session search") then vim.cmd("AutoSession search") end

@@ -24,6 +24,7 @@ local target_root = vim.fs.joinpath(temp_root, "repo-linked")
 local target_cwd = vim.fs.joinpath(target_root, "packages", "app")
 vim.fn.mkdir(vim.fs.joinpath(target_root, ".git"), "p")
 vim.fn.mkdir(target_cwd, "p")
+require("core.workspace_tab_session").setup({ directory = vim.fs.joinpath(temp_root, "sessions") })
 target_root = vim.uv.fs_realpath(target_root)
 target_cwd = vim.uv.fs_realpath(target_cwd)
 
@@ -232,6 +233,10 @@ local ok, err = xpcall(function()
 
   local safely_closed_middle = quit_closes_tab("quit")
   check(safely_closed_middle, ":quit should close B after all blockers clear")
+  check(
+    vim.uv.fs_stat(require("core.workspace_tab_session")._state_path(middle_root)) ~= nil,
+    "safe :quit should save the worktree tab layout before closing"
+  )
   check(vim.api.nvim_tabpage_is_valid(last_tab), "closing reopened B must keep C available")
   vim.api.nvim_set_current_tabpage(last_tab)
   local safely_closed_last = quit_closes_tab("quit!")

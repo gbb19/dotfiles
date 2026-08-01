@@ -85,9 +85,10 @@ end
 
 ---@param tabs table
 ---@param tabpage integer
+---@param opts? { quiet?: boolean }
 ---@return boolean
 ---@return string|nil
-function M.guard(tabs, tabpage)
+function M.guard(tabs, tabpage, opts)
   local root = tabs.root(tabpage)
   if not tabs.is_auxiliary(tabpage) then return true, nil end
 
@@ -98,14 +99,14 @@ function M.guard(tabs, tabpage)
       #modified == 1 and "" or "s",
       table.concat(modified, "\n")
     )
-    notify("worktree_tab_close_blocked", detail)
+    if not (opts and opts.quiet) then notify("worktree_tab_close_blocked", detail) end
     return false, detail
   end
 
   local terminals = running_terminals(tabs, root, tabpage)
   local tasks, task_error = running_tasks(root)
   if task_error then
-    notify("worktree_tab_close_blocked", task_error)
+    if not (opts and opts.quiet) then notify("worktree_tab_close_blocked", task_error) end
     return false, task_error
   end
   if terminals > 0 or tasks > 0 then
@@ -115,7 +116,7 @@ function M.guard(tabs, tabpage)
       tasks,
       tasks == 1 and "" or "s"
     )
-    notify("worktree_tab_close_blocked", detail)
+    if not (opts and opts.quiet) then notify("worktree_tab_close_blocked", detail) end
     return false, detail
   end
 
@@ -143,6 +144,13 @@ function M.on_cmdline_leave(tabs)
   if normal_windows > 1 then return end
 
   local allowed = M.guard(tabs, tabpage)
+  if allowed then
+    local saved, save_error = require("core.workspace_tab_session").save({ quiet = true })
+    if not saved then
+      allowed = false
+      notify("worktree_tab_close_blocked", "Could not save the tab session: " .. tostring(save_error))
+    end
+  end
   -- v:event.abort is mutable from Vimscript. Assigning the Lua proxy field does
   -- not propagate to the command-line event dictionary on Neovim 0.12.
   if not allowed then vim.cmd("let v:event.abort = v:true") end

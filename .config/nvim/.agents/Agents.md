@@ -75,10 +75,17 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
   reuse normal placeholder window ห้ามเปิดเป็น float/backdrop ที่ทิ้ง duplicate split;
   `:q`/`:q!` ต้องคง native window behavior เมื่อมีหลาย split แต่ก่อนปิด normal
   window สุดท้ายของ auxiliary tab ต้อง block เมื่อมี modified buffer, running
-  terminal หรือ pending/running Overseer task ของ root นั้น โดยไม่ throw Lua stack trace
+  terminal หรือ pending/running Overseer task ของ root นั้น โดยไม่ throw Lua stack trace;
+  เมื่อผ่าน guard แล้วต้องบันทึก declarative JSON session แยกตาม canonical root
+  แบบ private/atomic ก่อนปิด โดยเก็บเฉพาะ relative file paths, split topology,
+  view/cursor และ tab-local cwd ห้ามเก็บ buffer contents หรือ overwrite snapshot
+  เดิมด้วย dashboard/empty tab; dashboard `s`, `<leader>sr` และ
+  `:WorkspaceTabSessionRestore` ใน auxiliary tab ต้อง validate trust/root/path
+  traversal/symlink escape ก่อน restore ลงเฉพาะ tab ปัจจุบัน ห้ามสร้างหรือกู้ tab อื่น
 - auto-session ยังคงเป็นของ launch workspace และห้าม save/restore เมื่อมี
-  auxiliary worktree tab หรือ listed auxiliary buffer; tab เหล่านี้เป็น
-  ephemeral และ `<CR>`/`<C-o>` แบบ restart ต้องรอจน workspace isolated ก่อน
+  auxiliary worktree tab หรือ listed auxiliary buffer; scoped JSON session ของ
+  auxiliary tab ต้องไม่เข้าไปปะปนกับ auto-session และ `<CR>`/`<C-o>` แบบ restart
+  ต้องรอจน workspace isolated ก่อน
 - อย่า commit หรือ stage การเปลี่ยนแปลงโดยอัตโนมัติ เว้นแต่ผู้ใช้ร้องขอ
   เมื่อ commit ให้ทำเป็น atomic commit และรวม lockfile เมื่อ plugin เปลี่ยน
 - รักษาการเปลี่ยนแปลงเดิมของผู้ใช้และอย่าแก้ไฟล์นอก scope

@@ -826,7 +826,7 @@ function M.setup()
       transition_workspace(requested)
     end,
   })
-  require("core.workspace_tabs").setup()
+  require("core.workspace_tabs").setup({ security = M })
 end
 
 return M

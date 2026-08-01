@@ -1,0 +1,167 @@
+local security = require("core.workspace_security")
+local tabs = require("core.workspace_tabs")
+local session = require("core.workspace_tab_session")
+local assertions = 0
+
+local function check(condition, message)
+  assertions = assertions + 1
+  if not condition then error(message, 2) end
+end
+
+local function normal_windows(tabpage)
+  return vim.tbl_filter(function(win)
+    return vim.api.nvim_win_get_config(win).relative == ""
+  end, vim.api.nvim_tabpage_list_wins(tabpage or 0))
+end
+
+local function leaf_paths(node, paths)
+  paths = paths or {}
+  if node.kind == "leaf" then
+    paths[#paths + 1] = node.path
+  else
+    for _, child in ipairs(node.children) do leaf_paths(child, paths) end
+  end
+  return paths
+end
+
+local function first_leaf(node)
+  while node.kind ~= "leaf" do node = node.children[1] end
+  return node
+end
+
+local original_tab = vim.api.nvim_get_current_tabpage()
+local original_cwd = vim.fn.getcwd()
+local original_buffer = vim.api.nvim_get_current_buf()
+local original_name = vim.api.nvim_buf_get_name(original_buffer)
+local temp_root = vim.fn.tempname()
+local target_root = vim.fs.joinpath(temp_root, "session-worktree")
+local target_cwd = vim.fs.joinpath(target_root, "packages", "app")
+local state_directory = vim.fs.joinpath(temp_root, "sessions")
+vim.fn.mkdir(vim.fs.joinpath(target_root, ".git"), "p")
+vim.fn.mkdir(target_cwd, "p")
+for _, name in ipairs({ "a.lua", "b.lua", "c.lua" }) do
+  local lines = {}
+  for index = 1, 40 do lines[index] = ("-- %s line %d"):format(name, index) end
+  vim.fn.writefile(lines, vim.fs.joinpath(target_root, name))
+end
+target_root = vim.uv.fs_realpath(target_root)
+target_cwd = vim.uv.fs_realpath(target_cwd)
+session.setup({ directory = state_directory })
+
+local target_tab
+local ok, err = xpcall(function()
+  local admitted, admit_error = security.admit_root(target_root, { once = true })
+  check(admitted, "the session worktree should be admitted: " .. tostring(admit_error))
+  local opened, open_error
+  opened, open_error, target_tab = tabs.open(target_root, target_cwd, { dashboard = false })
+  check(opened and target_tab ~= nil, "the session worktree tab should open: " .. tostring(open_error))
+
+  vim.cmd("edit " .. vim.fn.fnameescape(vim.fs.joinpath(target_root, "a.lua")))
+  vim.api.nvim_win_set_cursor(0, { 12, 3 })
+  vim.cmd("vsplit " .. vim.fn.fnameescape(vim.fs.joinpath(target_root, "b.lua")))
+  vim.api.nvim_win_set_cursor(0, { 18, 2 })
+  vim.cmd("split " .. vim.fn.fnameescape(vim.fs.joinpath(target_root, "c.lua")))
+  vim.api.nvim_win_set_cursor(0, { 24, 4 })
+  local active_path = vim.api.nvim_buf_get_name(0)
+  check(security.set_tab_dir(target_cwd, target_root), "the session should preserve a tab-local subdirectory")
+
+  local saved, save_error = session.save({ quiet = true })
+  check(saved, "a file layout should save: " .. tostring(save_error))
+  local state_path = session._state_path(target_root)
+  local state_stat = vim.uv.fs_stat(state_path)
+  check(state_stat and state_stat.type == "file", "save should create one hashed state file")
+  check(state_stat.mode % 512 == 384, "the state file should be private (0600)")
+  local encoded = table.concat(vim.fn.readfile(state_path, "b"), "\n")
+  local decoded = vim.json.decode(encoded)
+  check(decoded.version == 1 and decoded.root == target_root, "state should bind its schema to the canonical root")
+  check(decoded.cwd == "packages/app", "state should store cwd relative to the worktree")
+  check(decoded.layout.kind == "row", "state should preserve the outer vertical split")
+  check(decoded.layout.children[2].kind == "col", "state should preserve the nested horizontal split")
+  local paths = leaf_paths(decoded.layout)
+  table.sort(paths)
+  check(vim.deep_equal(paths, { "a.lua", "b.lua", "c.lua" }), "state leaves should contain only relative file paths")
+  check(not encoded:find("%-%- a%.lua line"), "state must not persist file contents")
+
+  local tabs_before = vim.api.nvim_list_tabpages()
+  vim.cmd("only")
+  vim.cmd("enew")
+  vim.b.workspace_security_root = target_root
+  local before_empty_save = table.concat(vim.fn.readfile(state_path, "b"), "\n")
+  local empty_saved, empty_detail = session.save({ quiet = true })
+  check(empty_saved and empty_detail == "empty", "an empty tab should be a successful no-op")
+  check(
+    table.concat(vim.fn.readfile(state_path, "b"), "\n") == before_empty_save,
+    "an empty tab must not overwrite its last useful snapshot"
+  )
+
+  local restored, restore_error = session.restore({ quiet = true })
+  check(restored, "the saved worktree layout should restore: " .. tostring(restore_error))
+  check(vim.deep_equal(vim.api.nvim_list_tabpages(), tabs_before), "restore must not create, close, or reorder tabs")
+  check(vim.api.nvim_get_current_tabpage() == target_tab, "restore should remain in the current worktree tab")
+  check(#normal_windows(target_tab) == 3, "restore should recreate all saved editor windows")
+  check(vim.fn.winlayout()[1] == "row" and vim.fn.winlayout()[2][2][1] == "col", "restore should recreate nested split topology")
+  check(vim.api.nvim_buf_get_name(0) == active_path, "restore should focus the saved active file")
+  check(vim.api.nvim_win_get_cursor(0)[1] == 24, "restore should recover the active window cursor")
+  check(vim.fn.getcwd() == target_cwd, "restore should recover the tab-local cwd")
+
+  vim.api.nvim_set_current_tabpage(original_tab)
+  check(vim.api.nvim_buf_get_name(original_buffer) == original_name, "restore must not replace another tab's buffer")
+  vim.api.nvim_set_current_tabpage(target_tab)
+
+  local window_count = #normal_windows(target_tab)
+  vim.bo.modified = true
+  local modified_restore, modified_error = session.restore({ quiet = true })
+  check(not modified_restore and modified_error:find("modified buffer", 1, true), "restore should refuse modified worktree buffers")
+  check(#normal_windows(target_tab) == window_count, "a blocked restore must leave the current layout intact")
+  vim.bo.modified = false
+
+  local editor_buf = vim.api.nvim_get_current_buf()
+  local terminal_buf = vim.api.nvim_create_buf(true, false)
+  vim.api.nvim_set_current_buf(terminal_buf)
+  local terminal_job = vim.fn.termopen(vim.o.shell, { cwd = target_root })
+  vim.b[terminal_buf].snacks_terminal = { cwd = target_root }
+  local active_restore, active_error = session.restore({ quiet = true })
+  check(not active_restore and active_error:find("terminal", 1, true), "restore should refuse a running worktree terminal")
+  check(#normal_windows(target_tab) == window_count, "an active-process refusal must leave the layout intact")
+  pcall(vim.fn.jobstop, terminal_job)
+  pcall(vim.fn.jobwait, { terminal_job }, 1000)
+  vim.api.nvim_set_current_buf(editor_buf)
+  if vim.api.nvim_buf_is_valid(terminal_buf) then vim.api.nvim_buf_delete(terminal_buf, { force = true }) end
+
+  local valid_state = vim.json.decode(before_empty_save)
+  local tampered = vim.deepcopy(valid_state)
+  tampered.root = original_cwd
+  vim.fn.writefile({ vim.json.encode(tampered) }, state_path, "b")
+  local wrong_root = session.restore({ quiet = true })
+  check(not wrong_root and #normal_windows(target_tab) == window_count, "a mismatched root should fail before UI mutation")
+
+  tampered = vim.deepcopy(valid_state)
+  first_leaf(tampered.layout).path = "../outside.lua"
+  vim.fn.writefile({ vim.json.encode(tampered) }, state_path, "b")
+  local traversal = session.restore({ quiet = true })
+  check(not traversal and #normal_windows(target_tab) == window_count, "a traversal path should fail before UI mutation")
+
+  local outside = vim.fs.joinpath(temp_root, "outside.lua")
+  vim.fn.writefile({ "return 'outside'" }, outside)
+  local link = vim.fs.joinpath(target_root, "escape.lua")
+  check(vim.uv.fs_symlink(outside, link) ~= nil, "the escape-path fixture should create a symlink")
+  tampered = vim.deepcopy(valid_state)
+  first_leaf(tampered.layout).path = "escape.lua"
+  vim.fn.writefile({ vim.json.encode(tampered) }, state_path, "b")
+  local escaped = session.restore({ quiet = true })
+  check(not escaped and #normal_windows(target_tab) == window_count, "a symlink escaping the root should be rejected")
+
+  vim.fn.writefile({ before_empty_save }, state_path, "b")
+  check(session.restore({ quiet = true }), "a valid state should still restore after rejected tampering")
+end, debug.traceback)
+
+if target_tab and vim.api.nvim_tabpage_is_valid(target_tab) then
+  vim.api.nvim_set_current_tabpage(target_tab)
+  pcall(vim.cmd, "tabclose!")
+end
+if vim.api.nvim_tabpage_is_valid(original_tab) then vim.api.nvim_set_current_tabpage(original_tab) end
+pcall(vim.cmd, "cd " .. vim.fn.fnameescape(original_cwd))
+vim.fn.delete(temp_root, "rf")
+if not ok then error(err) end
+
+print(("Workspace tab session tests passed: %d assertions"):format(assertions))

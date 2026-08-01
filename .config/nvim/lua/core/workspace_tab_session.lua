@@ -1,0 +1,405 @@
+-- Declarative, per-root sessions for auxiliary worktree tabs.
+
+local M = {}
+
+local state_version = 1
+local max_state_bytes = 1024 * 1024
+local max_windows = 64
+local max_depth = 32
+local configured_directory
+local workspace_tabs
+local workspace_security
+local workspace_close
+
+local function normalize(path)
+  local absolute = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
+  return vim.uv.fs_realpath(absolute) or absolute
+end
+
+local function path_within(path, root)
+  path, root = normalize(path), normalize(root)
+  return path == root or vim.startswith(path, root .. "/")
+end
+
+local function notify(key, detail)
+  require("core.notify").notify(key, detail, { title = "Worktree Session" })
+end
+
+local function state_directory(opts)
+  return opts and opts.directory
+    or configured_directory
+    or vim.fs.joinpath(vim.fn.stdpath("state"), "workspace-tab-sessions")
+end
+
+local function state_path(root, opts)
+  return vim.fs.joinpath(state_directory(opts), vim.fn.sha256(normalize(root)) .. ".json")
+end
+
+local function relative_path(root, path)
+  local relative = vim.fs.relpath(root, path)
+  if type(relative) ~= "string"
+    or relative == ""
+    or relative == "."
+    or relative == ".."
+    or relative:match("^%.%.[/\\]")
+  then
+    return nil
+  end
+  return relative
+end
+
+local function eligible_window(win, root)
+  if not vim.api.nvim_win_is_valid(win) or vim.api.nvim_win_get_config(win).relative ~= "" then return nil end
+  local bufnr = vim.api.nvim_win_get_buf(win)
+  if not vim.api.nvim_buf_is_valid(bufnr) or vim.bo[bufnr].buftype ~= "" then return nil end
+  local name = vim.api.nvim_buf_get_name(bufnr)
+  if name == "" then return nil end
+  local canonical = vim.uv.fs_realpath(vim.fs.normalize(vim.fn.fnamemodify(name, ":p")))
+  local stat = canonical and vim.uv.fs_stat(canonical) or nil
+  if not canonical or not stat or stat.type ~= "file" or not path_within(canonical, root) then return nil end
+  local relative = relative_path(root, canonical)
+  if not relative then return nil end
+  local ok, view = pcall(vim.api.nvim_win_call, win, vim.fn.winsaveview)
+  if not ok or type(view) ~= "table" then return nil end
+  return {
+    kind = "leaf",
+    path = relative,
+    view = {
+      lnum = tonumber(view.lnum) or 1,
+      col = tonumber(view.col) or 0,
+      topline = tonumber(view.topline) or 1,
+      leftcol = tonumber(view.leftcol) or 0,
+      skipcol = tonumber(view.skipcol) or 0,
+      curswant = tonumber(view.curswant) or 0,
+    },
+    width = vim.api.nvim_win_get_width(win),
+    height = vim.api.nvim_win_get_height(win),
+    active = win == vim.api.nvim_get_current_win(),
+  }
+end
+
+local function serialize_layout(layout, leaves)
+  if type(layout) ~= "table" then return nil end
+  if layout[1] == "leaf" then return leaves[layout[2]] end
+  if layout[1] ~= "row" and layout[1] ~= "col" or type(layout[2]) ~= "table" then return nil end
+  local children = {}
+  for _, child in ipairs(layout[2]) do
+    local serialized = serialize_layout(child, leaves)
+    if serialized then children[#children + 1] = serialized end
+  end
+  if #children == 0 then return nil end
+  if #children == 1 then return children[1] end
+  return { kind = layout[1], children = children }
+end
+
+local function current_context()
+  local tabs = workspace_tabs
+  if not tabs or not workspace_security then return nil, nil, "workspace-tab sessions are not initialized" end
+  local tabpage = vim.api.nvim_get_current_tabpage()
+  local root = tabs.root(tabpage)
+  if not root or not tabs.is_auxiliary(tabpage) then
+    return nil, nil, "workspace-tab sessions are only available in auxiliary worktree tabs"
+  end
+  root = normalize(root)
+  if not workspace_security.is_trusted(root) then
+    return nil, nil, "the current worktree is not trusted"
+  end
+  return root, tabpage, nil
+end
+
+local function write_state(path, state)
+  local directory = vim.fs.dirname(path)
+  if vim.fn.mkdir(directory, "p") == 0 and vim.fn.isdirectory(directory) ~= 1 then
+    return false, "could not create the session directory"
+  end
+  pcall(vim.uv.fs_chmod, directory, 448) -- 0700
+  local encoded_ok, encoded = pcall(vim.json.encode, state)
+  if not encoded_ok then return false, "could not encode the workspace layout" end
+  local temporary = ("%s.tmp.%d.%d"):format(path, vim.fn.getpid(), vim.uv.hrtime())
+  local wrote, result = pcall(vim.fn.writefile, { encoded }, temporary, "b")
+  if not wrote or result ~= 0 then
+    pcall(vim.fn.delete, temporary)
+    return false, "could not write the workspace session"
+  end
+  pcall(vim.uv.fs_chmod, temporary, 384) -- 0600
+  local renamed, rename_error = vim.uv.fs_rename(temporary, path)
+  if not renamed then
+    pcall(vim.fn.delete, temporary)
+    return false, tostring(rename_error or "could not replace the workspace session")
+  end
+  return true, nil
+end
+
+---@param opts? { directory?: string, quiet?: boolean }
+---@return boolean
+---@return string|nil
+function M.save(opts)
+  local root, tabpage, context_error = current_context()
+  if not root then
+    if not (opts and opts.quiet) then notify("worktree_tab_session_save_failed", context_error) end
+    return false, context_error
+  end
+
+  local leaves = {}
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tabpage)) do
+    local leaf = eligible_window(win, root)
+    if leaf then leaves[win] = leaf end
+  end
+  local layout = serialize_layout(vim.fn.winlayout(), leaves)
+  -- A dashboard-only or empty tab must not erase its last useful snapshot.
+  if not layout then return true, "empty" end
+
+  local cwd = normalize(vim.fn.getcwd())
+  local relative_cwd = path_within(cwd, root) and (vim.fs.relpath(root, cwd) or ".") or "."
+  local ok, err = write_state(state_path(root, opts), {
+    version = state_version,
+    root = root,
+    cwd = relative_cwd,
+    saved_at = os.time(),
+    layout = layout,
+  })
+  if not ok then
+    if not (opts and opts.quiet) then notify("worktree_tab_session_save_failed", err) end
+    return false, err
+  end
+  if not (opts and opts.quiet) then notify("worktree_tab_session_saved", vim.fn.fnamemodify(root, ":~")) end
+  return true, nil
+end
+
+local function read_state(path)
+  local stat = vim.uv.fs_stat(path)
+  if not stat then return nil, "missing" end
+  if stat.type ~= "file" or (tonumber(stat.size) or max_state_bytes + 1) > max_state_bytes then
+    return nil, "invalid session file"
+  end
+  local file = io.open(path, "rb")
+  if not file then return nil, "could not read the workspace session" end
+  local contents = file:read("*a")
+  file:close()
+  local ok, decoded = pcall(vim.json.decode, contents)
+  if not ok or type(decoded) ~= "table" then return nil, "invalid session JSON" end
+  return decoded, nil
+end
+
+local function safe_relative(value)
+  return type(value) == "string"
+    and value ~= ""
+    and value:sub(1, 1) ~= "/"
+    and not value:match("^%a:[/\\]")
+    and not value:match("^[/\\][/\\]")
+    and value ~= ".."
+    and not value:match("^%.%.[/\\]")
+    and not value:match("[/\\]%.%.[/\\]")
+    and not value:match("[/\\]%.%.$")
+    and not value:find("\0", 1, true)
+end
+
+local function resolve_file(root, relative)
+  if not safe_relative(relative) then return nil end
+  local path = vim.uv.fs_realpath(vim.fs.joinpath(root, relative))
+  local stat = path and vim.uv.fs_stat(path) or nil
+  if not path or not stat or stat.type ~= "file" or not path_within(path, root) then return nil end
+  return path
+end
+
+local function validate_view(view)
+  if type(view) ~= "table" then return nil end
+  local clean = {}
+  for _, key in ipairs({ "lnum", "col", "topline", "leftcol", "skipcol", "curswant" }) do
+    local value = tonumber(view[key])
+    if not value or value < 0 or value > 2147483647 then return nil end
+    clean[key] = math.floor(value)
+  end
+  clean.lnum = math.max(clean.lnum, 1)
+  clean.topline = math.max(clean.topline, 1)
+  return clean
+end
+
+local function validate_layout(node, root, depth, counter)
+  if type(node) ~= "table" or depth > max_depth then return nil, "invalid session layout" end
+  if node.kind == "leaf" then
+    counter.count = counter.count + 1
+    if counter.count > max_windows then return nil, "workspace session has too many windows" end
+    local path = resolve_file(root, node.path)
+    local view = validate_view(node.view)
+    if not path or not view then return nil, "workspace session contains an unsafe file or view" end
+    return {
+      kind = "leaf",
+      path = path,
+      view = view,
+      width = math.max(1, math.min(tonumber(node.width) or 1, 10000)),
+      height = math.max(1, math.min(tonumber(node.height) or 1, 10000)),
+      active = node.active == true,
+    }, nil
+  end
+  if node.kind ~= "row" and node.kind ~= "col" or type(node.children) ~= "table" or #node.children < 2 then
+    return nil, "invalid session layout"
+  end
+  local clean = { kind = node.kind, children = {} }
+  for _, child in ipairs(node.children) do
+    local validated, err = validate_layout(child, root, depth + 1, counter)
+    if not validated then return nil, err end
+    clean.children[#clean.children + 1] = validated
+  end
+  return clean, nil
+end
+
+local function validate_state(state, root)
+  if state.version ~= state_version or state.root ~= root then
+    return nil, "workspace session belongs to a different root"
+  end
+  local cwd_relative = state.cwd == "." and "." or state.cwd
+  if not safe_relative(cwd_relative) and cwd_relative ~= "." then return nil, "workspace session has an unsafe cwd" end
+  local cwd = vim.uv.fs_realpath(vim.fs.joinpath(root, cwd_relative))
+  local cwd_stat = cwd and vim.uv.fs_stat(cwd) or nil
+  if not cwd or not cwd_stat or cwd_stat.type ~= "directory" or not path_within(cwd, root) then
+    return nil, "workspace session cwd no longer exists inside the worktree"
+  end
+  local layout, layout_error = validate_layout(state.layout, root, 1, { count = 0 })
+  if not layout then return nil, layout_error end
+  return { cwd = cwd, layout = layout }, nil
+end
+
+local function prepare_buffers(node, root)
+  if node.kind == "leaf" then
+    local bufnr = vim.fn.bufadd(node.path)
+    local loaded = pcall(vim.fn.bufload, bufnr)
+    if not loaded or not vim.api.nvim_buf_is_valid(bufnr) then return false, "could not load " .. node.path end
+    vim.bo[bufnr].buflisted = true
+    vim.b[bufnr].workspace_security_root = root
+    node.bufnr = bufnr
+    return true, nil
+  end
+  for _, child in ipairs(node.children) do
+    local ok, err = prepare_buffers(child, root)
+    if not ok then return false, err end
+  end
+  return true, nil
+end
+
+local function first_leaf(node)
+  while node.kind ~= "leaf" do node = node.children[1] end
+  return node
+end
+
+local function build_layout(node, anchor, restored)
+  if node.kind == "leaf" then
+    vim.api.nvim_win_set_buf(anchor, node.bufnr)
+    restored[#restored + 1] = { win = anchor, node = node }
+    return
+  end
+  local anchors = { anchor }
+  local direction = node.kind == "row" and "right" or "below"
+  for index = 2, #node.children do
+    local leaf = first_leaf(node.children[index])
+    anchors[index] = vim.api.nvim_open_win(leaf.bufnr, false, { split = direction, win = anchors[index - 1] })
+  end
+  for index, child in ipairs(node.children) do build_layout(child, anchors[index], restored) end
+end
+
+local function restore_views(restored)
+  local active
+  for _, item in ipairs(restored) do
+    pcall(vim.api.nvim_win_set_width, item.win, item.node.width)
+    pcall(vim.api.nvim_win_set_height, item.win, item.node.height)
+  end
+  for _, item in ipairs(restored) do
+    pcall(vim.api.nvim_win_call, item.win, function() vim.fn.winrestview(item.node.view) end)
+    if item.node.active then active = item.win end
+  end
+  vim.api.nvim_set_current_win(active or restored[1].win)
+end
+
+---@param opts? { directory?: string, quiet?: boolean }
+---@return boolean
+---@return string|nil
+function M.restore(opts)
+  local root, tabpage, context_error = current_context()
+  if not root then
+    if not (opts and opts.quiet) then notify("worktree_tab_session_restore_failed", context_error) end
+    return false, context_error
+  end
+  local state, read_error = read_state(state_path(root, opts))
+  if not state then
+    if read_error == "missing" then
+      if not (opts and opts.quiet) then notify("worktree_tab_session_none", vim.fn.fnamemodify(root, ":~")) end
+    elseif not (opts and opts.quiet) then
+      notify("worktree_tab_session_restore_failed", read_error)
+    end
+    return false, read_error
+  end
+  local validated, validation_error = validate_state(state, root)
+  if not validated then
+    if not (opts and opts.quiet) then notify("worktree_tab_session_restore_failed", validation_error) end
+    return false, validation_error
+  end
+  local safe, safety_error = workspace_close.guard(workspace_tabs, tabpage, { quiet = true })
+  if not safe then
+    local detail = safety_error or "the worktree has active state"
+    if not (opts and opts.quiet) then notify("worktree_tab_session_restore_blocked", detail) end
+    return false, detail
+  end
+  local prepared, prepare_error = prepare_buffers(validated.layout, root)
+  if not prepared then
+    if not (opts and opts.quiet) then notify("worktree_tab_session_restore_failed", prepare_error) end
+    return false, prepare_error
+  end
+  local changed_cwd, cwd_error = workspace_security.set_tab_dir(validated.cwd, root)
+  if not changed_cwd then
+    if not (opts and opts.quiet) then notify("worktree_tab_session_restore_failed", cwd_error) end
+    return false, cwd_error
+  end
+
+  local normal_windows = vim.tbl_filter(function(win)
+    return vim.api.nvim_win_get_config(win).relative == ""
+  end, vim.api.nvim_tabpage_list_wins(tabpage))
+  local anchor = vim.api.nvim_get_current_win()
+  if vim.api.nvim_win_get_config(anchor).relative ~= "" then anchor = normal_windows[1] end
+  if not anchor then return false, "the current tab has no normal window" end
+  for _, win in ipairs(normal_windows) do
+    if win ~= anchor then vim.api.nvim_win_close(win, true) end
+  end
+  vim.api.nvim_set_current_win(anchor)
+  local restored = {}
+  local built, build_error = xpcall(function() build_layout(validated.layout, anchor, restored) end, debug.traceback)
+  if not built then
+    if not (opts and opts.quiet) then notify("worktree_tab_session_restore_failed", build_error) end
+    return false, build_error
+  end
+  restore_views(restored)
+  pcall(vim.api.nvim_exec_autocmds, "User", { pattern = "WorkspaceTabChanged" })
+  if not (opts and opts.quiet) then notify("worktree_tab_session_restored", vim.fn.fnamemodify(root, ":~")) end
+  return true, nil
+end
+
+---@param opts? { session_guard?: table }
+function M.restore_or_auto_session(opts)
+  local tabs = workspace_tabs
+  if not tabs or not workspace_security then return false end
+  if tabs.is_auxiliary() then return M.restore() end
+  if not workspace_security.require_trusted("Project sessions") then return false end
+  local session_guard = opts and opts.session_guard
+  if not session_guard or not session_guard.require_isolated("Session restore") then return false end
+  vim.cmd("AutoSession restore")
+  return true
+end
+
+---@param opts? { directory?: string, tabs?: table, security?: table, close?: table }
+function M.setup(opts)
+  configured_directory = opts and opts.directory or configured_directory
+  workspace_tabs = opts and opts.tabs or workspace_tabs
+  workspace_security = opts and opts.security or workspace_security
+  workspace_close = opts and opts.close or workspace_close
+  vim.api.nvim_create_user_command("WorkspaceTabSessionSave", function() M.save() end, {
+    desc = "Save the current worktree tab layout",
+    force = true,
+  })
+  vim.api.nvim_create_user_command("WorkspaceTabSessionRestore", function() M.restore() end, {
+    desc = "Restore the current worktree layout into this tab",
+    force = true,
+  })
+end
+
+M._state_path = state_path
+
+return M
