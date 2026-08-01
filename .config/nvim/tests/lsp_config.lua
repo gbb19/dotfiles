@@ -35,6 +35,29 @@ check(
   "non-Kulala LSP inlay hints should remain immediate"
 )
 
+local guarded_calls = 0
+local guarded_handler = attach.valid_buffer_handler(function()
+  guarded_calls = guarded_calls + 1
+  return "handled"
+end)
+local deleted_buf = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_delete(deleted_buf, { force = true })
+local invalid_result = guarded_handler(nil, {}, { bufnr = deleted_buf }, {})
+check(invalid_result == nil and guarded_calls == 0, "late LSP responses should ignore deleted buffers")
+local original_get_client_by_id = vim.lsp.get_client_by_id
+vim.lsp.get_client_by_id = function() return { offset_encoding = "utf-8" } end
+local global_handler_ok = pcall(
+  vim.lsp.handlers["textDocument/documentHighlight"],
+  nil,
+  { { range = { start = { line = 0, character = 0 }, ["end"] = { line = 0, character = 1 } } } },
+  { bufnr = deleted_buf, client_id = 1 },
+  {}
+)
+vim.lsp.get_client_by_id = original_get_client_by_id
+check(global_handler_ok, "the installed documentHighlight handler should drop responses for deleted buffers")
+local valid_result = guarded_handler(nil, {}, { bufnr = current_buf }, {})
+check(valid_result == "handled" and guarded_calls == 1, "valid LSP responses should still reach their handler")
+
 vim.lsp.inlay_hint.enable = original_inlay_enable
 vim.defer_fn = original_defer_fn
 

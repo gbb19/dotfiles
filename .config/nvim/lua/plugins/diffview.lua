@@ -12,6 +12,13 @@ if diffview_ok then
 
   local is_updating = false
 
+  local function notify_action_error(error)
+    -- string.gsub returns both the transformed string and replacement count.
+    -- Assign first so the count cannot become notify's third `opts` argument.
+    local detail = tostring(error):gsub("^Vim%b():", ""):gsub("^ ", "")
+    utils.notify("diffview_action_failed", detail)
+  end
+
   local function update_review_extmarks(view)
     if is_updating then return end
     is_updating = true
@@ -219,9 +226,7 @@ if diffview_ok then
             actions.select_entry()   -- enter the file (same as l/<CR>): shows diff + updates state
             actions.goto_file_edit() -- open in the pre-diffview editing window
           end)
-          if not ok and err then
-            utils.notify("diffview_action_failed", err:gsub("^Vim%b():", ""):gsub("^ ", ""))
-          end
+          if not ok and err then notify_action_error(err) end
         end, { desc = "Enter file and open for editing" } },
         { "n", "<C-d>", actions.scroll_view(0.25), { desc = "Scroll the diff view down" } },
         { "n", "<C-u>", actions.scroll_view(-0.25), { desc = "Scroll the diff view up" } },
@@ -233,9 +238,7 @@ if diffview_ok then
       view = {
         { "n", "gf", function()
           local ok, err = pcall(actions.goto_file_edit)
-          if not ok and err then
-            utils.notify("diffview_action_failed", err:gsub("^Vim%b():", ""):gsub("^ ", ""))
-          end
+          if not ok and err then notify_action_error(err) end
         end, { desc = "Open file for editing (pre-diffview window)" } },
         { "n", "<leader>v", toggle_viewed, { desc = "Toggle file reviewed status" } },
         { "n", "<M-u>", select_unreviewed, { desc = "Select unreviewed file" } },
@@ -245,9 +248,7 @@ if diffview_ok then
       file_history_panel = {
         { "n", "gf", function()
           local ok, err = pcall(actions.goto_file_edit)
-          if not ok and err then
-            utils.notify("diffview_action_failed", err:gsub("^Vim%b():", ""):gsub("^ ", ""))
-          end
+          if not ok and err then notify_action_error(err) end
         end, { desc = "Open file for editing" } },
         { "n", "<C-d>", actions.scroll_view(0.25), { desc = "Scroll the diff view down" } },
         { "n", "<C-u>", actions.scroll_view(-0.25), { desc = "Scroll the diff view up" } },

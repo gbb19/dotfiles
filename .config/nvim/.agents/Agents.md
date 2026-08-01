@@ -51,6 +51,9 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
   ชื่อ local branch, ห้าม overwrite branch เดิม และเก็บ recovery tag ไว้
 - current-line blame ของ Gitsigns ต้องถือ Git object ที่ไม่มี `relpath` ระหว่าง
   checkout เป็น stale context และข้าม blame รอบนั้น โดยห้ามซ่อน error อื่น
+- LSP document-highlight response ที่มาถึงหลัง buffer ถูก wipe ต้องตรวจ buffer
+  validity ที่ handler boundary และทิ้งผลลัพธ์นั้น ห้ามปล่อย scheduled callback
+  เรียก native highlight utility ด้วย buffer id ที่หมดอายุ
 - custom actions ใน branch/worktree picker ใช้ Ctrl-only; worktree tab ใช้
   `<C-t>` ส่วน worktree add และ maintenance รวม
   เป็นเมนูเพื่อลดจำนวน keymap และห้าม

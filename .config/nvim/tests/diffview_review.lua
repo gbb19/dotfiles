@@ -180,9 +180,39 @@ local function has_mapping(group, lhs, description)
   return false
 end
 
+local function find_mapping(group, lhs, description)
+  for _, mapping in ipairs(diffview_config.keymaps[group] or {}) do
+    if mapping[2] == lhs and mapping[4] and mapping[4].desc == description then return mapping end
+  end
+end
+
 check(has_mapping("file_panel", "v", "Toggle file reviewed status"), "file panel should retain its review toggle")
 check(has_mapping("file_panel", "<M-u>", "Select unreviewed file"), "file panel should expose unreviewed navigation")
 check(has_mapping("file_panel", "<M-r>", "Resume code review"), "file panel should expose review resume")
+
+local view_gf = find_mapping("view", "gf", "Open file for editing (pre-diffview window)")
+local diffview_actions = require("diffview.actions")
+local notify = require("core.notify")
+local original_goto_file_edit = diffview_actions.goto_file_edit
+local original_notify = notify.notify
+local notification
+diffview_actions.goto_file_edit = function() error("forced Diffview action failure") end
+notify.notify = function(...)
+  notification = { n = select("#", ...), ... }
+end
+local callback_ok, callback_error = pcall(view_gf[3])
+diffview_actions.goto_file_edit = original_goto_file_edit
+notify.notify = original_notify
+check(callback_ok, "Diffview action errors should be converted to notifications: " .. tostring(callback_error))
+check(
+  notification and notification.n == 2 and notification[1] == "diffview_action_failed",
+  "Diffview error normalization must not pass gsub's replacement count as notify opts"
+)
+check(
+  type(notification and notification[2]) == "string"
+    and notification[2]:find("forced Diffview action failure", 1, true) ~= nil,
+  "Diffview action notifications should retain the original error detail"
+)
 
 local source_tab = vim.api.nvim_get_current_tabpage()
 local workspace_tabs = require("core.workspace_tabs")

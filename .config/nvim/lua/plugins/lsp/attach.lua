@@ -1,4 +1,18 @@
 local M = {}
+local document_highlight_guarded = false
+
+---@param handler lsp.Handler
+---@return lsp.Handler
+function M.valid_buffer_handler(handler)
+  return function(err, result, ctx, config)
+    local bufnr = type(ctx) == "table" and ctx.bufnr or nil
+    -- Responses can arrive after workspace-tab cleanup has wiped their source
+    -- buffer. Neovim 0.12's default documentHighlight handler assumes the id
+    -- is still valid and otherwise throws from a scheduled callback.
+    if type(bufnr) ~= "number" or not vim.api.nvim_buf_is_valid(bufnr) then return end
+    return handler(err, result, ctx, config)
+  end
+end
 
 function M.disable_formatting_if_conform(client, bufnr)
   local conform_ok, conform = pcall(require, "conform")
@@ -123,6 +137,15 @@ local function on_attach(ev)
 end
 
 function M.setup()
+  if not document_highlight_guarded then
+    local method = "textDocument/documentHighlight"
+    local handler = vim.lsp.handlers[method]
+    if type(handler) == "function" then
+      vim.lsp.handlers[method] = M.valid_buffer_handler(handler)
+      document_highlight_guarded = true
+    end
+  end
+
   vim.api.nvim_create_autocmd("LspAttach", {
     group = vim.api.nvim_create_augroup("UserLspConfig", {}),
     callback = on_attach,
