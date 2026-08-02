@@ -44,6 +44,45 @@ local function terminal_cwd(bufnr)
   return vim.api.nvim_buf_get_name(bufnr):match("^term://(.-)//%d+:")
 end
 
+local function is_shell_process(pid)
+  local sys_ok, result = pcall(function()
+    return vim.system({ "ps", "-p", tostring(pid), "-o", "comm=" }):wait()
+  end)
+  if sys_ok and result and result.code == 0 and type(result.stdout) == "string" then
+    local comm = vim.trim(result.stdout)
+    local name = vim.fs.basename(comm):lower()
+    local shells = { zsh = true, bash = true, sh = true, fish = true, csh = true, tcsh = true, dash = true, nu = true, elvish = true, pwsh = true }
+    return shells[name] == true
+  end
+  return false
+end
+
+local function has_active_child_process(job)
+  local ok, pid = pcall(vim.fn.jobpid, job)
+  if not ok or type(pid) ~= "number" or pid <= 0 then
+    return true
+  end
+
+  if not is_shell_process(pid) then
+    return true
+  end
+
+  local sys_ok, result = pcall(function()
+    return vim.system({ "pgrep", "-P", tostring(pid) }):wait()
+  end)
+
+  if sys_ok and result then
+    if result.code == 0 and type(result.stdout) == "string" and result.stdout:match("%d+") ~= nil then
+      return true
+    end
+    if result.code == 1 then
+      return false
+    end
+  end
+
+  return true
+end
+
 local function running_terminals(tabs, root, tabpage)
   local visible = visible_buffers(tabpage)
   local count = 0
@@ -55,7 +94,11 @@ local function running_terminals(tabs, root, tabpage)
       local job = tonumber(vim.b[bufnr].terminal_job_id)
       if belongs and job then
         local ok, status = pcall(vim.fn.jobwait, { job }, 0)
-        if not ok or not status or status[1] == -1 then count = count + 1 end
+        if not ok or not status or status[1] == -1 then
+          if has_active_child_process(job) then
+            count = count + 1
+          end
+        end
       end
     end
   end

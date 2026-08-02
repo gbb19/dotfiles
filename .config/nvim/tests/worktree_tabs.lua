@@ -217,16 +217,28 @@ local ok, err = xpcall(function()
   check(vim.api.nvim_tabpage_is_valid(reopened_middle_tab), "a modified-buffer refusal must preserve the tab")
   vim.bo[middle_buf].modified = false
 
-  local term_buf = vim.api.nvim_create_buf(true, false)
-  vim.api.nvim_set_current_buf(term_buf)
-  local terminal_job = vim.fn.termopen(vim.o.shell, { cwd = middle_root })
-  vim.b[term_buf].snacks_terminal = { cwd = middle_root }
-  local closed_terminal = quit_closes_tab()
-  pcall(vim.fn.jobstop, terminal_job)
-  pcall(vim.fn.jobwait, { terminal_job }, 1000)
+  local idle_term_buf = vim.api.nvim_create_buf(true, false)
+  vim.api.nvim_set_current_buf(idle_term_buf)
+  local idle_job = vim.fn.termopen(vim.o.shell, { cwd = middle_root })
+  vim.b[idle_term_buf].snacks_terminal = { cwd = middle_root }
+  check(
+    require("core.workspace_tab_close").guard(tabs, reopened_middle_tab),
+    "safe close should allow closing a worktree tab with an idle terminal shell"
+  )
+
+  local active_term_buf = vim.api.nvim_create_buf(true, false)
+  vim.api.nvim_set_current_buf(active_term_buf)
+  local active_job = vim.fn.termopen({ vim.o.shell, "-c", "sleep 10 & wait" }, { cwd = middle_root })
+  vim.b[active_term_buf].snacks_terminal = { cwd = middle_root }
+  local closed_active_terminal = quit_closes_tab()
+  pcall(vim.fn.jobstop, active_job)
+  pcall(vim.fn.jobwait, { active_job }, 1000)
+  pcall(vim.fn.jobstop, idle_job)
+  pcall(vim.fn.jobwait, { idle_job }, 1000)
   vim.api.nvim_set_current_buf(middle_buf)
-  if vim.api.nvim_buf_is_valid(term_buf) then vim.api.nvim_buf_delete(term_buf, { force = true }) end
-  check(not closed_terminal, "safe close should refuse a worktree with a running terminal")
+  if vim.api.nvim_buf_is_valid(active_term_buf) then vim.api.nvim_buf_delete(active_term_buf, { force = true }) end
+  if vim.api.nvim_buf_is_valid(idle_term_buf) then vim.api.nvim_buf_delete(idle_term_buf, { force = true }) end
+  check(not closed_active_terminal, "safe close should refuse a worktree with an active terminal command")
   check(vim.api.nvim_tabpage_is_valid(reopened_middle_tab), "a running-terminal refusal must preserve the tab")
 
   local previous_overseer = package.loaded["overseer"]
