@@ -948,6 +948,7 @@ dev-up() {
 
   local ws_dir
   local codex_state
+  local agy_state
   local dotfiles
   local container_id
   local user_name
@@ -964,6 +965,7 @@ dev-up() {
   )" || return
 
   codex_state="$HOME/.local/share/devcontainer-codex"
+  agy_state="$HOME/.local/share/devcontainer-agy"
   dotfiles="${DOTFILES_DIR:-$HOME/Repos/github.com/gbb19/dotfiles}"
 
   if [[ ! -d "$dotfiles/.git" &&
@@ -972,14 +974,21 @@ dev-up() {
   fi
 
   mkdir -p "$codex_state" || return
+  mkdir -p "$agy_state" || return
 
   codex_state="$(
     cd "$codex_state" &&
       pwd -P
   )" || return
 
+  agy_state="$(
+    cd "$agy_state" &&
+      pwd -P
+  )" || return
+
   mount_args=(
     --mount "type=bind,source=$codex_state,target=/codex-home"
+    --mount "type=bind,source=$agy_state,target=/agy-home"
   )
 
   if [[ -d "$HOME/.ssh" ]]; then

@@ -320,6 +320,33 @@ if [ -d "/codex-home" ]; then
     fi
 fi
 
+# 11. Bootstrap Agy CLI if /agy-home is mounted
+if [ -d "/agy-home" ]; then
+    export AGY_HOME=/agy-home
+    export AGY_INSTALL_DIR="/agy-home/bin-$(uname -m)"
+    export PATH="$AGY_INSTALL_DIR:$PATH"
+
+    mkdir -p "$AGY_INSTALL_DIR" "$HOME/.local/bin"
+
+    if [ ! -f "$AGY_INSTALL_DIR/agy" ] && [ ! -f "$HOME/.local/bin/agy" ]; then
+        echo "🤖 Bootstrapping Agy CLI in /agy-home..."
+        if command -v curl >/dev/null 2>&1; then
+            curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- -d "$AGY_INSTALL_DIR" || echo "⚠️ Agy bootstrap failed."
+        fi
+    fi
+
+    # Ensure binary is stored in persistent mount (/agy-home)
+    if [ -f "$HOME/.local/bin/agy" ] && [ ! -f "$AGY_INSTALL_DIR/agy" ]; then
+        cp -f "$HOME/.local/bin/agy" "$AGY_INSTALL_DIR/agy"
+    fi
+
+    # Sync binary into ~/.local/bin
+    if [ -f "$AGY_INSTALL_DIR/agy" ]; then
+        cp -f "$AGY_INSTALL_DIR/agy" "$HOME/.local/bin/agy"
+        chmod +x "$AGY_INSTALL_DIR/agy" "$HOME/.local/bin/agy" 2>/dev/null || true
+    fi
+fi
+
 fi
 
 echo "🎉 DevContainer Dotfiles Setup Complete!"

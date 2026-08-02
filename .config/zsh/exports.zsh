@@ -1,3 +1,6 @@
+# Keep PATH entries unique in Zsh
+typeset -U path PATH
+
 # Enable 256 color and true color support in terminal
 if [[ "$TERM" == "xterm" || "$TERM" == "screen" || "$TERM" == "linux" ]]; then
   export TERM="xterm-256color"
@@ -17,6 +20,13 @@ if [[ -d "/codex-home" ]]; then
   export CODEX_HOME=/codex-home
   export CODEX_INSTALL_DIR="/codex-home/bin-$(uname -m)"
   export PATH="$CODEX_INSTALL_DIR:$PATH"
+fi
+
+# Agy CLI container setup (active inside devcontainer when /agy-home is mounted)
+if [[ -d "/agy-home" ]]; then
+  export AGY_HOME=/agy-home
+  export AGY_INSTALL_DIR="/agy-home/bin-$(uname -m)"
+  export PATH="$AGY_INSTALL_DIR:$PATH"
 fi
 
 # Oh My Zsh directory
