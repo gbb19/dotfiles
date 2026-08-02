@@ -36,7 +36,7 @@
 [user]
 	name = Thanachote Ngamkana
 	email = gbb.tn19@gmail.com
-  signingkey = ~/.ssh/id_github_gbb19
+  signingkey = ~/.ssh/id_github_gbb19_sign.pub
 [ghq]
   root = ~/Repos
 	format = ssh
