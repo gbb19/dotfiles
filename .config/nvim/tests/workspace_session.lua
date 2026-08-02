@@ -242,6 +242,13 @@ local ok, err = xpcall(function()
 
   vim.fn.writefile({ before_empty_save }, state_path, "b")
   check(session.restore({ quiet = true }), "a valid state should still restore after rejected tampering")
+  local original_is_trusted = security.is_trusted
+  security.is_trusted = function() return false end
+  local saved_untrusted, untrusted_reason = session.save({ quiet = true })
+  check(saved_untrusted and untrusted_reason == "untrusted", "quiet session save in an untrusted workspace should succeed as no-op")
+  local manual_saved, manual_reason = session.save()
+  check(not manual_saved and manual_reason == "the current workspace is not trusted", "explicit session save in an untrusted workspace should notify failure")
+  security.is_trusted = original_is_trusted
   check(session.save_all({ quiet = true }), "all open workspace tabs should save independently")
   check(
     vim.uv.fs_stat(session._state_path(primary_root)) and vim.uv.fs_stat(session._state_path(target_root)),

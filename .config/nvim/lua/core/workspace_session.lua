@@ -161,6 +161,9 @@ end
 function M.save(opts)
   local root, tabpage, context_error = current_context()
   if not root then
+    if context_error == "the current workspace is not trusted" and opts and opts.quiet then
+      return true, "untrusted"
+    end
     if not (opts and opts.quiet) then notify("worktree_tab_session_save_failed", context_error) end
     return false, context_error
   end
