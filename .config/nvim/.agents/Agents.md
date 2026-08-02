@@ -85,9 +85,11 @@ plugin ไม่แน่นอน ให้ตรวจ help/README/source ข�
   claim target root ทันที, ไม่แสดงข้าม tab, คง Bufferline ไว้แม้เปิดจาก dashboard
   และ cleanup เมื่อ real file buffer แรกเข้า tab; dashboard ของ worktree tab ต้อง
   reuse normal placeholder window ห้ามเปิดเป็น float/backdrop ที่ทิ้ง duplicate split;
-  `:q`/`:q!` ต้องคง native window behavior เมื่อมีหลาย split แต่ก่อนปิด normal
-  window สุดท้ายของ auxiliary tab ต้อง block เมื่อมี modified buffer, running
-  terminal หรือ pending/running Overseer task ของ root นั้น โดยไม่ throw Lua stack trace;
+  `:q`/`:quit`/`:qa`/`:wq` ต้องคง native window behavior เมื่อมีหลาย split แต่ก่อนปิด
+  normal window สุดท้ายของ workspace tab ใดๆ (ทั้ง primary และ auxiliary) ต้อง block
+  เมื่อมี modified buffer, active terminal (ที่มี active child process) หรือ
+  pending/running Overseer task ของ root นั้น โดยไม่ throw Lua stack trace;
+  คำสั่งที่มี bang (`:q!`, `:qa!`, `:wq!`, `:quit!`) ให้ bypass guard และบังคับปิดหรือออกจากโปรแกรมทันที;
   เมื่อผ่าน guard แล้วต้องบันทึก declarative JSON session แยกตาม canonical root
   แบบ private/atomic ก่อนปิด โดยเก็บเฉพาะ relative file paths, split topology,
   view/cursor และ tab-local cwd ห้ามเก็บ buffer contents หรือ overwrite snapshot

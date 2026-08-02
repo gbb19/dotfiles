@@ -166,14 +166,19 @@ function M.guard(tabs, tabpage, opts)
   return true, nil
 end
 
-local function is_quit_command(command)
+local function parse_quit_command(command)
   command = vim.trim(command)
-  return command == "q" or command == "q!" or command == "quit" or command == "quit!"
+  local is_quit = command == "q" or command == "q!" or command == "quit" or command == "quit!"
+    or command == "qa" or command == "qa!" or command == "qall" or command == "qall!"
+    or command == "wq" or command == "wq!" or command == "wqa" or command == "wqa!"
+  local is_bang = command:sub(-1) == "!"
+  return is_quit, is_bang
 end
 
 ---@param tabs table
 function M.on_cmdline_leave(tabs)
-  if vim.v.event.abort or vim.v.event.cmdtype ~= ":" or not is_quit_command(vim.fn.getcmdline()) then return end
+  local is_quit, is_bang = parse_quit_command(vim.fn.getcmdline())
+  if vim.v.event.abort or vim.v.event.cmdtype ~= ":" or not is_quit then return end
 
   local tabpage = vim.api.nvim_get_current_tabpage()
   if tabs.is_transient(tabpage) then return end
@@ -187,23 +192,23 @@ function M.on_cmdline_leave(tabs)
   if normal_windows > 1 then return end
 
   local allowed = true
-  if tabs.is_auxiliary(tabpage) then allowed = M.guard(tabs, tabpage) end
+  if not is_bang then
+    allowed = M.guard(tabs, tabpage)
+  end
   if allowed then
     local saved, save_error = require("core.workspace_session").save({ quiet = true })
-    if not saved then
+    if not saved and not is_bang then
       allowed = false
       notify("worktree_tab_close_blocked", "Could not save the workspace session: " .. tostring(save_error))
     end
   end
   if allowed then
     local children_closed, child_error = tabs.close_transient_children(tabpage)
-    if not children_closed then
+    if not children_closed and not is_bang then
       allowed = false
       notify("worktree_tab_close_blocked", child_error or "Could not close a transient child view")
     end
   end
-  -- v:event.abort is mutable from Vimscript. Assigning the Lua proxy field does
-  -- not propagate to the command-line event dictionary on Neovim 0.12.
   if not allowed then vim.cmd("let v:event.abort = v:true") end
 end
 

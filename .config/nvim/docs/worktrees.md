@@ -59,11 +59,13 @@ editor/backdrop pair, so the placeholder cannot remain exposed as a one-line
 split after selecting a file. Bufferline remains visible, and the placeholder is
 removed after the first real file buffer enters that tab.
 
-Use ordinary `:q` to close a worktree tab. When `:q`, `:q!`, `:quit`, or
-`:quit!` would close the final normal window of an auxiliary tab, the config
-refuses the command if that worktree still owns modified buffers, running
-terminal jobs, or pending/running Overseer tasks. With multiple splits, `:q`
-keeps its native window-only behavior. After blockers are cleared, native quit
+Use ordinary `:q` or `:quit` to close a workspace tab. When non-bang quit commands
+(`:q`, `:quit`, `:qa`, `:wq`, etc.) would close the final normal window of any workspace tab
+(both primary and auxiliary), the config refuses the command if that worktree still owns
+modified buffers, active terminal jobs (with active child processes), or pending/running
+Overseer tasks. With multiple splits, `:q` keeps its native window-only behavior.
+Quit commands with a bang (`:q!`, `:qa!`, `:wq!`, `:quit!`, etc.) bypass the guard and force-close
+or exit immediately. After blockers are cleared, native quit
 atomically saves that worktree's editor layout, closes the tab, and removes
 hidden clean buffers through the normal lifecycle. A dashboard-only or empty
 tab does not overwrite its last useful snapshot. After buffer cleanup, idle LSP
