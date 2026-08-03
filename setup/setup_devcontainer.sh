@@ -294,7 +294,13 @@ if [ -d "$REPO_DIR/home" ]; then
     done
 fi
 
-# 9. Bootstrap Neovim plugins
+# 9. Configure Git safe directory for devcontainer
+if command -v git >/dev/null 2>&1; then
+    echo "⚙️ Configuring Git safe directory for devcontainer..."
+    git config --global --add safe.directory "*" 2>/dev/null || true
+fi
+
+# 10. Bootstrap Neovim plugins
 if command -v nvim >/dev/null 2>&1; then
     echo "⚡ Bootstrapping Neovim plugins (vim.pack)..."
     nvim --headless "+PackRevert" +qa || true
@@ -304,11 +310,16 @@ fi
 
 if [ "$SETUP_MODE" != "--sync-only" ]; then
 
-# 10. Bootstrap Codex CLI if /codex-home is mounted
+# 11. Bootstrap Codex CLI if /codex-home is mounted
 if [ -d "/codex-home" ]; then
     export CODEX_HOME=/codex-home
     export CODEX_INSTALL_DIR="/codex-home/bin-$(uname -m)"
     export PATH="$CODEX_INSTALL_DIR:$PATH"
+
+    if can_run_root; then
+        $SUDO chown -R "$(id -u):$(id -g)" /codex-home 2>/dev/null || true
+    fi
+    chmod -R 777 /codex-home 2>/dev/null || true
 
     if ! command -v codex >/dev/null 2>&1; then
         echo "🤖 Bootstrapping Codex CLI in /codex-home..."
@@ -320,11 +331,16 @@ if [ -d "/codex-home" ]; then
     fi
 fi
 
-# 11. Bootstrap Agy CLI if /agy-home is mounted
+# 12. Bootstrap Agy CLI if /agy-home is mounted
 if [ -d "/agy-home" ]; then
     export AGY_HOME=/agy-home
     export AGY_INSTALL_DIR="/agy-home/bin-$(uname -m)"
     export PATH="$AGY_INSTALL_DIR:$PATH"
+
+    if can_run_root; then
+        $SUDO chown -R "$(id -u):$(id -g)" /agy-home 2>/dev/null || true
+    fi
+    chmod -R 777 /agy-home 2>/dev/null || true
 
     mkdir -p "$AGY_INSTALL_DIR" "$HOME/.local/bin"
 
@@ -346,6 +362,12 @@ if [ -d "/agy-home" ]; then
         chmod +x "$AGY_INSTALL_DIR/agy" "$HOME/.local/bin/agy" 2>/dev/null || true
     fi
 fi
+
+# Ensure user ownership and write permissions of HOME subdirectories
+if can_run_root; then
+    $SUDO chown -R "$(id -u):$(id -g)" "$HOME/.config" "$HOME/.local" 2>/dev/null || true
+fi
+chmod -R 755 "$HOME/.config" "$HOME/.local" 2>/dev/null || true
 
 fi
 
