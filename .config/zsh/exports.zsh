@@ -1,6 +1,3 @@
-# Keep PATH entries unique in Zsh
-typeset -U path PATH
-
 # Enable 256 color and true color support in terminal
 if [[ "$TERM" == "xterm" || "$TERM" == "screen" || "$TERM" == "linux" ]]; then
   export TERM="xterm-256color"
