@@ -210,7 +210,15 @@ local ok, err = xpcall(function()
   vim.bo[middle_buf].modified = true
   check(
     not require("core.workspace_tab_close").guard(tabs, reopened_middle_tab),
-    "the native quit guard should detect the modified worktree buffer"
+    "the native quit guard should detect the modified worktree buffer for :q"
+  )
+  check(
+    require("core.workspace_tab_close").guard(tabs, reopened_middle_tab, { write_type = "single_write" }),
+    "the quit guard should allow :wq when the current buffer is the modified buffer"
+  )
+  check(
+    require("core.workspace_tab_close").guard(tabs, reopened_middle_tab, { write_type = "all_write" }),
+    "the quit guard should allow :wqa when buffers will be written"
   )
   local closed_modified = quit_closes_tab("q")
   check(not closed_modified, ":q should refuse a worktree with modified buffers")

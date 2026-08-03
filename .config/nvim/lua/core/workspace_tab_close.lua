@@ -21,11 +21,20 @@ local function visible_buffers(tabpage)
   return visible
 end
 
-local function modified_buffers(tabs, root, tabpage)
+local function modified_buffers(tabs, root, tabpage, write_type)
   local visible = visible_buffers(tabpage)
+  local current_buf = vim.api.nvim_get_current_buf()
   local names = {}
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_is_valid(bufnr)
+    local should_ignore = false
+    if write_type == "all_write" then
+      should_ignore = true
+    elseif write_type == "single_write" and bufnr == current_buf then
+      should_ignore = true
+    end
+
+    if not should_ignore
+      and vim.api.nvim_buf_is_valid(bufnr)
       and vim.api.nvim_buf_is_loaded(bufnr)
       and vim.bo[bufnr].modified
       and (tabs.buffer_root(bufnr) == root or visible[bufnr])
@@ -128,14 +137,15 @@ end
 
 ---@param tabs table
 ---@param tabpage integer
----@param opts? { quiet?: boolean }
+---@param opts? { quiet?: boolean, write_type?: string }
 ---@return boolean
 ---@return string|nil
 function M.guard(tabs, tabpage, opts)
   local root = tabs.root(tabpage)
   if not root then return true, nil end
 
-  local modified = modified_buffers(tabs, root, tabpage)
+  local write_type = opts and opts.write_type
+  local modified = modified_buffers(tabs, root, tabpage, write_type)
   if #modified > 0 then
     local detail = ("Save or discard %d modified buffer%s first:\n%s"):format(
       #modified,
@@ -167,17 +177,37 @@ function M.guard(tabs, tabpage, opts)
 end
 
 local function parse_quit_command(command)
-  command = vim.trim(command)
-  local is_quit = command == "q" or command == "q!" or command == "quit" or command == "quit!"
-    or command == "qa" or command == "qa!" or command == "qall" or command == "qall!"
-    or command == "wq" or command == "wq!" or command == "wqa" or command == "wqa!"
-  local is_bang = command:sub(-1) == "!"
-  return is_quit, is_bang
+  local first_word = vim.trim(command):match("^(%S+)")
+  if not first_word then return false, false, nil end
+
+  local is_bang = first_word:sub(-1) == "!"
+  local base_cmd = is_bang and first_word:sub(1, -2) or first_word
+
+  local quit_types = {
+    q = "single",
+    quit = "single",
+    qa = "all",
+    qall = "all",
+    wq = "single_write",
+    x = "single_write",
+    xit = "single_write",
+    wqa = "all_write",
+    wqall = "all_write",
+    xa = "all_write",
+    xall = "all_write",
+  }
+
+  local write_type = quit_types[base_cmd]
+  if not write_type then
+    return false, false, nil
+  end
+
+  return true, is_bang, write_type
 end
 
 ---@param tabs table
 function M.on_cmdline_leave(tabs)
-  local is_quit, is_bang = parse_quit_command(vim.fn.getcmdline())
+  local is_quit, is_bang, write_type = parse_quit_command(vim.fn.getcmdline())
   if vim.v.event.abort or vim.v.event.cmdtype ~= ":" or not is_quit then return end
 
   local tabpage = vim.api.nvim_get_current_tabpage()
@@ -193,7 +223,7 @@ function M.on_cmdline_leave(tabs)
 
   local allowed = true
   if not is_bang then
-    allowed = M.guard(tabs, tabpage)
+    allowed = M.guard(tabs, tabpage, { write_type = write_type })
   end
   if allowed then
     local saved, save_error = require("core.workspace_session").save({ quiet = true })
