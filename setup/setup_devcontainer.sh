@@ -6,6 +6,13 @@ set -e
 
 SETUP_MODE="${1:---all}"
 
+# Only enable container-specific CLI setup when the runtime identifies itself
+# as a container. Mounted home directories alone are not treated as detection.
+IN_CONTAINER=0
+if [ -f /.dockerenv ] || [ -f /run/.containerenv ] || [ -n "${DEVCONTAINER:-}" ]; then
+    IN_CONTAINER=1
+fi
+
 case "$SETUP_MODE" in
     --all|--install-only|--sync-only)
         ;;
@@ -311,7 +318,7 @@ fi
 if [ "$SETUP_MODE" != "--sync-only" ]; then
 
 # 11. Bootstrap Codex CLI if /codex-home is mounted
-if [ -d "/codex-home" ]; then
+if [ "$IN_CONTAINER" -eq 1 ] && [ -d "/codex-home" ]; then
     export CODEX_HOME=/codex-home
     export CODEX_INSTALL_DIR="/codex-home/bin-$(uname -m)"
     export PATH="$CODEX_INSTALL_DIR:$PATH"
@@ -329,10 +336,19 @@ if [ -d "/codex-home" ]; then
     else
         echo "Cli Suscess"
     fi
+
+    # Keep Codex's native TOML config in the persistent mount. Do not overwrite
+    # an existing user config. Approval behavior remains at Codex's default.
+    if [ ! -f "/codex-home/config.toml" ]; then
+        cat << 'EOF' > /codex-home/config.toml 2>/dev/null || true
+# The container is the isolation boundary for this installation.
+sandbox_mode = "danger-full-access"
+EOF
+    fi
 fi
 
 # 12. Bootstrap Agy CLI if /agy-home is mounted
-if [ -d "/agy-home" ]; then
+if [ "$IN_CONTAINER" -eq 1 ] && [ -d "/agy-home" ]; then
     export AGY_HOME=/agy-home
     export AGY_INSTALL_DIR="/agy-home/bin-$(uname -m)"
     export PATH="$AGY_INSTALL_DIR:$PATH"
@@ -366,6 +382,29 @@ fi
 # Ensure user ownership and write permissions of HOME subdirectories
 if can_run_root; then
     $SUDO chown -R "$(id -u):$(id -g)" "$HOME/.config" "$HOME/.local" 2>/dev/null || true
+
+    # Export container AI env vars system-wide for sh/bash/zsh subshells
+    $SUDO mkdir -p /etc/profile.d
+    cat << 'EOF' | $SUDO tee /etc/profile.d/container_ai.sh >/dev/null
+if [ -f /.dockerenv ] || [ -f /run/.containerenv ] || [ -n "${DEVCONTAINER:-}" ]; then
+if [ -d "/codex-home" ]; then
+    export CODEX_HOME=/codex-home
+    export CODEX_INSTALL_DIR="/codex-home/bin-$(uname -m)"
+    export PATH="$CODEX_INSTALL_DIR:$PATH"
+    export CODEX_SANDBOX_MODE=danger-full-access
+fi
+
+if [ -d "/agy-home" ]; then
+    export AGY_HOME=/agy-home
+    export AGY_INSTALL_DIR="/agy-home/bin-$(uname -m)"
+    export PATH="$AGY_INSTALL_DIR:$PATH"
+    export AGY_SANDBOX=0
+    export AGY_UNSANDBOXED=1
+    export AGY_NO_SANDBOX=1
+fi
+fi
+EOF
+    $SUDO chmod +x /etc/profile.d/container_ai.sh 2>/dev/null || true
 fi
 chmod -R 755 "$HOME/.config" "$HOME/.local" 2>/dev/null || true
 
