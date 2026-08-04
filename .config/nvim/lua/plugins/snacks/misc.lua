@@ -19,6 +19,19 @@ function M.setup(ensure_unfixed_window)
     if not ensure_unfixed_window() then return end
     Snacks.picker.diagnostics()
   end, { desc = "Search Diagnostics (Workspace)" })
+  vim.keymap.set("n", "<leader>ce", function()
+    if not ensure_unfixed_window() then return end
+    Snacks.picker.diagnostics({
+      filter = { bufnr = 0 },
+      severity = vim.diagnostic.severity.ERROR,
+    })
+  end, { desc = "Search Errors (Current File)" })
+  vim.keymap.set("n", "<leader>cE", function()
+    if not ensure_unfixed_window() then return end
+    Snacks.picker.diagnostics({
+      severity = vim.diagnostic.severity.ERROR,
+    })
+  end, { desc = "Search Errors (Workspace)" })
 end
 
 return M

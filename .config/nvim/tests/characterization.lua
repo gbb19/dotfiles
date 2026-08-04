@@ -38,6 +38,8 @@ local expected_keymaps = {
   { "n", " gw", "Git Worktrees" },
   { "n", " cd", "Search Diagnostics (Current File)" },
   { "n", " cD", "Search Diagnostics (Workspace)" },
+  { "n", " ce", "Search Errors (Current File)" },
+  { "n", " cE", "Search Errors (Workspace)" },
   { "n", " gD", "Open Git Diffview" },
   { "n", " yp", "Copy Relative File Path" },
   { "n", " br", "Rename Buffer/File" },
