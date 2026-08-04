@@ -33,6 +33,13 @@ function M.close_response_ui()
   return false
 end
 
+---Interrupt the active Kulala request (and queued requests, newest first).
+function M.interrupt_requests()
+  local ui = module("kulala.ui")
+  if ui and type(ui.interrupt_requests) == "function" then return pcall(ui.interrupt_requests) end
+  return false
+end
+
 function M.inspection_buffer()
   local bufnr = vim.fn.bufnr(INSPECTION_BUFFER)
   return bufnr >= 0 and vim.api.nvim_buf_is_valid(bufnr) and bufnr or nil

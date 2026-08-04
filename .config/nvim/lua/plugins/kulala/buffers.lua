@@ -193,6 +193,11 @@ function M.setup_buffer(bufnr)
   map({ "n", "v" }, "<leader>ka", "run_all", "Run All Requests", true)
   map("n", "<leader>kl", "replay", "Replay Last Request", true)
   map("n", "<leader>kf", "search", "Find Named Request")
+  vim.keymap.set("n", "<leader>kC", function()
+    require("plugins.kulala.upstream").interrupt_requests()
+  end, vim.tbl_extend("force", opts, {
+    desc = "Kulala: Cancel Request",
+  }))
   vim.keymap.set("n", "<leader>ke", function()
     require("plugins.kulala.environment").select(bufnr)
   end, vim.tbl_extend("force", opts, {

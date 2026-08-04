@@ -144,6 +144,7 @@ re-assert เฉพาะ managed result ของ B จึงไม่เข้
 | `<leader>kb` | global | เปิด HTTP scratchpad |
 | `<leader>kr` | HTTP buffer | ส่ง request ใต้ cursor หรือ visual selection |
 | `<leader>ka` | HTTP buffer | ส่งทุก request ใน buffer |
+| `<leader>kC` | HTTP buffer | ยกเลิก request ที่กำลังทำงาน (และรายการที่รออยู่ล่าสุดก่อน) |
 | `<leader>kl` | HTTP buffer | ส่ง request ล่าสุดซ้ำ |
 | `<leader>kf` | HTTP buffer | ค้นหา named request |
 | `<leader>ke` | HTTP buffer | เลือก environment |
