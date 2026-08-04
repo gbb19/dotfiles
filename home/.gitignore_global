@@ -6,3 +6,4 @@
 .agents
 graphql.config.json
 .pnpm_store
+codebook.toml
