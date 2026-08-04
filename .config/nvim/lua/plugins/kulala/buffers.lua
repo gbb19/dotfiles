@@ -16,6 +16,46 @@ local function call(method, needs_environment)
   end
 end
 
+local function get_best_url(env, buf_lines)
+  if type(env) ~= "table" then env = {} end
+  local priority_keys = { "GRAPHQL_URL", "graphql_url", "URL", "url", "HTTP_URL", "http_url", "ENDPOINT", "endpoint" }
+  for _, key in ipairs(priority_keys) do
+    local val = env[key]
+    if type(val) == "string" and val:match("^https?://") then
+      return val
+    end
+  end
+
+  for _, val in pairs(env) do
+    if type(val) == "string" and val:match("^https?://") then
+      return val
+    end
+  end
+
+  if type(buf_lines) == "table" then
+    local variable_parser = require("kulala.parser.string_variables_parser")
+    for _, line in ipairs(buf_lines) do
+      local var_key = line:match("GRAPHQL%s+{{([^}]+)}}") or line:match("POST%s+{{([^}]+)}}")
+      if var_key and type(env[var_key]) == "string" then
+        local resolved = variable_parser.parse(tostring(env[var_key]), {}, env, true)
+        if resolved:match("^https?://") then return resolved end
+      end
+      local direct_url = line:match("^%s*GRAPHQL%s+(https?://%S+)") or line:match("^%s*POST%s+(https?://%S+)")
+      if direct_url then
+        local resolved = variable_parser.parse(direct_url, {}, env, true)
+        if resolved:match("^https?://") then return resolved end
+      end
+    end
+  end
+
+  local sys_url = vim.fn.getenv("URL") or vim.fn.getenv("GRAPHQL_URL")
+  if type(sys_url) == "string" and sys_url:match("^https?://") then
+    return sys_url
+  end
+
+  return nil
+end
+
 local function download_graphql_schema(bufnr)
   local source_win = vim.api.nvim_get_current_win()
   local cursor = vim.api.nvim_win_get_cursor(source_win)
@@ -34,32 +74,64 @@ local function download_graphql_schema(bufnr)
     local headers = shared and shared["$kulalaDefaultHeaders"]
     if type(headers) == "table" then shared_headers = vim.tbl_deep_extend("force", shared_headers, headers) end
   end
-  local url
-  for _, value in pairs(env) do
-    if type(value) == "string" and value:match("^https?://") then
-      url = value
-      break
+
+  local buf_lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  local schema_mod = require("plugins.kulala.schema")
+  local prefix = schema_mod.request_prefix(buf_lines, cursor[1])
+
+  local probe_lines = {}
+  if prefix then
+    probe_lines = vim.deepcopy(prefix)
+    if probe_lines[1] and probe_lines[1]:match("^%s*###") then
+      probe_lines[1] = "### __KulalaSchemaDownload"
+    end
+  else
+    local url = get_best_url(env, buf_lines)
+    if type(url) ~= "string" or vim.trim(url) == "" then
+      require("core.notify").notify("kulala_schema_failed", "Active environment has no URL/GRAPHQL_URL", {
+        title = "Kulala GraphQL",
+      })
+      return
+    end
+    probe_lines = {
+      "### __KulalaSchemaDownload",
+      ("GRAPHQL %s HTTP/1.1"):format(url),
+    }
+  end
+
+  local seen_headers = {}
+  for _, line in ipairs(probe_lines) do
+    local h_name = line:match("^([%w%-]+):")
+    if h_name then
+      seen_headers[h_name:lower()] = true
     end
   end
-  if type(url) ~= "string" or vim.trim(url) == "" then
-    require("core.notify").notify("kulala_schema_failed", "Active environment has no URL/GRAPHQL_URL", {
-      title = "Kulala GraphQL",
-    })
-    return
+
+  local variable_parser = require("kulala.parser.string_variables_parser")
+  for name, value in pairs(shared_headers) do
+    if not seen_headers[name:lower()] then
+      seen_headers[name:lower()] = true
+      local resolved = variable_parser.parse(tostring(value), {}, env, true)
+      probe_lines[#probe_lines + 1] = ("%s: %s"):format(name, resolved)
+    end
   end
+
+  local env_headers = type(env) == "table" and env["$kulalaDefaultHeaders"]
+  if type(env_headers) == "table" then
+    for name, value in pairs(env_headers) do
+      if not seen_headers[name:lower()] then
+        seen_headers[name:lower()] = true
+        local resolved = variable_parser.parse(tostring(value), {}, env, true)
+        probe_lines[#probe_lines + 1] = ("%s: %s"):format(name, resolved)
+      end
+    end
+  end
+
+  vim.list_extend(probe_lines, { "", "query __KulalaSchemaDownload {", "  __typename", "}" })
+
   local scratch = vim.api.nvim_create_buf(false, true)
   vim.b[scratch].kulala_synthetic = true
   vim.api.nvim_buf_set_name(scratch, vim.fs.joinpath(source_dir, (".kulala-schema-download-%d.http"):format(scratch)))
-  local probe_lines = {
-    "### __KulalaSchemaDownload",
-    ("GRAPHQL %s HTTP/1.1"):format(url),
-  }
-  local variable_parser = require("kulala.parser.string_variables_parser")
-  for name, value in pairs(shared_headers) do
-    local resolved = variable_parser.parse(tostring(value), {}, env, true)
-    probe_lines[#probe_lines + 1] = ("%s: %s"):format(name, resolved)
-  end
-  vim.list_extend(probe_lines, { "", "query __KulalaSchemaDownload {", "  __typename", "}" })
   vim.api.nvim_buf_set_lines(scratch, 0, -1, false, probe_lines)
   vim.bo[scratch].filetype = "http"
 
@@ -68,8 +140,16 @@ local function download_graphql_schema(bufnr)
   vim.api.nvim_win_set_buf(source_win, scratch)
   vim.api.nvim_win_set_cursor(source_win, { #probe_lines - 1, 2 })
   local ok, result, error = pcall(function()
-    return require("kulala.cmd.kulala_core_bridge").graphql_introspect(scratch)
+    local bridge = require("kulala.cmd.kulala_core_bridge")
+    if type(bridge.clear_graphql_schema) == "function" then
+      pcall(bridge.clear_graphql_schema)
+    end
+    return bridge.graphql_introspect(scratch)
   end)
+  local gql_mod = package.loaded["plugins.kulala.graphql"]
+  if gql_mod and type(gql_mod.clear_cache) == "function" then
+    pcall(gql_mod.clear_cache)
+  end
   if vim.api.nvim_win_is_valid(source_win) then
     vim.wo[source_win].winfixbuf = false
     vim.api.nvim_win_set_buf(source_win, bufnr)

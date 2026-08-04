@@ -25,6 +25,11 @@ end
 local schema_cache = nil
 local schema_mtime = nil
 
+function M.clear_cache()
+  schema_cache = nil
+  schema_mtime = nil
+end
+
 local function get_schema_types()
   if vim.fn.executable("sqlite3") ~= 1 then return nil end
   local bridge = require("kulala.cmd.kulala_core_bridge")

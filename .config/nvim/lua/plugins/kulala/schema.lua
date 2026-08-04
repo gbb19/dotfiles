@@ -39,7 +39,7 @@ function M.request_prefix(lines, cursor_line)
 
   local method_line
   for line = block_start, block_end do
-    if lines[line]:upper():match("^%s*GRAPHQL%s") then
+    if lines[line]:upper():match("^%s*GRAPHQL%s") or lines[line]:upper():match("^%s*POST%s") then
       method_line = line
       break
     end
@@ -62,8 +62,14 @@ function M.request_prefix(lines, cursor_line)
     table.insert(prefix, 1, "### __KulalaSchemaExplorer")
   end
   for index, line in ipairs(prefix) do
-    local url = line:match("^(%s*GRAPHQL%s+.-)%s*$")
-    if url and not line:upper():match("HTTP/%d") then prefix[index] = url .. " HTTP/1.1" end
+    local url = line:match("^(%s*GRAPHQL%s+.-)%s*$") or line:match("^(%s*POST%s+.-)%s*$")
+    if url then
+      if url:upper():match("^%s*POST%s") then
+        url = url:gsub("^%s*[Pp][Oo][Ss][Tt]%s+", "GRAPHQL ")
+      end
+      if not url:upper():match("HTTP/%d") then url = url .. " HTTP/1.1" end
+      prefix[index] = url
+    end
   end
   return prefix
 end

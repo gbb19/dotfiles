@@ -36,6 +36,11 @@ check(
   "non-GraphQL requests should not produce a schema probe"
 )
 
+local post_prefix = schema.request_prefix({ "### POST GQL", "POST https://example.test/graphql", "Authorization: Bearer token", "", "query { __typename }" }, 5)
+check(type(post_prefix) == "table", "POST GraphQL request should produce a synthetic request prefix")
+check(post_prefix and post_prefix[2] == "GRAPHQL https://example.test/graphql HTTP/1.1", "POST request line should be converted to GRAPHQL request line for introspection probe")
+check(post_prefix and vim.tbl_contains(post_prefix, "Authorization: Bearer token"), "POST prefix should preserve request headers")
+
 local original_get_clients = vim.lsp.get_clients
 local original_snacks = package.loaded.snacks
 local original_kulala = package.loaded.kulala
