@@ -90,6 +90,13 @@ local ok, err = xpcall(function()
   check(#vim.fn.win_findbuf(hidden_buf) == 0, "the hidden-buffer fixture should not occupy a window")
   check(security.set_tab_dir(target_cwd, target_root), "the session should preserve a tab-local subdirectory")
 
+  local git_artifact_path = vim.fs.joinpath(target_root, ".git", "COMMIT_EDITMSG")
+  vim.fn.writefile({ "temporary commit message" }, git_artifact_path)
+  local git_artifact_buf = vim.fn.bufadd(git_artifact_path)
+  vim.fn.bufload(git_artifact_buf)
+  vim.bo[git_artifact_buf].buflisted = true
+  vim.b[git_artifact_buf].workspace_security_root = target_root
+
   local saved, save_error = session.save({ quiet = true })
   check(saved, "a file layout should save: " .. tostring(save_error))
   local state_path = session._state_path(target_root)
@@ -110,6 +117,10 @@ local ok, err = xpcall(function()
   check(
     vim.deep_equal(buffer_paths, { "a.lua", "b.lua", "c.lua", "d.lua" }),
     "state should include visible and hidden listed workspace buffers"
+  )
+  check(
+    not vim.tbl_contains(decoded.buffers, ".git/COMMIT_EDITMSG"),
+    "state should exclude Git editor artifacts"
   )
   check(vim.deep_equal(decoded.pinned, { "d.lua" }), "state should persist pinned buffers by relative path")
   check(

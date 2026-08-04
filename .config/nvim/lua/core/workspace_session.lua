@@ -51,12 +51,17 @@ end
 
 local function eligible_buffer(bufnr, root)
   if not vim.api.nvim_buf_is_valid(bufnr) or vim.bo[bufnr].buftype ~= "" then return nil end
+  -- Git opens COMMIT_EDITMSG in a normal file buffer, but it is editor-owned
+  -- metadata rather than a workspace document worth restoring on restart.
+  if vim.b[bufnr].workspace_security_git_editor_artifact == true then return nil end
   local name = vim.api.nvim_buf_get_name(bufnr)
   if name == "" then return nil end
   local canonical = vim.uv.fs_realpath(vim.fs.normalize(vim.fn.fnamemodify(name, ":p")))
   local stat = canonical and vim.uv.fs_stat(canonical) or nil
   if not canonical or not stat or stat.type ~= "file" or not path_within(canonical, root) then return nil end
-  return relative_path(root, canonical)
+  local relative = relative_path(root, canonical)
+  if relative == ".git/COMMIT_EDITMSG" then return nil end
+  return relative
 end
 
 local function eligible_window(win, root)
