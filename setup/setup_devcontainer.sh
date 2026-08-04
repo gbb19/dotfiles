@@ -28,6 +28,11 @@ echo "🚀 Starting DevContainer Dotfiles setup ($SETUP_MODE)..."
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
 
+# Keep user-installed portable tools available to the rest of this script and
+# to Neovim's external LSP clients.
+mkdir -p "$HOME/.local/bin"
+export PATH="$HOME/.local/bin:$PATH"
+
 if [ "$SETUP_MODE" != "--sync-only" ]; then
 
 # 1. Detect OS/Package Manager and privilege level
@@ -235,7 +240,59 @@ if ! command -v tree-sitter >/dev/null 2>&1; then
     fi
 fi
 
-# 7. Install Oh My Zsh and plugins (non-interactive)
+# 7. Install Codebook LSP (portable release binary)
+CODEBOOK_VERSION="v0.3.42"
+CODEBOOK_TARGET=""
+CODEBOOK_SHA256=""
+
+case "$ARCH" in
+    x86_64)
+        CODEBOOK_TARGET="x86_64-unknown-linux-musl"
+        CODEBOOK_SHA256="979b9a92f7a433c8830b51783dd06aab1d2668aee991c22d42560b593d291f9c"
+        ;;
+    aarch64|arm64)
+        CODEBOOK_TARGET="aarch64-unknown-linux-musl"
+        CODEBOOK_SHA256="5f1448369447f0f61e407e0082cd72a89f2ea7e47e3c45692b910a9b03adb6fe"
+        ;;
+esac
+
+if ! command -v codebook-lsp >/dev/null 2>&1; then
+    if [ -z "$CODEBOOK_TARGET" ]; then
+        echo "⚠️ Warning: No Codebook binary is available for architecture $ARCH."
+    else
+        echo "📚 Installing Codebook LSP ${CODEBOOK_VERSION} (${CODEBOOK_TARGET})..."
+        TEMP_DIR=$(mktemp -d)
+        CODEBOOK_ARCHIVE="codebook-lsp-${CODEBOOK_TARGET}.tar.gz"
+        CODEBOOK_ARCHIVE_PATH="$TEMP_DIR/$CODEBOOK_ARCHIVE"
+
+        curl -fsSL \
+            "https://github.com/blopker/codebook/releases/download/${CODEBOOK_VERSION}/${CODEBOOK_ARCHIVE}" \
+            -o "$CODEBOOK_ARCHIVE_PATH"
+
+        if command -v sha256sum >/dev/null 2>&1; then
+            echo "$CODEBOOK_SHA256  $CODEBOOK_ARCHIVE_PATH" | sha256sum -c -
+        elif command -v shasum >/dev/null 2>&1; then
+            echo "$CODEBOOK_SHA256  $CODEBOOK_ARCHIVE_PATH" | shasum -a 256 -c -
+        else
+            echo "❌ A SHA-256 checksum tool is required to verify Codebook." >&2
+            rm -rf "$TEMP_DIR"
+            exit 1
+        fi
+
+        tar xzf "$CODEBOOK_ARCHIVE_PATH" -C "$TEMP_DIR"
+        if [ ! -x "$TEMP_DIR/codebook-lsp" ]; then
+            echo "❌ Codebook archive does not contain an executable codebook-lsp." >&2
+            rm -rf "$TEMP_DIR"
+            exit 1
+        fi
+        cp "$TEMP_DIR/codebook-lsp" "$HOME/.local/bin/codebook-lsp"
+        chmod +x "$HOME/.local/bin/codebook-lsp"
+        rm -rf "$TEMP_DIR"
+        echo "✅ Codebook LSP installed successfully."
+    fi
+fi
+
+# 8. Install Oh My Zsh and plugins (non-interactive)
 if [ ! -d "$HOME/.oh-my-zsh" ]; then
     echo "🚀 Installing Oh My Zsh..."
     RUNZSH=no CHSH=no sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
@@ -293,9 +350,23 @@ if [ -d "$REPO_DIR/home" ]; then
         if [ -e "$file" ]; then
             basename_file=$(basename "$file")
             if [ "$basename_file" != "." ] && [ "$basename_file" != ".." ] && [ "$basename_file" != ".git" ] && [ "$basename_file" != "*" ]; then
-                rm -rf "$HOME/$basename_file"
-                cp -R "$file" "$HOME/$basename_file"
-                echo "   Copied home: ~/$basename_file <- $file"
+                if [ "$basename_file" = ".config" ] && [ -d "$file" ]; then
+                    # Replace only config entries managed by this repository.
+                    # Keep unrelated application config under ~/.config.
+                    mkdir -p "$HOME/.config"
+                    for config_entry in "$file"/* "$file"/.[!.]*; do
+                        if [ -e "$config_entry" ] || [ -L "$config_entry" ]; then
+                            config_name=$(basename "$config_entry")
+                            rm -rf "$HOME/.config/$config_name"
+                            cp -R "$config_entry" "$HOME/.config/$config_name"
+                            echo "   Copied home config: ~/.config/$config_name <- $config_entry"
+                        fi
+                    done
+                else
+                    rm -rf "$HOME/$basename_file"
+                    cp -R "$file" "$HOME/$basename_file"
+                    echo "   Copied home: ~/$basename_file <- $file"
+                fi
             fi
         fi
     done

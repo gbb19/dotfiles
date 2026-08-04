@@ -39,6 +39,9 @@ these tools instead of assuming that all plugins use prebuilt binaries.
 
 - LSP servers and DAP adapters listed in `lua/languages/*.lua` are installed by
   Mason through `:PackLspInstall`.
+- `codebook-lsp` is a code-aware spelling LSP installed as a pinned portable
+  release binary by `setup/setup_devcontainer.sh`; it is intentionally kept
+  outside Mason and must be available on `PATH`.
 - Formatters are intentionally resolved from the project or system `PATH`;
   examples include `prettier`/`prettierd`, `stylua`, `gofumpt`, `rustfmt`,
   `ruff`, `black`, `oxfmt`, and `sql-formatter`.

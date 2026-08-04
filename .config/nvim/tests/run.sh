@@ -40,6 +40,7 @@ for script in \
   tests/database_runtime.lua \
   tests/database_immediate_load.lua \
   tests/lsp_config.lua \
+  tests/codebook_config.lua \
   tests/kulala_config.lua \
   tests/kulala_upstream.lua \
   tests/kulala_environment.lua \
