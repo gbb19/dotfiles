@@ -83,7 +83,10 @@ local function refresh_tab_names()
     if M.is_transient(tabpage) then goto continue end
     local root = M.root(tabpage)
     if root then
-      local label = get_var(tabpage, label_var) or label_for_root(root)
+      -- The tab root is authoritative.  Do not keep rendering a cached label
+      -- after a worktree/tab transition has changed the workspace association.
+      local label = label_for_root(root)
+      if get_var(tabpage, label_var) ~= label then set_var(tabpage, label_var, label) end
       local name = label .. (tab_modified(tabpage, root) and " *" or "")
       if get_var(tabpage, "name") ~= name then set_var(tabpage, "name", name) end
     end
@@ -291,7 +294,8 @@ end
 function M.label(tabpage)
   tabpage = tabpage or vim.api.nvim_get_current_tabpage()
   if not vim.api.nvim_tabpage_is_valid(tabpage) then return nil end
-  return get_var(tabpage, label_var)
+  local root = M.root(tabpage)
+  return root and label_for_root(root) or get_var(tabpage, label_var)
 end
 
 ---@param root string

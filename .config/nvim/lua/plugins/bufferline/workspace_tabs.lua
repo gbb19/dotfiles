@@ -4,8 +4,9 @@ local M = {}
 
 local function tab_name(tabs, tabpage)
   local ok, name = pcall(vim.api.nvim_tabpage_get_var, tabpage, "name")
-  if ok and type(name) == "string" and name ~= "" then return name end
-  return tabs.label(tabpage) or tostring(vim.api.nvim_tabpage_get_number(tabpage))
+  local modified = ok and type(name) == "string" and name:sub(-2) == " *"
+  local label = tabs.label(tabpage) or tostring(vim.api.nvim_tabpage_get_number(tabpage))
+  return label .. (modified and " *" or "")
 end
 
 ---@return { text: string, link: string }[]
