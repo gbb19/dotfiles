@@ -6,6 +6,42 @@ local last_include = nil
 local last_exclude = nil
 local last_search = ""
 local reset_pending = false
+local input_generation = 0
+local active_input = nil
+
+local function in_picker_buffer()
+  local filetype = vim.bo.filetype
+  return filetype == "snacks_picker_input"
+    or filetype == "snacks_picker_list"
+    or filetype == "snacks_picker_preview"
+end
+
+---Wrap vim.ui.input so an externally closed prompt cannot orphan its flow.
+local function request_input(opts, callback)
+  input_generation = input_generation + 1
+  local record = { generation = input_generation, done = false, win = nil }
+  active_input = record
+
+  local function finish(value)
+    if record.done or active_input ~= record then return end
+    record.done = true
+    active_input = nil
+    callback(value)
+  end
+
+  local win = vim.ui.input(opts, finish)
+  record.win = win
+  if win and win.win and vim.api.nvim_win_is_valid(win.win) then
+    vim.api.nvim_create_autocmd("WinClosed", {
+      pattern = tostring(win.win),
+      once = true,
+      callback = function()
+        if record.done then return end
+        vim.schedule(function() finish(nil) end)
+      end,
+    })
+  end
+end
 
 local function build_args(include, exclude)
   local args = {}
@@ -60,6 +96,10 @@ function M.setup(opts)
   end
 
   vim.keymap.set("n", "<leader>fg", function()
+    -- This mapping is global, so it can otherwise start an Include prompt
+    -- above an already-open picker. Closing that picker would leave the
+    -- prompt orphaned because it is a separate floating window.
+    if in_picker_buffer() then return end
     if not opts.ensure_unfixed_window() then return end
     local has_resume_state = opts.picker_resume.has("grep")
     local force_filter_prompts = reset_pending
@@ -69,7 +109,7 @@ function M.setup(opts)
       return
     end
 
-    vim.ui.input({
+    request_input({
       prompt = "  Grep include (glob, Esc=skip): ",
       default = last_include or "",
     }, function(include)
@@ -83,7 +123,7 @@ function M.setup(opts)
       end
       last_include = include
 
-      vim.ui.input({
+      request_input({
         prompt = "  Grep exclude (glob, Esc=skip): ",
         default = last_exclude or "",
       }, function(exclude)
