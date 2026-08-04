@@ -150,7 +150,8 @@ re-assert เฉพาะ managed result ของ B จึงไม่เข้
 | `<leader>kg` | HTTP buffer | ดาวน์โหลด GraphQL schema |
 | `<leader>ks` | HTTP buffer | ค้น Query/Mutation พร้อม preview type, arguments, child fields และ docs |
 | `<leader>kh` | HTTP/result buffer | เลือก response จาก history ของ source ปัจจุบัน |
-| `<leader>kx` | HTTP buffer | ส่ง request ปัจจุบันและบันทึก response เป็น named example |
+| `<leader>kx` | HTTP/result buffer | ล้าง result history ทั้งหมดของ source ปัจจุบัน |
+| `<leader>kd` | HTTP/result buffer | ส่ง request ปัจจุบันและบันทึก response เป็น named example |
 | `<leader>kv` | HTTP/result buffer | ค้นหาและเปิด saved examples ของ project |
 | `<leader>ki` | HTTP buffer | ดู request หลัง resolve variables แบบ preview |
 | `K` | GraphQL field ใน HTTP buffer | ดู type และ schema documentation โดยไม่แสดง resolved headers |

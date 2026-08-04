@@ -430,10 +430,13 @@ local function setup_result_buffer(entry)
     vim.tbl_extend("force", opts, { desc = "Kulala: Next Result History" }))
   vim.keymap.set("n", "<leader>kh", M.select_history,
     vim.tbl_extend("force", opts, { desc = "Kulala: Result History" }))
+  vim.keymap.set("n", "<leader>kx", function()
+    M.clear_buffer_results(bufnr)
+  end, vim.tbl_extend("force", opts, { desc = "Kulala: Clear Buffer Results" }))
   vim.keymap.set("n", "<leader>kv", function()
     require("plugins.kulala.examples").browse(bufnr)
   end, vim.tbl_extend("force", opts, { desc = "Kulala: View Examples" }))
-  vim.keymap.set("n", "<leader>kx", function()
+  vim.keymap.set("n", "<leader>kd", function()
     local current = entries_by_buf[bufnr]
     if current then require("plugins.kulala.examples").save_response(current.response, current.owner.source_buf) end
   end, vim.tbl_extend("force", opts, { desc = "Kulala: Save Result as Example" }))
@@ -615,6 +618,45 @@ function M.delete_current()
     end
   end
   if vim.api.nvim_buf_is_valid(entry.bufnr) then vim.api.nvim_buf_delete(entry.bufnr, { force = true }) end
+  notify("kulala_result_deleted")
+end
+
+function M.clear_buffer_results(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return end
+
+  local entry = entries_by_buf[bufnr]
+  local owner = entry and entry.owner or owner_for_source(bufnr)
+  if not owner or #owner.results == 0 then
+    notify("kulala_result_none")
+    return
+  end
+
+  close_history_popup()
+
+  local results_to_delete = {}
+  for _, item in ipairs(owner.results) do
+    table.insert(results_to_delete, item)
+  end
+
+  for _, item in ipairs(results_to_delete) do
+    if item and item.bufnr then
+      entries_by_buf[item.bufnr] = nil
+      local wins = vim.fn.win_findbuf(item.bufnr)
+      for _, win in ipairs(wins) do
+        if vim.api.nvim_win_is_valid(win) then
+          released_panes[win] = true
+          vim.wo[win].winfixbuf = false
+          pcall(vim.api.nvim_win_close, win, false)
+        end
+      end
+      if vim.api.nvim_buf_is_valid(item.bufnr) then
+        pcall(vim.api.nvim_buf_delete, item.bufnr, { force = true })
+      end
+    end
+  end
+
+  owners[owner.key] = nil
   notify("kulala_result_deleted")
 end
 

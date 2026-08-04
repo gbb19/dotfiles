@@ -397,6 +397,9 @@ check(
   "switching back to D should show D's latest previously completed response"
 )
 
+results.clear_buffer_results(source_a)
+check(results._test.owners[a1.owner.key] == nil, "clearing buffer results should remove all history for source A")
+
 for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
   if results._test.entries_by_buf[bufnr] and vim.api.nvim_buf_is_valid(bufnr) then
     vim.api.nvim_buf_delete(bufnr, { force = true })

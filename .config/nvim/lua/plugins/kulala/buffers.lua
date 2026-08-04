@@ -239,6 +239,11 @@ function M.setup_buffer(bufnr)
     desc = "Kulala: Result History",
   }))
   vim.keymap.set("n", "<leader>kx", function()
+    require("plugins.kulala.results").clear_buffer_results(bufnr)
+  end, vim.tbl_extend("force", opts, {
+    desc = "Kulala: Clear Buffer Results",
+  }))
+  vim.keymap.set("n", "<leader>kd", function()
     require("plugins.kulala.examples").run_and_save(bufnr)
   end, vim.tbl_extend("force", opts, {
     desc = "Kulala: Run and Save Example",
