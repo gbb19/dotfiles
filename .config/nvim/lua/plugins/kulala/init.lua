@@ -14,6 +14,10 @@ local progress = require("plugins.kulala.progress")
 
 kulala.setup({
   before_request = progress.before_request,
+  kulala_core = {
+    -- Let HTTP requests run until completion or manual cancellation.
+    timeout = 0,
+  },
   -- Keep warnings and errors, but suppress routine info messages such as
   -- "Loading environments…" that otherwise remain in the command line.
   debug = 2,
