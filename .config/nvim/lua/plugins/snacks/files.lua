@@ -7,14 +7,24 @@ local M = {}
 function M.setup(opts)
   vim.keymap.set("n", "<leader>ff", function()
     if not opts.ensure_unfixed_window() then return end
-    local cwd = vim.fn.fnamemodify(vim.fn.getcwd(), ":p:~"):gsub("/+$", "")
-    opts.picker_resume.open("files", Snacks.picker.files, { title = "Files (" .. cwd .. ")" })
-  end, { desc = "Find Files (Fresh Search)" })
+    if vim.v.count == 0 and opts.picker_resume.has("files") then
+      opts.picker_resume.resume("files")
+    else
+      local cwd = vim.fn.fnamemodify(vim.fn.getcwd(), ":p:~"):gsub("/+$", "")
+      opts.picker_resume.open("files", Snacks.picker.files, {
+        title = "Files (" .. cwd .. ")",
+        cache_items = false,
+      })
+    end
+  end, { desc = "Find Files (Resume; [count]=new search)" })
 
   vim.keymap.set("n", "<leader>fF", function()
     if not opts.ensure_unfixed_window() then return end
     local cwd = vim.fn.fnamemodify(vim.fn.getcwd(), ":p:~"):gsub("/+$", "")
-    opts.picker_resume.open("files", Snacks.picker.files, { title = "Files (" .. cwd .. ")" })
+    opts.picker_resume.open("files", Snacks.picker.files, {
+      title = "Files (" .. cwd .. ")",
+      cache_items = false,
+    })
   end, { desc = "Find Files (Fresh Search)" })
 
   vim.keymap.set("n", "<leader>ft", function()

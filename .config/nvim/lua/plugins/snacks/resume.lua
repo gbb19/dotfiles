@@ -10,35 +10,43 @@ local function state_bucket()
   return M.state
 end
 
----Capture the state needed to resume a picker without rerunning its finder.
+---Capture the state needed to resume a picker.
 ---@param source string
 ---@param picker snacks.Picker
-function M.capture(source, picker)
+---@param cache_items? boolean Whether to reuse the previous finder items.
+function M.capture(source, picker, cache_items)
   local is_live = picker.opts and picker.opts.live
-  local items = not is_live and ((picker.finder and picker.finder.items) or (picker.list and picker.list.items)) or nil
+  local should_cache_items = cache_items ~= false
+  local items = should_cache_items
+      and not is_live
+      and ((picker.finder and picker.finder.items) or (picker.list and picker.list.items))
+    or nil
   state_bucket()[source] = {
     opts = picker.init_opts or {},
-    selected = picker:selected({ fallback = false }),
+    selected = should_cache_items and picker:selected({ fallback = false }) or nil,
     cursor = picker.list.cursor,
     topline = picker.list.top,
     filter = picker.input.filter,
     items = items and #items > 0 and items or nil,
+    cache_items = should_cache_items,
   }
 end
 
 ---Open a picker and capture its state when it closes.
 ---@param source string
 ---@param open fun(opts: table): snacks.Picker
----@param opts? table
+---@param opts? table Set cache_items=false to rerun the finder while resuming.
 ---@return snacks.Picker
 function M.open(source, open, opts)
   opts = opts or {}
   local on_close = opts.on_close
+  local cache_items = opts.cache_items
+  opts.cache_items = nil
   opts.on_close = function(picker)
     if on_close then
       on_close(picker)
     end
-    M.capture(source, picker)
+    M.capture(source, picker, cache_items)
   end
   return open(opts)
 end
@@ -75,7 +83,7 @@ function M.resume(source)
 
   state.opts.pattern = state.filter.pattern
   state.opts.search = state.filter.search
-  if state.items and not state.opts.live then
+  if state.items and state.cache_items ~= false and not state.opts.live then
     state.opts.finder = function()
       return state.items
     end
@@ -93,7 +101,7 @@ function M.resume(source)
     end)
   end
 
-  picker.list:set_selected(state.selected)
+  if state.selected then picker.list:set_selected(state.selected) end
   picker.list:update()
   picker.input:update()
   picker.matcher.task:on(

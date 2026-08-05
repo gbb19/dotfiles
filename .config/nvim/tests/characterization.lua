@@ -26,7 +26,7 @@ local function has_autocmd_group(name)
 end
 
 local expected_keymaps = {
-  { "n", " ff", "Find Files (Fresh Search)" },
+  { "n", " ff", "Find Files (Resume; [count]=new search)" },
   { "n", " fF", "Find Files (Fresh Search)" },
   { "n", " fg", "Live Grep (Resume; [count]=edit filters)" },
   { "n", " fG", "Live Grep (Fresh Search)" },
