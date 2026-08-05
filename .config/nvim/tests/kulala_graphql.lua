@@ -113,7 +113,69 @@ check(
   variable_context_enum and variable_context_enum.input_field == "refillType" and variable_context_enum.is_json_variable == true,
   "JSON variable enum value position should identify the enum input field"
 )
+local enum_probe = table.concat(variable_lines_enum or {}, "\n")
+check(enum_probe:find("refillType: ", 1, true) ~= nil, "enum probe should place the cursor at the enum field value")
 vim.api.nvim_buf_delete(variables, { force = true })
+
+local sweetness = vim.api.nvim_create_buf(false, true)
+vim.bo[sweetness].filetype = "http"
+vim.api.nvim_buf_set_lines(sweetness, 0, -1, false, {
+  "### sweetnessLevelDistribution",
+  "GRAPHQL {{URL}} HTTP/1.1",
+  "",
+  "query SweetnessLevelDistribution($input: SweetnessLevelDistributionInput!) {",
+  "  sweetnessLevelDistribution(input: $input) { sweetnessLevel }",
+  "}",
+  "",
+  "{",
+  '  "input": {',
+  '    "date": {',
+  '      "from": "2026-05-08",',
+  '      "to": "2026-08-04"',
+  "    },",
+  '    "category": ""',
+  "  }",
+  "}",
+})
+local _, _, sweetness_date_ctx = graphql.build_probe(sweetness, 10, 14)
+check(
+  sweetness_date_ctx and sweetness_date_ctx.type_name == "DateRangeInput",
+  "sweetness date value should resolve to the nested DateRangeInput type"
+)
+local _, _, sweetness_category_ctx = graphql.build_probe(sweetness, 13, 17)
+check(
+  sweetness_category_ctx
+    and sweetness_category_ctx.type_name == "SweetnessLevelDistributionInput"
+    and sweetness_category_ctx.input_field == "category",
+  "sweetness category should resolve against the parent input after date closes"
+)
+check(sweetness_category_ctx.value_quoted == true, "sweetness category should detect the empty JSON string value")
+local category_client = {
+  id = 9003,
+  name = "kulala-core-lsp",
+  supports_method = function() return true end,
+  request = function(self, method, params, cb)
+    cb(nil, { items = {} })
+    return true, 1
+  end,
+  cancel_request = function() end,
+}
+local saved_get_clients = vim.lsp.get_clients
+local saved_attach_client = vim.lsp.buf_attach_client
+vim.lsp.get_clients = function() return { category_client } end
+vim.lsp.buf_attach_client = function() return true end
+local category_items
+graphql.request(sweetness, 13, 17, function(err, response)
+  check(err == nil, "sweetness category completion request should succeed")
+  category_items = response and response.items
+end)
+local category_labels = vim.tbl_map(function(item) return item.label end, category_items or {})
+check(vim.tbl_contains(category_labels, "ALL"), "sweetness category completion should include ALL")
+check(vim.tbl_contains(category_labels, "COFFEE"), "sweetness category completion should include COFFEE")
+check(category_items and category_items[1] and category_items[1].insertText == "ALL", "sweetness category should insert inside JSON quotes")
+vim.lsp.get_clients = saved_get_clients
+vim.lsp.buf_attach_client = saved_attach_client
+vim.api.nvim_buf_delete(sweetness, { force = true })
 
 local user_scenario = vim.api.nvim_create_buf(false, true)
 vim.bo[user_scenario].filetype = "http"
@@ -177,7 +239,13 @@ local test_client = {
   offset_encoding = "utf-8",
   supports_method = function() return true end,
   request = function(self, method, params, cb)
-    cb(nil, { items = {} })
+    local scratch = vim.uri_to_bufnr(params.textDocument.uri)
+    local probe = table.concat(vim.api.nvim_buf_get_lines(scratch, 0, -1, false), "\n")
+    local items = probe:find("refillType:", 1, true) and {
+      { label = '"FULL"', detail = "RefillType" },
+      { label = '"PARTIAL"', detail = "RefillType" },
+    } or {}
+    cb(nil, { items = items })
     return true, 1
   end,
   cancel_request = function() end,
@@ -205,6 +273,18 @@ end)
 check(
   key_res_items and key_res_items[1] and key_res_items[1].label == '"refillType"' and key_res_items[1].insertText == '"refillType": ',
   "JSON object key completion should suggest quoted field name with colon suffix"
+)
+
+local enum_res_items
+graphql.request(user_scenario, 28, 30, function(err, res)
+  check(err == nil, "JSON enum value completion request should succeed")
+  enum_res_items = res and res.items
+end)
+local enum_labels = vim.tbl_map(function(it) return it.label end, enum_res_items or {})
+check(vim.tbl_contains(enum_labels, "FULL"), "JSON enum completion should expose an unquoted enum label")
+check(
+  enum_res_items and enum_res_items[1] and enum_res_items[1].insertText == "FULL",
+  "JSON enum completion should insert the value inside the existing quotes"
 )
 
 vim.lsp.get_clients = orig_get_clients

@@ -94,13 +94,13 @@ local function cached_input_items(type_name)
   return result
 end
 
-local function cached_enum_items(type_name, field_name)
+local function cached_enum_items(type_name, field_name, value_quoted)
   local parent_info = schema_type_info(type_name)
   if not parent_info or type(parent_info.inputFields) ~= "table" then return nil end
   local field = vim.iter(parent_info.inputFields):find(function(item) return item.name == field_name end)
   local enum_type = field and field.type
-  while enum_type and not enum_type.name do enum_type = enum_type.ofType end
-  local enum_name = enum_type and enum_type.name
+  while enum_type and type(enum_type.name) ~= "string" do enum_type = enum_type.ofType end
+  local enum_name = enum_type and clean_str(enum_type.name)
   if not enum_name then return nil end
   local enum_info = schema_type_info(enum_name)
   if not enum_info or type(enum_info.enumValues) ~= "table" then return nil end
@@ -108,12 +108,15 @@ local function cached_enum_items(type_name, field_name)
   local result = {}
   for _, value in ipairs(enum_info.enumValues) do
     if type(value.name) == "string" then
-      local quoted_val = '"' .. value.name .. '"'
       result[#result + 1] = {
-        label = quoted_val,
+        -- JSON variables already have the surrounding quotes. Keeping the
+        -- label unquoted lets blink match `"F` against `FULL` and replace
+        -- only the value inside the string.
+        label = value.name,
+        filterText = value.name,
         detail = clean_str(enum_name),
         documentation = clean_str(value.description),
-        insertText = quoted_val,
+        insertText = value_quoted and value.name or ('"' .. value.name .. '"'),
       }
     end
   end
@@ -157,6 +160,19 @@ local function cached_field_input_items(type_name, field_name)
     end
   end
   return result
+end
+
+local function normalize_value_items(items, value_quoted)
+  if type(items) ~= "table" then return items end
+  for _, item in ipairs(items) do
+    if type(item) == "table" and type(item.label) == "string" then
+      local name = item.label:gsub('^"(.*)"$', "%1")
+      item.label = name
+      item.filterText = name
+      item.insertText = value_quoted and name or ('"' .. name .. '"')
+    end
+  end
+  return items
 end
 
 local function cached_type_names()
@@ -386,6 +402,62 @@ local function resolve_path_type(query_vars, path)
   return current_type and current_type:gsub("[!%[%]]", "")
 end
 
+local function active_json_path(text)
+  local stack = {}
+  local pending_key
+  local index = 1
+
+  while index <= #text do
+    local char = text:sub(index, index)
+    if char == '"' then
+      local start = index + 1
+      local value = {}
+      index = start
+      while index <= #text do
+        local current = text:sub(index, index)
+        if current == "\\" then
+          local escaped = text:sub(index + 1, index + 1)
+          if escaped ~= "" then value[#value + 1] = escaped end
+          index = index + 2
+        elseif current == '"' then
+          break
+        else
+          value[#value + 1] = current
+          index = index + 1
+        end
+      end
+
+      local after = index + 1
+      while after <= #text and text:sub(after, after):match("%s") do after = after + 1 end
+      if text:sub(after, after) == ":" then
+        pending_key = table.concat(value)
+      else
+        pending_key = nil
+      end
+      index = after
+    elseif char == "{" then
+      stack[#stack + 1] = pending_key
+      pending_key = nil
+      index = index + 1
+    elseif char == "}" then
+      stack[#stack] = nil
+      pending_key = nil
+      index = index + 1
+    elseif char == "[" or char == "," then
+      pending_key = nil
+      index = index + 1
+    else
+      index = index + 1
+    end
+  end
+
+  local path = {}
+  for _, key in ipairs(stack) do
+    if key and key ~= "" then path[#path + 1] = key end
+  end
+  return path
+end
+
 local function variable_context(bufnr, row, col)
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
   local text = table.concat(lines, "\n")
@@ -423,14 +495,11 @@ local function variable_context(bufnr, row, col)
     end
   end
 
-  local json_path = {}
-  for key in prefix_str:gmatch('"([%w_]+)"%s*:%s*{') do
-    table.insert(json_path, key)
-  end
+  local json_path = active_json_path(prefix_str)
 
   local line = (vim.api.nvim_buf_get_lines(bufnr, row, row + 1, false) or {})[1] or ""
   local line_prefix = line:sub(1, col or #line)
-  local key_before_colon = line_prefix:match('"([_%w]+)"%s*:%s*"?%s*[%a_]*$')
+  local key_before_colon, value_prefix = line_prefix:match('.*"([_%w]+)"%s*:%s*([^,{}]*)$')
   local input_field = nil
   if key_before_colon and not query_vars[key_before_colon] then
     input_field = key_before_colon
@@ -441,11 +510,14 @@ local function variable_context(bufnr, row, col)
   return {
     variable = json_path[1] or first_var,
     type_name = target_type or first_typ,
+    root_type_name = first_typ,
+    json_path = json_path,
     query_vars_list = query_vars_list,
     query_vars = query_vars,
     field = field or "query",
     argument = argument or "filter",
     input_field = input_field,
+    value_quoted = value_prefix and value_prefix:match('^%s*"') ~= nil,
     json_depth = json_depth,
     is_json_variable = true,
   }
@@ -456,10 +528,41 @@ local function build_variable_probe(bufnr, row, col)
   local prefix = request_prefix(bufnr, 0)
   if not context or not prefix then return nil end
   local lines = vim.deepcopy(prefix)
-  lines[#lines + 1] = string.format("query __KulalaVariableProbe($%s: %s = {", context.variable, context.type_name)
-  lines[#lines + 1] = "    "
-  local position = { line = #lines - 1, character = 4 }
-  lines[#lines + 1] = ("  }) { %s(%s: $%s) { __typename } }"):format(context.field, context.argument, context.variable)
+  lines[#lines + 1] = string.format(
+    "query __KulalaVariableProbe($%s: %s = {",
+    context.variable,
+    context.root_type_name or context.type_name
+  )
+
+  -- A blank object probe is enough for input-field completion, but it gives
+  -- the LSP no type information when the cursor is on an enum value. Mirror
+  -- the active JSON path and put the cursor after the GraphQL field colon so
+  -- kulala-core can return enum members directly as a second source.
+  local path = context.json_path or {}
+  local nested_depth = math.max(#path - 1, 0)
+  for index = 2, #path do
+    lines[#lines + 1] = string.rep("  ", index - 1) .. path[index] .. ": {"
+  end
+
+  local value_indent = string.rep("  ", nested_depth + 1)
+  local probe_field = context.input_field
+  if probe_field then
+    lines[#lines + 1] = value_indent .. probe_field .. ": "
+    local position = { line = #lines - 1, character = #value_indent + #probe_field + 2 }
+    for index = nested_depth, 0, -1 do
+      lines[#lines + 1] = string.rep("  ", index) .. "}"
+    end
+    lines[#lines + 1] = ("  ) { %s(%s: $%s) { __typename } }"):format(context.field, context.argument, context.variable)
+    lines[#lines + 1] = "}"
+    return lines, position, context
+  end
+
+  lines[#lines + 1] = value_indent
+  local position = { line = #lines - 1, character = #value_indent }
+  for index = nested_depth, 0, -1 do
+    lines[#lines + 1] = string.rep("  ", index) .. "}"
+  end
+  lines[#lines + 1] = ("  ) { %s(%s: $%s) { __typename } }"):format(context.field, context.argument, context.variable)
   lines[#lines + 1] = "}"
   return lines, position, context
 end
@@ -550,10 +653,17 @@ function M.request(bufnr, row, col, callback)
       if context.is_json_variable and context.type_name then
         local input_items
         if context.input_field then
-          input_items = cached_enum_items(context.type_name, context.input_field)
+          input_items = cached_enum_items(context.type_name, context.input_field, context.value_quoted)
           if not input_items or #input_items == 0 then
             input_items = cached_field_input_items(context.type_name, context.input_field)
           end
+        end
+        -- Keep enum/value items returned by kulala-core when the local SQLite
+        -- schema is unavailable. The old fallback replaced them with input
+        -- field names, which made enum completion silently disappear.
+        if context.is_json_variable and context.input_field and (not input_items or #input_items == 0)
+            and response.items and #response.items > 0 then
+          input_items = normalize_value_items(response.items, context.value_quoted)
         end
         if not input_items or #input_items == 0 then
           if context.json_depth and context.json_depth <= 1 then
