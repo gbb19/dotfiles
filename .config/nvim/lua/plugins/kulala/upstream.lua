@@ -84,6 +84,20 @@ function M.cancellation_active(token)
   return active_cancellation == token
 end
 
+---Prevent Kulala from opening a synthetic cancelled response view.
+function M.suppress_cancelled_ui()
+  if not active_cancellation then return false end
+  local db = module("kulala.db")
+  if not db or type(db.global_update) ~= "function" then return false end
+  local state = db.global_update()
+  local responses = type(state) == "table" and state.responses or nil
+  local position = type(state) == "table" and state.current_response_pos or nil
+  local response = type(responses) == "table" and responses[position or #responses] or nil
+  if type(response) ~= "table" or tonumber(response.code) ~= 1 then return false end
+  return tostring(response.errors or ""):find("invalid kulala-core run output", 1, true) ~= nil
+    or tostring(response.body or "") == "No response body (check Verbose output)"
+end
+
 ---Kulala currently reports a killed kulala-core process as an invalid result.
 ---Suppress only that one error after an explicit user cancellation.
 function M.consume_cancelled_error(message)

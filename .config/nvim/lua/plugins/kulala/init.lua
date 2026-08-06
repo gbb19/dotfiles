@@ -78,6 +78,21 @@ do
   end
 end
 
+-- Kulala's run callback opens the response view before after_request fires.
+-- Suppress that one synthetic cancellation response at the source so it does
+-- not flash onscreen before our cleanup callback can run.
+do
+  local ui = require("kulala.ui")
+  if not ui._nvim_config_cancel_view_guard then
+    local open_default_view = ui.open_default_view
+    ui.open_default_view = function(...)
+      if upstream.suppress_cancelled_ui() then return end
+      return open_default_view(...)
+    end
+    ui._nvim_config_cancel_view_guard = true
+  end
+end
+
 progress.setup()
 require("plugins.kulala.results").setup()
 require("plugins.kulala.examples").setup()
