@@ -23,6 +23,15 @@ check(
   "workspace terminal should fall back to Neovim's configured shell"
 )
 
+local terminal_buf = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_set_current_buf(terminal_buf)
+local terminal_job = vim.fn.termopen({ vim.o.shell, "-c", "sleep 10" })
+check(terminal_job > 0, "terminal lifecycle test should start a job")
+terminal.stop_jobs()
+local stopped = vim.fn.jobwait({ terminal_job }, 1000)[1]
+check(stopped ~= -1, "terminal jobs should stop before Neovim exits")
+if vim.api.nvim_buf_is_valid(terminal_buf) then vim.api.nvim_buf_delete(terminal_buf, { force = true }) end
+
 local original_terminal = Snacks.terminal
 local original_cwd = vim.fn.getcwd()
 local temp_root = vim.fn.tempname()

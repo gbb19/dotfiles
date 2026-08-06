@@ -64,9 +64,35 @@ function M.open_nvim(path, root)
   })
 end
 
+---Stop terminal jobs before Neovim exits.
+---
+---A terminal job is normally cleaned up when its buffer is closed, but an
+---outer Neovim can be terminated by its tmux pane disappearing before Snacks
+---gets a chance to close those buffers. In that case a nested Neovim (or a
+---shell command running in a workspace terminal) can outlive the editor.
+function M.stop_jobs()
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].buftype == "terminal" then
+      local job = tonumber(vim.b[bufnr].terminal_job_id)
+      if job then
+        local ok, status = pcall(vim.fn.jobwait, { job }, 0)
+        if not ok or not status or status[1] == -1 then
+          pcall(vim.fn.jobstop, job)
+        end
+      end
+    end
+  end
+end
+
 ---@param opts? { ensure_unfixed_window?: function }
 function M.setup(opts)
   ensure_unfixed_window = opts and opts.ensure_unfixed_window or nil
+  local group = vim.api.nvim_create_augroup("WorkspaceTerminalLifecycle", { clear = true })
+  vim.api.nvim_create_autocmd("VimLeavePre", {
+    group = group,
+    callback = M.stop_jobs,
+    desc = "Stop terminal jobs before Neovim exits",
+  })
   vim.keymap.set({ "n", "t" }, "<leader>tt", M.toggle, { desc = "Toggle Workspace Terminal" })
   vim.api.nvim_create_user_command(
     "WorkspaceTerminal",
