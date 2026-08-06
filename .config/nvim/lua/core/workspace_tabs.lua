@@ -52,10 +52,26 @@ local function set_var(tabpage, name, value)
   vim.api.nvim_tabpage_set_var(tabpage, name, value)
 end
 
+local function git_primary_root(root)
+  -- The process owner can itself be a linked worktree.  In that case its
+  -- basename is not the repository prefix used by sibling worktrees.
+  local ok, worktrees = pcall(require, "core.git.worktrees")
+  if not ok or type(worktrees.safe_primary) ~= "function" then return nil end
+  local primary = select(1, worktrees.safe_primary(root))
+  return type(primary) == "string" and primary ~= "" and normalize(primary) or nil
+end
+
 local function label_for_root(root)
   if root == M.owner_root then return "primary" end
   local label = vim.fs.basename(root)
-  local owner = M.owner_root and vim.fs.basename(M.owner_root) or ""
+  local reference_root = git_primary_root(root)
+  if reference_root == root then
+    -- A primary checkout has no repository prefix of its own.  Use the
+    -- launch worktree's Git primary so sibling labels remain consistent.
+    reference_root = git_primary_root(M.owner_root) or M.owner_root
+  end
+  reference_root = reference_root or M.owner_root
+  local owner = reference_root and vim.fs.basename(reference_root) or ""
   local prefix = owner ~= "" and (owner .. "-") or ""
   if prefix ~= "" and vim.startswith(label, prefix) then label = label:sub(#prefix + 1) end
   return label ~= "" and label or "worktree"
