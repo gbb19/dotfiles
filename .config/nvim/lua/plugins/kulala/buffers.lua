@@ -205,8 +205,17 @@ function M.setup_buffer(bufnr)
     -- matching Fidget handle ourselves.  The bridge may still invoke its
     -- completion callback with an empty stdout; mark that result as a user
     -- cancellation so it does not become an error notification.
-    if require("plugins.kulala.progress").cancel_latest() then
-      upstream.note_cancelled_request()
+    local cancelled = require("plugins.kulala.progress").cancel_latest()
+    local token = cancelled and upstream.note_cancelled_request() or nil
+    -- Close the upstream response split immediately.  If kulala-core emits a
+    -- late cancellation response, the after_request handler closes it again.
+    upstream.close_response_ui()
+    if token then
+      for _, delay in ipairs({ 100, 500, 1500 }) do
+        vim.defer_fn(function()
+          if upstream.cancellation_active(token) then upstream.close_response_ui() end
+        end, delay)
+      end
     end
   end, vim.tbl_extend("force", opts, {
     desc = "Kulala: Cancel Request",

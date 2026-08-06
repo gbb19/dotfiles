@@ -42,6 +42,7 @@ end
 
 ---@param request DocumentRequest
 function M.start(request)
+  require("plugins.kulala.upstream").note_request_started()
   local ok, progress = pcall(require, "fidget.progress")
 
   local environment = selected_environment()
@@ -82,7 +83,10 @@ end
 ---@param data? { response?: Response }
 function M.complete(data)
   local response = type(data) == "table" and data.response or {}
-  if require("plugins.kulala.upstream").consume_cancelled_response(response) then return end
+  if require("plugins.kulala.upstream").consume_cancelled_response(response) then
+    response._kulala_cancelled = true
+    return
+  end
   local context = require("plugins.kulala.request_context").attach(response)
   local record = context and handles[context.id] or nil
   if not record then return end

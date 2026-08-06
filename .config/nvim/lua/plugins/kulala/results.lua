@@ -809,6 +809,12 @@ function M.setup()
   upstream.on_after_request(function(data)
     local response = type(data) == "table" and data.response or nil
     if type(response) ~= "table" or seen_responses[response] then return end
+    if response._kulala_cancelled then
+      -- A cancelled kulala-core process can still emit a synthetic error
+      -- response.  Do not turn it into a managed result pane.
+      vim.schedule(close_upstream_ui)
+      return
+    end
     request_context.attach(response)
     seen_responses[response] = true
     vim.schedule(function()

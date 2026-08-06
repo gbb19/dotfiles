@@ -4,6 +4,8 @@ local M = {}
 local INSPECTION_BUFFER = "kulala://inspect"
 local cancelled_errors = 0
 local cancelled_responses = 0
+local cancellation_serial = 0
+local active_cancellation
 
 local function module(name)
   local ok, value = pcall(require, name)
@@ -56,6 +58,8 @@ end
 
 ---Remember that the next malformed run result belongs to a cancelled request.
 function M.note_cancelled_request()
+  cancellation_serial = cancellation_serial + 1
+  active_cancellation = cancellation_serial
   cancelled_errors = cancelled_errors + 1
   cancelled_responses = cancelled_responses + 1
   -- Do not let a missing completion callback suppress a later, unrelated
@@ -63,7 +67,21 @@ function M.note_cancelled_request()
   vim.defer_fn(function()
     if cancelled_errors > 0 then cancelled_errors = cancelled_errors - 1 end
     if cancelled_responses > 0 then cancelled_responses = cancelled_responses - 1 end
+    if active_cancellation == cancellation_serial then active_cancellation = nil end
   end, 5000)
+  return cancellation_serial
+end
+
+---Invalidate delayed cleanup from an older cancellation when a new request starts.
+function M.note_request_started()
+  cancellation_serial = cancellation_serial + 1
+  active_cancellation = nil
+end
+
+---@param token integer
+---@return boolean
+function M.cancellation_active(token)
+  return active_cancellation == token
 end
 
 ---Kulala currently reports a killed kulala-core process as an invalid result.
@@ -79,7 +97,12 @@ end
 ---Ignore the late response event produced by a killed kulala-core process.
 function M.consume_cancelled_response(response)
   local errors = type(response) == "table" and tostring(response.errors or "") or ""
-  if cancelled_responses > 0 and errors:find("invalid kulala-core run output", 1, true) then
+  local empty_failure = type(response) == "table"
+    and tonumber(response.code) == 1
+    and tostring(response.body or "") == "No response body (check Verbose output)"
+  if cancelled_responses > 0
+    and (errors:find("invalid kulala-core run output", 1, true) or empty_failure)
+  then
     cancelled_responses = cancelled_responses - 1
     return true
   end
