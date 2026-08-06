@@ -778,6 +778,84 @@ EOF
 # Execute inside devcontainer using native docker exec
 # -----------------------------------------------------------------------------
 
+_dev_exec_kill_session() {
+  local container_id="$1"
+  local user_name="$2"
+  local session_file="$3"
+  local -a cleanup_args
+
+  cleanup_args=()
+  if [[ -n "$user_name" ]]; then
+    cleanup_args+=(
+      -u "$user_name"
+    )
+  fi
+
+  docker exec \
+    "${cleanup_args[@]}" \
+    "$container_id" \
+    sh -c '
+      session_file="$1"
+      root_pid=""
+      if [ -r "$session_file" ]; then
+        root_pid="$(cat "$session_file" 2>/dev/null)"
+        case "$root_pid" in
+          ""|*[!0-9]*) root_pid="" ;;
+        esac
+      fi
+
+      kill_tree() {
+        for child in $(pgrep -P "$1" 2>/dev/null); do
+          kill_tree "$child"
+        done
+        kill -TERM "$1" 2>/dev/null || true
+      }
+
+      kill_tree_force() {
+        for child in $(pgrep -P "$1" 2>/dev/null); do
+          kill_tree_force "$child"
+        done
+        kill -KILL "$1" 2>/dev/null || true
+      }
+
+      kill_marked() {
+        for process_dir in /proc/[0-9]*; do
+          pid="${process_dir##*/}"
+          if [ -r "$process_dir/environ" ] &&
+             tr "\\0" "\\n" < "$process_dir/environ" 2>/dev/null |
+               grep -Fqx "DEV_EXEC_SESSION_FILE=$session_file"; then
+            kill -TERM "$pid" 2>/dev/null || true
+          fi
+        done
+      }
+
+      kill_marked_force() {
+        for process_dir in /proc/[0-9]*; do
+          pid="${process_dir##*/}"
+          if [ -r "$process_dir/environ" ] &&
+             tr "\\0" "\\n" < "$process_dir/environ" 2>/dev/null |
+               grep -Fqx "DEV_EXEC_SESSION_FILE=$session_file"; then
+            kill -KILL "$pid" 2>/dev/null || true
+          fi
+        done
+      }
+
+      if [ -n "$root_pid" ]; then
+        kill_tree "$root_pid"
+      fi
+      kill_marked
+      sleep 0.2
+      if [ -n "$root_pid" ]; then
+        kill_tree_force "$root_pid"
+      fi
+      kill_marked_force
+      rm -f -- "$session_file"
+    ' \
+    dev-exec-cleanup \
+    "$session_file" \
+    >/dev/null 2>&1 || true
+}
+
 dev-exec() {
   _dev_require docker || return
 
@@ -785,6 +863,8 @@ dev-exec() {
   local container_id
   local user_name
   local workdir
+  local session_file
+  local session_id
 
   local -a docker_args
   local -a io_args
@@ -823,7 +903,14 @@ dev-exec() {
     fi
   fi
 
+  session_id="$$-${RANDOM}-$(date +%s)"
+  session_file="/tmp/dev-exec-${session_id}.pid"
+
   docker_args=()
+
+  docker_args+=(
+    -e "DEV_EXEC_SESSION_FILE=$session_file"
+  )
 
   if [[ -n "$user_name" ]]; then
     docker_args+=(
@@ -851,11 +938,15 @@ dev-exec() {
   fi
 
   if [[ $# -eq 0 ]]; then
-    docker exec \
-      "${io_args[@]}" \
-      "${docker_args[@]}" \
-      "$container_id" \
-      sh -c '
+    (
+      trap '_dev_exec_kill_session "$container_id" "$user_name" "$session_file"' EXIT
+      trap '_dev_exec_kill_session "$container_id" "$user_name" "$session_file"; exit 143' HUP INT TERM
+
+      docker exec \
+        "${io_args[@]}" \
+        "${docker_args[@]}" \
+        "$container_id" \
+        sh -c '
         resolved_home=""
 
         if command -v getent >/dev/null 2>&1; then
@@ -881,6 +972,27 @@ dev-exec() {
         fi
 
         export PATH="$HOME/.local/bin:$PATH"
+
+        session_file="${DEV_EXEC_SESSION_FILE:-}"
+        child_pid=""
+
+        kill_tree() {
+          for child in $(pgrep -P "$1" 2>/dev/null); do
+            kill_tree "$child"
+          done
+          kill -TERM "$1" 2>/dev/null || true
+        }
+
+        cleanup() {
+          trap - EXIT HUP INT TERM
+          if [ -n "$child_pid" ]; then
+            kill_tree "$child_pid"
+          fi
+          rm -f -- "$session_file"
+        }
+
+        trap cleanup EXIT
+        trap "exit 143" HUP INT TERM
 
         for candidate in \
           "$HOME/.local/bin/zsh" \
@@ -893,18 +1005,36 @@ dev-exec() {
           /bin/sh
         do
           if [ -x "$candidate" ]; then
-            exec "$candidate" -l
+            "$candidate" -il &
+            child_pid=$!
+            break
           fi
         done
 
-        exec sh -l
+        if [ -z "$child_pid" ]; then
+          sh -il &
+          child_pid=$!
+        fi
+
+        printf "%s\n" "$$" > "$session_file"
+        wait "$child_pid"
+        rc=$?
+        child_pid=""
+        rm -f -- "$session_file"
+        trap - EXIT HUP INT TERM
+        exit "$rc"
       '
+    )
   else
-    docker exec \
-      "${io_args[@]}" \
-      "${docker_args[@]}" \
-      "$container_id" \
-      sh -c '
+    (
+      trap '_dev_exec_kill_session "$container_id" "$user_name" "$session_file"' EXIT
+      trap '_dev_exec_kill_session "$container_id" "$user_name" "$session_file"; exit 143' HUP INT TERM
+
+      docker exec \
+        "${io_args[@]}" \
+        "${docker_args[@]}" \
+        "$container_id" \
+        sh -c '
         resolved_home=""
 
         if command -v getent >/dev/null 2>&1; then
@@ -931,10 +1061,40 @@ dev-exec() {
 
         export PATH="$HOME/.local/bin:$PATH"
 
-        exec "$@"
+        session_file="${DEV_EXEC_SESSION_FILE:-}"
+        child_pid=""
+
+        kill_tree() {
+          for child in $(pgrep -P "$1" 2>/dev/null); do
+            kill_tree "$child"
+          done
+          kill -TERM "$1" 2>/dev/null || true
+        }
+
+        cleanup() {
+          trap - EXIT HUP INT TERM
+          if [ -n "$child_pid" ]; then
+            kill_tree "$child_pid"
+          fi
+          rm -f -- "$session_file"
+        }
+
+        trap cleanup EXIT
+        trap "exit 143" HUP INT TERM
+
+        "$@" &
+        child_pid=$!
+        printf "%s\n" "$$" > "$session_file"
+        wait "$child_pid"
+        rc=$?
+        child_pid=""
+        rm -f -- "$session_file"
+        trap - EXIT HUP INT TERM
+        exit "$rc"
       ' \
-      dev-exec \
-      "$@"
+        dev-exec \
+        "$@"
+    )
   fi
 }
 
