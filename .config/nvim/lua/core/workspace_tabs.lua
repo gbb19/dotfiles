@@ -568,6 +568,13 @@ function M.setup(opts)
       end)
     end,
   })
+  vim.api.nvim_create_autocmd("VimLeavePre", {
+    group = group,
+    callback = function()
+      require("core.workspace_lsp").stop_all()
+    end,
+    desc = "Stop all LSP clients before Neovim exits",
+  })
   vim.api.nvim_create_autocmd("CmdlineLeave", {
     group = group,
     callback = function() require("core.workspace_tab_close").on_cmdline_leave(M) end,

@@ -68,5 +68,13 @@ local active_stopped = lifecycle.stop_orphaned(closed_root, {
 check(active_stopped == 0, "an existing workspace tab should suppress LSP cleanup")
 check(active.stop_calls == 0, "an active root's idle client should remain reusable")
 
+local exit_client = client(closed_root)
+local already_exit_client = client(closed_root, { stopped = true })
+local exit_stopped = lifecycle.stop_all({ clients = { exit_client, already_exit_client }, grace_period_ms = 0 })
+check(exit_stopped == 1, "process exit should stop every active LSP client")
+check(exit_client.stop_calls == 1, "process exit should request LSP shutdown")
+check(exit_client.stop_timeout == false, "process exit should try graceful LSP shutdown first")
+check(already_exit_client.stop_calls == 0, "process exit should skip stopped LSP clients")
+
 vim.fn.delete(temp_root, "rf")
 print(("Workspace LSP lifecycle tests passed: %d assertions"):format(assertions))

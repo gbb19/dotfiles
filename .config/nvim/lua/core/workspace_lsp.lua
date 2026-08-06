@@ -66,4 +66,39 @@ function M.stop_orphaned(root, opts)
   return stopped
 end
 
+---Stop every LSP client during final Neovim teardown.
+---
+---Workspace-tab cleanup intentionally keeps clients that may still be shared
+---by another tab. Process exit has no remaining workspace owner, so all
+---clients must be asked to shut down. Give well-behaved servers a short
+---grace period first, then force-stop anything that did not exit; this also
+---prevents wrapper servers such as vtsls from leaving child tsserver jobs.
+---@param opts? { clients?: vim.lsp.Client[], grace_period_ms?: integer }
+---@return integer stopped
+function M.stop_all(opts)
+  local clients = opts and opts.clients or vim.lsp.get_clients()
+  local grace_period = opts and opts.grace_period_ms or 500
+  local active = {}
+  local stopped = 0
+
+  for _, client in ipairs(clients) do
+    if not is_stopped(client) and type(client.stop) == "function" then
+      active[#active + 1] = client
+      local ok = pcall(client.stop, client, false)
+      if ok then stopped = stopped + 1 end
+    end
+  end
+
+  if #active > 0 and grace_period > 0 then
+    vim.wait(grace_period, function()
+      return vim.iter(active):all(is_stopped)
+    end, 10)
+  end
+
+  for _, client in ipairs(active) do
+    if not is_stopped(client) then pcall(client.stop, client, true) end
+  end
+  return stopped
+end
+
 return M
