@@ -11,6 +11,7 @@ vim.pack.add({
 
 local kulala = require("kulala")
 local progress = require("plugins.kulala.progress")
+local upstream = require("plugins.kulala.upstream")
 
 kulala.setup({
   before_request = progress.before_request,
@@ -60,6 +61,22 @@ kulala.setup({
     keymaps = false,
   },
 })
+
+-- A cancelled kulala-core process can finish with no JSON on stdout.  The
+-- upstream logger turns that into "invalid kulala-core run output" even though
+-- the user explicitly stopped the request.  Filter only that cancellation
+-- race; real Kulala errors continue to use the normal logger.
+do
+  local logger = require("kulala.logger")
+  if not logger._nvim_config_kulala_cancel_guard then
+    local log_error = logger.error
+    logger.error = function(message, ...)
+      if upstream.consume_cancelled_error(message) then return end
+      return log_error(message, ...)
+    end
+    logger._nvim_config_kulala_cancel_guard = true
+  end
+end
 
 progress.setup()
 require("plugins.kulala.results").setup()

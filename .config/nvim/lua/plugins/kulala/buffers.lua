@@ -194,7 +194,20 @@ function M.setup_buffer(bufnr)
   map("n", "<leader>kl", "replay", "Replay Last Request", true)
   map("n", "<leader>kf", "search", "Find Named Request")
   vim.keymap.set("n", "<leader>kC", function()
-    require("plugins.kulala.upstream").interrupt_requests()
+    local upstream = require("plugins.kulala.upstream")
+    local _, error = upstream.interrupt_requests()
+    if error then
+      require("core.notify").notify("kulala_request_cancel_failed", error, { title = "Kulala" })
+      return
+    end
+
+    -- Kulala's killed subprocess does not emit after_request, so finish the
+    -- matching Fidget handle ourselves.  The bridge may still invoke its
+    -- completion callback with an empty stdout; mark that result as a user
+    -- cancellation so it does not become an error notification.
+    if require("plugins.kulala.progress").cancel_latest() then
+      upstream.note_cancelled_request()
+    end
   end, vim.tbl_extend("force", opts, {
     desc = "Kulala: Cancel Request",
   }))

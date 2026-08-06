@@ -2,6 +2,8 @@
 
 local M = {}
 local INSPECTION_BUFFER = "kulala://inspect"
+local cancelled_errors = 0
+local cancelled_responses = 0
 
 local function module(name)
   local ok, value = pcall(require, name)
@@ -36,7 +38,51 @@ end
 ---Interrupt the active Kulala request (and queued requests, newest first).
 function M.interrupt_requests()
   local ui = module("kulala.ui")
-  if ui and type(ui.interrupt_requests) == "function" then return pcall(ui.interrupt_requests) end
+  if ui and type(ui.interrupt_requests) == "function" then
+    local ok, result = pcall(ui.interrupt_requests)
+    if not ok then return false, tostring(result) end
+    return result ~= false, nil
+  end
+
+  local bridge = module("kulala.cmd.kulala_core_bridge")
+  if bridge and type(bridge.interrupt_active) == "function" then
+    local ok, stopped = pcall(bridge.interrupt_active)
+    if not ok then return false, tostring(stopped) end
+    return stopped == true, nil
+  end
+
+  return false, nil
+end
+
+---Remember that the next malformed run result belongs to a cancelled request.
+function M.note_cancelled_request()
+  cancelled_errors = cancelled_errors + 1
+  cancelled_responses = cancelled_responses + 1
+  -- Do not let a missing completion callback suppress a later, unrelated
+  -- Kulala error forever.
+  vim.defer_fn(function()
+    if cancelled_errors > 0 then cancelled_errors = cancelled_errors - 1 end
+    if cancelled_responses > 0 then cancelled_responses = cancelled_responses - 1 end
+  end, 5000)
+end
+
+---Kulala currently reports a killed kulala-core process as an invalid result.
+---Suppress only that one error after an explicit user cancellation.
+function M.consume_cancelled_error(message)
+  if cancelled_errors > 0 and tostring(message):find("invalid kulala-core run output", 1, true) then
+    cancelled_errors = cancelled_errors - 1
+    return true
+  end
+  return false
+end
+
+---Ignore the late response event produced by a killed kulala-core process.
+function M.consume_cancelled_response(response)
+  local errors = type(response) == "table" and tostring(response.errors or "") or ""
+  if cancelled_responses > 0 and errors:find("invalid kulala-core run output", 1, true) then
+    cancelled_responses = cancelled_responses - 1
+    return true
+  end
   return false
 end
 

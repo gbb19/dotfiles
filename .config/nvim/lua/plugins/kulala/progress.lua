@@ -30,6 +30,16 @@ local function finish_handle(record, message)
   handles[record.context.id] = nil
 end
 
+local function latest_record()
+  local latest
+  for _, record in pairs(handles) do
+    if not record.done and (not latest or record.context.started_at > latest.context.started_at) then
+      latest = record
+    end
+  end
+  return latest
+end
+
 ---@param request DocumentRequest
 function M.start(request)
   local ok, progress = pcall(require, "fidget.progress")
@@ -72,6 +82,7 @@ end
 ---@param data? { response?: Response }
 function M.complete(data)
   local response = type(data) == "table" and data.response or {}
+  if require("plugins.kulala.upstream").consume_cancelled_response(response) then return end
   local context = require("plugins.kulala.request_context").attach(response)
   local record = context and handles[context.id] or nil
   if not record then return end
@@ -83,6 +94,17 @@ function M.complete(data)
   if status and status > 0 then parts[#parts + 1] = tostring(status) end
   if timing then parts[#parts + 1] = timing end
   finish_handle(record, table.concat(parts, " · "))
+end
+
+---Finish the newest request when Kulala cancels its pending/running queue item.
+---@return boolean cancelled
+function M.cancel_latest()
+  local record = latest_record()
+  if not record then return false end
+  -- Do not let a later request's response attach to this cancelled context.
+  require("plugins.kulala.request_context").expire(record.context)
+  finish_handle(record, "Cancelled")
+  return true
 end
 
 ---@param request DocumentRequest
@@ -103,6 +125,7 @@ end
 
 M._test = {
   handles = handles,
+  cancel_latest = M.cancel_latest,
   timeout = function(record) finish_handle(record, "Timed out") end,
 }
 

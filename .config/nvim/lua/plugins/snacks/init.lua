@@ -11,6 +11,26 @@ if not ok then
   require("core.utils").notify("config_snacks_failed", tostring(snacks), { title = "Neovim config" })
   return
 end
+
+-- Snacks currently gives every dashboard instance the same augroup name and
+-- clears that group when opening a new dashboard.  Older dashboard buffers
+-- still have BufWipeout callbacks pointing at the cleared group, which makes
+-- their eventual cleanup fail with E367.  Dashboard stores the numeric group
+-- id, so unique names are transparent to the plugin and keep old instances'
+-- callbacks valid.
+if not vim.g.snacks_dashboard_unique_augroup then
+  local create_augroup = vim.api.nvim_create_augroup
+  local dashboard_group_id = 0
+  vim.api.nvim_create_augroup = function(name, opts)
+    if name == "snacks_dashboard" then
+      dashboard_group_id = dashboard_group_id + 1
+      name = ("snacks_dashboard_%d"):format(dashboard_group_id)
+    end
+    return create_augroup(name, opts)
+  end
+  vim.g.snacks_dashboard_unique_augroup = true
+end
+
 local picker_resume = require("plugins.snacks.resume")
 local dashboard_git = require("plugins.snacks.dashboard_git")
 snacks.setup({

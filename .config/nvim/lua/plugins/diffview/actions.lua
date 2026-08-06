@@ -43,8 +43,24 @@ function M.open_command(command)
 end
 
 function M.close()
+  -- Diffview's panel cleanup deletes its panel buffer directly.  Neovim
+  -- rejects that operation while the command-line window is active (E11),
+  -- so defer the close until CmdwinLeave instead of letting the exception
+  -- escape from the DiffviewClose command callback.
+  if vim.fn.getcmdwintype() ~= "" then
+    vim.api.nvim_create_autocmd("CmdwinLeave", {
+      once = true,
+      callback = function() vim.schedule(M.close) end,
+    })
+    return
+  end
+
   require("plugins.diffview")
-  vim.cmd("DiffviewClose")
+  local ok, err = pcall(vim.cmd, "DiffviewClose")
+  if not ok then
+    utils.notify("diffview_action_failed", err)
+    return
+  end
   branch_cache[cache_key()] = nil
 end
 
