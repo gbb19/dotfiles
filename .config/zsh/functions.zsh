@@ -974,25 +974,7 @@ dev-exec() {
         export PATH="$HOME/.local/bin:$PATH"
 
         session_file="${DEV_EXEC_SESSION_FILE:-}"
-        child_pid=""
-
-        kill_tree() {
-          for child in $(pgrep -P "$1" 2>/dev/null); do
-            kill_tree "$child"
-          done
-          kill -TERM "$1" 2>/dev/null || true
-        }
-
-        cleanup() {
-          trap - EXIT HUP INT TERM
-          if [ -n "$child_pid" ]; then
-            kill_tree "$child_pid"
-          fi
-          rm -f -- "$session_file"
-        }
-
-        trap cleanup EXIT
-        trap "exit 143" HUP INT TERM
+        printf "%s\n" "$$" > "$session_file"
 
         for candidate in \
           "$HOME/.local/bin/zsh" \
@@ -1005,24 +987,11 @@ dev-exec() {
           /bin/sh
         do
           if [ -x "$candidate" ]; then
-            "$candidate" -il &
-            child_pid=$!
-            break
+            exec "$candidate" -il
           fi
         done
 
-        if [ -z "$child_pid" ]; then
-          sh -il &
-          child_pid=$!
-        fi
-
-        printf "%s\n" "$$" > "$session_file"
-        wait "$child_pid"
-        rc=$?
-        child_pid=""
-        rm -f -- "$session_file"
-        trap - EXIT HUP INT TERM
-        exit "$rc"
+        exec sh -il
       '
     )
   else
@@ -1062,35 +1031,8 @@ dev-exec() {
         export PATH="$HOME/.local/bin:$PATH"
 
         session_file="${DEV_EXEC_SESSION_FILE:-}"
-        child_pid=""
-
-        kill_tree() {
-          for child in $(pgrep -P "$1" 2>/dev/null); do
-            kill_tree "$child"
-          done
-          kill -TERM "$1" 2>/dev/null || true
-        }
-
-        cleanup() {
-          trap - EXIT HUP INT TERM
-          if [ -n "$child_pid" ]; then
-            kill_tree "$child_pid"
-          fi
-          rm -f -- "$session_file"
-        }
-
-        trap cleanup EXIT
-        trap "exit 143" HUP INT TERM
-
-        "$@" &
-        child_pid=$!
         printf "%s\n" "$$" > "$session_file"
-        wait "$child_pid"
-        rc=$?
-        child_pid=""
-        rm -f -- "$session_file"
-        trap - EXIT HUP INT TERM
-        exit "$rc"
+        exec "$@"
       ' \
         dev-exec \
         "$@"
