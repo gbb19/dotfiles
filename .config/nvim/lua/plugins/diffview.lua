@@ -10,6 +10,33 @@ if diffview_ok then
   local review = require("plugins.diffview.review")
   local ns = vim.api.nvim_create_namespace("diffview_review")
 
+  -- libuv callbacks run in Neovim's fast-event context.  Diffview's async
+  -- implementation used to resume waiting listeners synchronously from such
+  -- callbacks, which lets normal API calls (for example nvim_buf_is_valid)
+  -- escape into the fast event and fail with E5560.
+  local function patch_async_fast_callbacks()
+    local async = require("diffview.async")
+    local future = async.void(function() end)()
+    local methods = getmetatable(future).__index
+    local notify_all = methods.notify_all
+
+    if type(notify_all) ~= "function" or methods._nvim_fast_event_safe then return end
+
+    methods.notify_all = function(self, ok, ...)
+      if not vim.in_fast_event() then
+        return notify_all(self, ok, ...)
+      end
+
+      local values = { n = select("#", ...), ... }
+      vim.schedule(function()
+        notify_all(self, ok, unpack(values, 1, values.n))
+      end)
+    end
+    methods._nvim_fast_event_safe = true
+  end
+
+  patch_async_fast_callbacks()
+
   local is_updating = false
 
   local function notify_action_error(error)
