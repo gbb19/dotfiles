@@ -54,8 +54,8 @@ local highlights = {
   -- 5. Snacks Input and Picker
   SnacksInputBorder = { fg = colors.border },
   SnacksPickerBorder = { fg = colors.border },
-  SnacksPickerListCursorLine = { bg = colors.bg_select, fg = colors.white, bold = true },
-  SnacksPickerMatch = { fg = colors.blue, bold = true },
+  SnacksPickerListCursorLine = { bg = colors.bg2, fg = colors.white, bold = true },
+  SnacksPickerMatch = { bg = colors.bg_search, fg = colors.yellow, bold = true },
   SnacksPickerSearch = { bg = colors.bg_search, fg = colors.yellow, bold = true },
   SnacksPickerPreviewCursorLine = { bg = colors.bg2 },
   SnacksPickerGitCommit = { fg = colors.yellow },

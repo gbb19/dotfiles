@@ -653,15 +653,13 @@ local ok, err = xpcall(function()
   local long_worktree_text =
     table.concat(vim.tbl_map(function(chunk) return chunk[1] end, long_worktree_chunks))
   check(
-    long_worktree_text:find("…", 1, true) < long_worktree_text:find("[extremely", 1, true)
-      and long_worktree_text:find("…", 1, true) < long_worktree_text:find("[clean]", 1, true),
-    "worktree picker should place a bounded branch before worktree and status labels"
+    long_worktree_text:find(long_branch, 1, true) < long_worktree_text:find("[extremely", 1, true)
+      and long_worktree_text:find(long_branch, 1, true) < long_worktree_text:find("[clean]", 1, true),
+    "worktree picker should place the full branch before worktree and status labels"
   )
   check(
-    not long_worktree_text:find(long_branch, 1, true)
-      and not long_worktree_text:find(long_worktree.path, 1, true)
-      and vim.fn.strdisplaywidth(long_worktree_text) <= 80,
-    "worktree rows should omit the long path and bound both visible labels"
+    not long_worktree_text:find(long_worktree.path, 1, true),
+    "worktree rows should omit the long path while retaining the full branch"
   )
   local primary_worktree_text = table.concat(vim.tbl_map(function(chunk)
     return chunk[1]

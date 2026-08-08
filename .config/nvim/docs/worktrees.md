@@ -192,8 +192,8 @@ divergence remains visible as `↑ahead` and `↓behind`. The picker fetches and
 prunes remote refs asynchronously when it opens. Press `<C-r>` to fetch again
 and refresh the branch list plus all attached worktree states while the picker
 stays open.
-`<leader>gc` displays the full branch label, while `<leader>gw` leads with a bounded branch label, so their
-rows scan consistently without allowing a long name to consume the list.
+`<leader>gc` and `<leader>gw` both display the full branch label. In `<leader>gw`,
+the branch leads the row, followed by the linked-worktree name and status.
 Branch metadata follows in `<leader>gc`; linked-worktree name and status follow
 in `<leader>gw`. Its primary row omits the redundant worktree name because
 `[primary]` already identifies that role. Full branch and path details remain

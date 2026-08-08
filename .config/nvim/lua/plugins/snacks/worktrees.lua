@@ -547,7 +547,7 @@ function M.open()
       local status = status_chunks(worktree)
       local formatted = {
         { prefix, worktree.current and "SnacksPickerGitBranchCurrent" or nil },
-        { compact(branch_label(worktree), 36), "Special" },
+        { branch_label(worktree), "Special" },
       }
       if not worktree.primary then
         formatted[#formatted + 1] = {

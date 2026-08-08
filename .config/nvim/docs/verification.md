@@ -38,7 +38,7 @@ The suite currently covers:
   merged-only local deletion. Branch/worktree actions use Ctrl-only contracts,
   including the worktree-tab `<C-t>` action, with grouped worktree add and
   maintenance menus and no custom Meta mappings.
-  Both pickers lead with bounded branch labels; the worktree picker also avoids
+  Both pickers lead with full branch labels; the worktree picker also avoids
   a duplicate primary label, and full details remain in search/preview.
   Gitsigns current-line blame is also covered for the transient missing-path
   state caused by a checkout, while unrelated blame failures remain visible.
