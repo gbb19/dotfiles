@@ -15,6 +15,13 @@ nvim --headless -n -i NONE '+lua print("startup-ok")' +qa
 
 The suite currently covers:
 
+- `tests/backlog_regressions.lua` covers transactional file rename rollback,
+  connection generations, source-bound database metadata, case-insensitive
+  credential policy, delayed query/export/EXPLAIN execution boundaries,
+  endpoint identity, terminal inspection states, GraphQL argv parsing and
+  cache refresh, buffer-local formatting arbitration, vtsls modified-buffer
+  rename, picker insertion/toggle behavior, and removed project helper exports.
+
 - Core commands, keymaps, autocmd groups, and Snacks configuration.
 - Project-config trust classification, early loading of hash-matched content,
   isolated popup review without file-read/filetype autocmds or modelines,

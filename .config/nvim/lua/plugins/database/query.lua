@@ -19,18 +19,18 @@ end
 local function active_connection(bufnr)
   local status = vim.b[bufnr].db_connection_status
   if status == "connecting" then
-    require("core.utils").notify("db_connecting")
+    require("core.notify").notify("db_connecting")
     return nil
   end
   if status == "failed" then
-    require("core.utils").notify("db_connection_blocked")
+    require("core.notify").notify("db_connection_blocked")
     return nil
   end
 
   local db_url = vim.b[bufnr].db
   if type(db_url) == "table" then db_url = db_url.url or db_url[1] end
   if not db_url or db_url == "" then
-    require("core.utils").notify("db_no_connection")
+    require("core.notify").notify("db_no_connection")
     return nil
   end
   return db_url
@@ -78,12 +78,23 @@ end
 function M.run_query_async(db_url, query_text, bufnr, query_snippet)
   db_url = type(db_url) == "table" and (db_url.url or db_url[1] or "") or tostring(db_url)
   if not db_url or db_url == "" then
-    require("core.utils").notify("db_no_connection")
+    require("core.notify").notify("db_no_connection")
+    return
+  end
+
+  local db = require("plugins.database.db")
+  local execution = db.capture_execution(bufnr, db_url)
+  if not execution then
+    require("core.notify").notify("db_no_connection")
     return
   end
 
   local safety = require("plugins.database.safety")
   return safety.confirm(bufnr, db_url, "Execute SQL", function()
+    -- The production confirmation may have waited for user input.  Recheck
+    -- the source identity at the actual process boundary so a deleted buffer
+    -- or switched profile cannot execute this captured SQL/URL.
+    if not db.execution_is_current(execution) then return end
     query_snippet = query_snippet or "query"
     query_snippet = query_snippet:gsub("[^%w%s_-]", ""):gsub("%s+", "_")
     if query_snippet == "" then query_snippet = "query" end
@@ -137,6 +148,11 @@ function M.run_query_async(db_url, query_text, bufnr, query_snippet)
               and result_manager.is_source_active(bufnr),
           })
         end
+      end
+      if not db.execution_is_current(execution) then
+        release_request()
+        finish("Cancelled")
+        return
       end
       if result.output_limit then
         release_request()

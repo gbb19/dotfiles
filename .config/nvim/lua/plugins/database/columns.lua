@@ -12,6 +12,30 @@ local shared = require("plugins.database.shared")
 -- Cache: keyed by "db_url|table_name" -> { items, timestamp }
 local _cache = {}
 local CACHE_TTL = 300 -- seconds
+local _request_generations = {}
+
+local function next_request(bufnr)
+  local generation = (_request_generations[bufnr] or 0) + 1
+  _request_generations[bufnr] = generation
+  return generation
+end
+
+local function connection_generation(bufnr)
+  return tonumber(vim.b[bufnr].db_connection_generation) or 0
+end
+
+local function current_url(bufnr)
+  local value = vim.b[bufnr].db or vim.g.db
+  if type(value) == "table" then value = value.url or value[1] end
+  return type(value) == "string" and value or nil
+end
+
+local function request_is_current(bufnr, db_url, connection_id, request_id)
+  return vim.api.nvim_buf_is_valid(bufnr)
+    and current_url(bufnr) == db_url
+    and connection_generation(bufnr) == connection_id
+    and _request_generations[bufnr] == request_id
+end
 
 -- ---------------------------------------------------------------------------
 -- blink.cmp source implementation
@@ -33,8 +57,11 @@ function SqlColumnSource:get_trigger_characters()
 end
 
 function SqlColumnSource:get_completions(ctx, callback)
-  local bufnr  = vim.api.nvim_get_current_buf()
-  local db_url = vim.b[bufnr].db or vim.g.db
+  local bufnr  = ctx.bufnr or vim.api.nvim_get_current_buf()
+  if not vim.api.nvim_buf_is_valid(bufnr) then callback(nil); return end
+  local request_id = next_request(bufnr)
+  local connection_id = connection_generation(bufnr)
+  local db_url = current_url(bufnr)
   if type(db_url) == "table" then
     db_url = db_url.url or db_url[1]
   end
@@ -66,6 +93,7 @@ function SqlColumnSource:get_completions(ctx, callback)
   local cache_key = db_url .. "|" .. table_name
   local cached = _cache[cache_key]
   if cached and (os.time() - cached.ts) < CACHE_TTL then
+    if not request_is_current(bufnr, db_url, connection_id, request_id) then return end
     callback({
       is_incomplete_forward  = false,
       is_incomplete_backward = false,
@@ -79,6 +107,9 @@ function SqlColumnSource:get_completions(ctx, callback)
 
   -- Fetch columns asynchronously via the shared utility
   shared.fetch_columns_async(db_url, table_name, bufnr, function(rows)
+    if not request_is_current(bufnr, db_url, connection_id, request_id) then
+      return
+    end
     if not rows or #rows == 0 then
       callback(nil)
       return
@@ -98,8 +129,13 @@ end
 -- Utility: clear the column cache (e.g. after schema migrations)
 function SqlColumnSource.clear_cache()
   _cache = {}
-  require("core.utils").notify("db_cache_cleared")
+  require("core.notify").notify("db_cache_cleared")
 end
 
 -- blink.cmp expects the module itself to be the source class (calls source.new())
+SqlColumnSource._test = {
+  request_is_current = request_is_current,
+  next_request = next_request,
+}
+
 return SqlColumnSource

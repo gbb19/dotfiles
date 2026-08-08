@@ -1,5 +1,5 @@
 local M = {}
-local utils = require("core.utils")
+local utils = require("core.notify")
 
 M.settings = {
   typescript = {
@@ -48,6 +48,67 @@ M.settings = {
   },
 }
 
+--- Rename a TypeScript/JavaScript file through vtsls while preserving the
+--- source buffer's unsaved text and transactional physical path.
+function M.rename_file(client, bufnr)
+  local source = vim.api.nvim_buf_get_name(bufnr)
+  if source == "" then return end
+
+  vim.ui.input({ prompt = "Rename file to: ", default = source }, function(target)
+    if not target or target == "" or target == source then return end
+
+    local source_uri = vim.uri_from_fname(source)
+    local target_uri = vim.uri_from_fname(target)
+
+    client:request("workspace/executeCommand", {
+      command = "_typescript.renameFile",
+      arguments = {
+        {
+          files = {
+            { sourceUri = source_uri, targetUri = target_uri }
+          }
+        },
+      },
+    }, function(err, result)
+      if err then
+        utils.notify("error_file_rename", err)
+        return
+      end
+      if not vim.api.nvim_buf_is_valid(bufnr)
+        or vim.fs.normalize(vim.api.nvim_buf_get_name(bufnr)) ~= vim.fs.normalize(source)
+      then
+        utils.notify("error_file_rename", "The source buffer changed before rename completed")
+        return
+      end
+      -- Ensure target directory exists before renaming
+      local target_dir = vim.fn.fnamemodify(target, ":h")
+      if vim.fn.isdirectory(target_dir) == 0 then
+        vim.fn.mkdir(target_dir, "p")
+      end
+
+      -- Move the physical file and source buffer as one transaction.  The
+      -- helper preserves unsaved text/modified state and rolls both names
+      -- back if the import edit cannot be applied.  Import edits therefore
+      -- never run before the physical/buffer rename has passed validation.
+      local files = require("core.files")
+      local ok, err_msg = files.rename_buffer_to(bufnr, target, {
+        after_rename = function()
+          if not result then return end
+          local applied, apply_result, apply_error = pcall(vim.lsp.util.apply_workspace_edit, result, "utf-8")
+          if not applied or apply_result == false then
+            error(apply_error or "workspace edit was rejected")
+          end
+        end,
+      })
+      if ok then
+        utils.notify("file_renamed")
+      else
+        utils.notify("error_disk_rename", err_msg)
+      end
+    end, bufnr)
+  end)
+end
+
 -- Custom attach handler for TypeScript/JavaScript specific keymaps
 function M.on_attach(client, bufnr)
   local opts = { buffer = bufnr }
@@ -61,7 +122,6 @@ function M.on_attach(client, bufnr)
     utils.notify("imports_organized")
   end, vim.tbl_extend("force", opts, { desc = "Organize Imports (TS/JS)" }))
 
-  -- 2. Add Missing Imports
   vim.keymap.set("n", "<leader>cm", function()
     vim.lsp.buf.execute_command({
       command = "_typescript.addMissingImports",
@@ -90,55 +150,8 @@ function M.on_attach(client, bufnr)
   end, vim.tbl_extend("force", opts, { desc = "Go to Source Definition" }))
 
   -- 4. Rename File (renames file physically on disk and updates its workspace imports automatically)
-  vim.keymap.set("n", "<leader>cR", function()
-    local source = vim.api.nvim_buf_get_name(bufnr)
-    if source == "" then return end
-
-    vim.ui.input({ prompt = "Rename file to: ", default = source }, function(target)
-      if not target or target == "" or target == source then return end
-
-      local source_uri = vim.uri_from_fname(source)
-      local target_uri = vim.uri_from_fname(target)
-
-      client:request("workspace/executeCommand", {
-        command = "_typescript.renameFile",
-        arguments = {
-          {
-            files = {
-              { sourceUri = source_uri, targetUri = target_uri }
-            }
-          },
-        },
-      }, function(err, result)
-          if err then
-            utils.notify("error_file_rename", err)
-            return
-          end
-          -- Apply workspace edits to update import paths
-          if result then
-            vim.lsp.util.apply_workspace_edit(result, "utf-8")
-          end
-          -- Ensure target directory exists before renaming
-          local target_dir = vim.fn.fnamemodify(target, ":h")
-          if vim.fn.isdirectory(target_dir) == 0 then
-            vim.fn.mkdir(target_dir, "p")
-          end
-
-          -- Rename the physical file on disk
-          local ok, err_msg = os.rename(source, target)
-          if ok then
-            vim.cmd("edit " .. vim.fn.fnameescape(target))
-            local old_bufnr = vim.fn.bufnr(source)
-            if old_bufnr ~= -1 then
-              vim.cmd("bdelete! " .. old_bufnr)
-            end
-            utils.notify("file_renamed")
-          else
-            utils.notify("error_disk_rename", err_msg)
-          end
-        end, bufnr)
-      end)
-    end, vim.tbl_extend("force", opts, { desc = "Rename File & Update Imports" }))
+  vim.keymap.set("n", "<leader>cR", function() M.rename_file(client, bufnr) end,
+    vim.tbl_extend("force", opts, { desc = "Rename File & Update Imports" }))
 end
 
 return M

@@ -401,7 +401,7 @@ function M.open_last()
   local source_buf = vim.api.nvim_get_current_buf()
   local entry = M.active_for_source(source_buf)
   if not entry then
-    require("core.utils").notify("db_no_results_in_history")
+    require("core.notify").notify("db_no_results_in_history")
     return
   end
   M.show(entry)

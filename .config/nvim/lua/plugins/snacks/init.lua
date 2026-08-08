@@ -8,7 +8,7 @@ end })
 
 local ok, snacks = pcall(require, "snacks")
 if not ok then
-  require("core.utils").notify("config_snacks_failed", tostring(snacks), { title = "Neovim config" })
+  require("core.notify").notify("config_snacks_failed", tostring(snacks), { title = "Neovim config" })
   return
 end
 

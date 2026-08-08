@@ -42,6 +42,7 @@ M.messages = {
   workspace_nested_nvim_failed   = { "Could not open isolated Neovim", levels.ERROR },
   workspace_buffers_kept         = { "Kept modified workspace buffers", levels.WARN },
   worktree_tab_close_blocked     = { "Could not close worktree tab safely", levels.WARN },
+  worktree_tab_close_inspection_unavailable = { "Could not inspect terminal activity", levels.WARN },
   worktree_tab_session_saved     = { "Saved workspace session", levels.INFO },
   worktree_tab_session_save_failed = { "Could not save workspace session", levels.ERROR },
   worktree_tab_session_restored  = { "Restored workspace session", levels.INFO },

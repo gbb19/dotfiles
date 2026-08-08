@@ -8,7 +8,7 @@ function M.show_cell_detail()
   local bufnr = vim.api.nvim_get_current_buf()
   local original_lines = vim.b[bufnr].original_lines
   if not original_lines then
-    require("core.utils").notify("db_no_cached_data")
+    require("core.notify").notify("db_no_cached_data")
     return
   end
 
@@ -47,7 +47,7 @@ function M.show_cell_detail()
 
   local cell_value = cells[col_idx]
   if not cell_value or cell_value == "" then
-    require("core.utils").notify("db_empty_cell")
+    require("core.notify").notify("db_empty_cell")
     return
   end
 
@@ -128,7 +128,7 @@ function M.show_cell_detail()
 
   vim.keymap.set("n", "y", function()
     vim.fn.setreg("+", cell_value)
-    require("core.utils").notify("db_copied_cell")
+    require("core.notify").notify("db_copied_cell")
   end, map_opts)
 end
 
@@ -182,7 +182,7 @@ function M.yank_cell(around)
   local bufnr = vim.api.nvim_get_current_buf()
   local original_lines = vim.b[bufnr].original_lines
   if not original_lines then
-    require("core.utils").notify("db_no_cached_data")
+    require("core.notify").notify("db_no_cached_data")
     return
   end
 
@@ -243,9 +243,9 @@ function M.yank_cell(around)
   vim.fn.setreg('"', cell_value)
 
   if is_formatted_json then
-    require("core.utils").notify("db_yanked_json", truncated_msg)
+    require("core.notify").notify("db_yanked_json", truncated_msg)
   else
-    require("core.utils").notify("db_yanked_cell", truncated_msg)
+    require("core.notify").notify("db_yanked_cell", truncated_msg)
   end
 end
 
@@ -327,7 +327,7 @@ function M.yank_in_clause()
   end
 
   if #values == 0 then
-    require("core.utils").notify("db_empty_cell")
+    require("core.notify").notify("db_empty_cell")
     return
   end
 
@@ -341,7 +341,7 @@ function M.yank_in_clause()
     truncated_display = vim.fn.strcharpart(truncated_display, 0, 47) .. "..."
   end
 
-  require("core.utils").notify("db_copied_in_clause", truncated_display)
+  require("core.notify").notify("db_copied_in_clause", truncated_display)
 end
 
 --- Extract rows under cursor or visual selection and copy as SQL INSERT statements
@@ -442,7 +442,7 @@ function M.yank_insert_statements()
   end
 
   if #selected_rows == 0 then
-    require("core.utils").notify("db_empty_cell")
+    require("core.notify").notify("db_empty_cell")
     return
   end
 
@@ -451,7 +451,7 @@ function M.yank_insert_statements()
   vim.fn.setreg("+", insert_sql)
   vim.fn.setreg('"', insert_sql)
 
-  require("core.utils").notify("db_copied_insert_statement", string.format("%d row(s) into %s", #selected_rows, table_name))
+  require("core.notify").notify("db_copied_insert_statement", string.format("%d row(s) into %s", #selected_rows, table_name))
 end
 
 local function selected_result_rows()
@@ -514,7 +514,7 @@ local function selected_result_rows()
   end
 
   if #selected_rows == 0 then
-    require("core.utils").notify("db_empty_cell")
+    require("core.notify").notify("db_empty_cell")
     return nil, nil
   end
   return col_names, selected_rows
@@ -528,7 +528,7 @@ function M.yank_csv()
   vim.fn.setreg("+", csv_content)
   vim.fn.setreg('"', csv_content)
 
-  require("core.utils").notify("db_copied_csv")
+  require("core.notify").notify("db_copied_csv")
 end
 
 --- Extract rows under the cursor or visual selection and copy as formatted JSON.
@@ -539,7 +539,7 @@ function M.yank_json()
   vim.fn.setreg("+", json_content)
   vim.fn.setreg('"', json_content)
 
-  require("core.utils").notify("db_copied_json")
+  require("core.notify").notify("db_copied_json")
 end
 
 return M

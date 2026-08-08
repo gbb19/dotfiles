@@ -30,6 +30,13 @@ these tools instead of assuming that all plugins use prebuilt binaries.
 - zsh: preferred by the Neovim workspace terminal when available; optional,
   with automatic fallback to Neovim's configured `shell`.
 - tmux: optional terminal/window integration.
+- `ps` and `pgrep`: optional process-inspection helpers used by the workspace
+  tab close guard to distinguish an idle shell from an active child process.
+  macOS/Linux provide these through the standard process tools; Windows is
+  supported only when compatible `ps`/`pgrep` adapters are available (the
+  executable-name check also strips `.exe`). If inspection is unavailable, the
+  guard reports that state and keeps the non-bang close blocked; `:q!` remains
+  the explicit override.
 - OSC 52 support in the terminal: remote clipboard copy and, where supported,
   clipboard paste.
 - Optional Snacks image tools: ImageMagick, Ghostscript, a LaTeX engine, and
@@ -56,6 +63,9 @@ these tools instead of assuming that all plugins use prebuilt binaries.
   support PostgreSQL, MySQL/MariaDB, and SQLite connections.
 - `postgres-language-server`: optional PostgreSQL LSP, installed as
   `postgres_lsp` through Mason.
+  Neovim starts the per-buffer `lsp-proxy` client when a PostgreSQL connection
+  succeeds and does not issue a global daemon stop at exit; shared daemon
+  ownership remains with the process that started it.
 
 Connection profile format, credential handling, process limits, and cancellation
 are documented in `docs/database.md`.

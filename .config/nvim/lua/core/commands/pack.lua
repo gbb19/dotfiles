@@ -41,7 +41,7 @@ vim.api.nvim_create_autocmd("PackChanged", {
 })
 
 vim.api.nvim_create_user_command("PackClean", function()
-  local utils = require("core.utils")
+  local utils = require("core.notify")
 
   -- Scan config directory for all declared plugins in lua files
   local declared = {}
@@ -104,7 +104,7 @@ vim.api.nvim_create_user_command("PackLspInstall", function(opts)
   -- Make sure plugins.lsp is loaded so Mason and mason-lspconfig are initialized
   require("plugins.lsp")
 
-  local utils = require("core.utils")
+  local utils = require("core.notify")
   local mason_lspconfig_ok, mason_lspconfig = pcall(require, "mason-lspconfig")
   if not mason_lspconfig_ok then
     utils.notify("mason_install_failed", "mason-lspconfig not found")

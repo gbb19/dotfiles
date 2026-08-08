@@ -25,7 +25,7 @@ local M = {
   treesitter_parsers = {},
 }
 
-local utils = require("core.utils")
+local utils = require("core.notify")
 local lang_dir = vim.fn.stdpath("config") .. "/lua/languages"
 local files = vim.fn.glob(lang_dir .. "/*.lua", false, true)
 

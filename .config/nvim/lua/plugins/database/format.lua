@@ -158,7 +158,7 @@ function M.toggle_result_column_width(bufnr)
   if truncated then
     local original_lines = vim.b[bufnr].original_lines
     if not original_lines then
-      require("core.utils").notify("db_no_cached_data")
+      require("core.notify").notify("db_no_cached_data")
       return
     end
     local was_modifiable = vim.bo[bufnr].modifiable
@@ -167,11 +167,11 @@ function M.toggle_result_column_width(bufnr)
     vim.bo[bufnr].modifiable = was_modifiable
     vim.bo[bufnr].modified = false
     vim.b[bufnr].database_result_truncated = false
-    require("core.utils").notify("db_fixed_width_disabled")
+    require("core.notify").notify("db_fixed_width_disabled")
   else
     M.truncate_result_buffer(bufnr)
     if vim.b[bufnr].database_result_truncated then
-      require("core.utils").notify("db_fixed_width_enabled")
+      require("core.notify").notify("db_fixed_width_enabled")
     end
   end
 end

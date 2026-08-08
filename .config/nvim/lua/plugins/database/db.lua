@@ -8,6 +8,92 @@ local jobs = require("plugins.database.jobs")
 -- Track last failed notification timestamp per profile name to prevent notification spam on session restore
 local _last_failed_notify = {}
 
+-- A connection probe is cancellable at the process layer, but its callback may
+-- already be queued in Neovim. Keep ownership in a monotonically increasing
+-- generation so a late callback cannot mutate a newer profile.
+local _connection_generations = {}
+
+local function next_connection_generation(bufnr)
+  local generation = (_connection_generations[bufnr] or 0) + 1
+  _connection_generations[bufnr] = generation
+  if vim.api.nvim_buf_is_valid(bufnr) then
+    vim.b[bufnr].db_connection_generation = generation
+  end
+  return generation
+end
+
+local function invalidate_connection(bufnr)
+  if type(bufnr) ~= "number" then return nil end
+  local generation = next_connection_generation(bufnr)
+  jobs.kill_for_buf(bufnr, "connection")
+  return generation
+end
+
+local function current_connection_generation(bufnr)
+  return _connection_generations[bufnr] or 0
+end
+
+local function connection_is_current(bufnr, generation)
+  return vim.api.nvim_buf_is_valid(bufnr)
+    and current_connection_generation(bufnr) == generation
+    and vim.b[bufnr].db_connection_generation == generation
+end
+
+local function connection_url(bufnr)
+  if type(bufnr) ~= "number" or not vim.api.nvim_buf_is_valid(bufnr) then return nil end
+  local value = vim.b[bufnr].db
+  if type(value) == "table" then value = value.url or value[1] end
+  return type(value) == "string" and value ~= "" and value or nil
+end
+
+local function same_connection(left, right)
+  if type(left) == "table" then left = left.url or left[1] end
+  if type(right) == "table" then right = right.url or right[1] end
+  return type(left) == "string" and left ~= "" and left == right
+end
+
+--- Capture the source identity for a delayed database execution.
+---
+--- Confirmation prompts are asynchronous.  Callers must capture this before
+--- showing the prompt and validate it again immediately before spawning a
+--- process, otherwise a buffer/profile switch can execute a stale URL.
+function M.capture_execution(bufnr, db_url)
+  if type(bufnr) ~= "number" or not vim.api.nvim_buf_is_valid(bufnr) then return nil end
+  if type(db_url) == "table" then db_url = db_url.url or db_url[1] end
+  if type(db_url) ~= "string" or db_url == "" then return nil end
+  return {
+    bufnr = bufnr,
+    db_url = db_url,
+    generation = current_connection_generation(bufnr),
+    profile = vim.b[bufnr].db_profile,
+    service = vim.b[bufnr].db_service,
+    db_file = vim.b[bufnr].db_file_path,
+    active_at_capture = connection_url(bufnr),
+  }
+end
+
+--- Return true only when a delayed execution still belongs to its source.
+function M.execution_is_current(context)
+  if type(context) ~= "table" or type(context.bufnr) ~= "number" then return false end
+  local bufnr = context.bufnr
+  if not vim.api.nvim_buf_is_valid(bufnr) then return false end
+  if current_connection_generation(bufnr) ~= context.generation then return false end
+  if vim.b[bufnr].db_profile ~= context.profile
+    or vim.b[bufnr].db_service ~= context.service
+    or vim.b[bufnr].db_file_path ~= context.db_file
+  then
+    return false
+  end
+
+  local active = connection_url(bufnr)
+  -- A caller may use the explicit db_url API before a connection is bound
+  -- (for example a test or a manually configured scratch buffer).  Preserve
+  -- that supported case, but reject every actual profile/URL transition.
+  if active and not same_connection(active, context.db_url) then return false end
+  if context.active_at_capture and not same_connection(active, context.active_at_capture) then return false end
+  return true
+end
+
 local function find_db_file(filepath)
   local workspace = require("core.workspace_security")
   local root = workspace.root or workspace.resolve_root(filepath)
@@ -19,14 +105,18 @@ local function find_db_file(filepath)
 end
 
 local function profile_file_is_secure(path, db_url)
-  local parsed = require("plugins.database.uri").parse(db_url)
-  local has_inline_password = parsed
-    and (parsed.raw_password ~= nil or parsed.query.password ~= nil)
+  local has_inline_password = require("plugins.database.uri").has_inline_password(db_url)
   if not has_inline_password or not path or path == "" then return true end
   local stat = vim.uv.fs_stat(path)
   if not stat or not stat.mode then return false end
   return bit.band(stat.mode, 63) == 0 -- no group/world permission bits (0077)
 end
+
+M.profile_file_is_secure = profile_file_is_secure
+M.connection_generation = current_connection_generation
+M.invalidate_connection = invalidate_connection
+M.disconnect = invalidate_connection
+M.connection_url = connection_url
 
 --- Bind the first profile from the nearest .db file to an SQL buffer.
 --- @param bufnr? integer
@@ -53,17 +143,6 @@ function M.auto_bind(bufnr)
 
   M.test_connection_async(connection_url, bufnr, default_key, { is_auto = true })
 end
-
-vim.api.nvim_create_autocmd("VimLeavePre", {
-  callback = function()
-    -- Stop postgres-language-server daemon if installed to prevent orphaned background processes
-    if vim.fn.executable("postgres-language-server") == 1 then
-      pcall(function()
-        vim.system({ "postgres-language-server", "stop" }, { text = true }):wait(1000)
-      end)
-    end
-  end,
-})
 
 --- Parse user connection profiles from a local .db file.
 --- @param db_file_path string
@@ -117,7 +196,7 @@ function M.switch_connection()
   local profiles, ordered_keys = M.parse_db_file(db_file_path)
 
   if #ordered_keys == 0 then
-    require("core.utils").notify("db_no_configs")
+    require("core.notify").notify("db_no_configs")
     return
   end
 
@@ -138,6 +217,10 @@ function M.switch_connection()
     -- Extract and bind db_service immediately
     local db_service = shared.get_service_name(db_url, choice)
     vim.b[bufnr].db_service = db_service
+
+    -- Invalidate the old callback before clearing the connection so no query
+    -- or delayed probe can repopulate it after this switch.
+    invalidate_connection(bufnr)
 
     -- Clear buffer-local connection immediately so no query can slip through
     -- using the old connection while the new test is still in flight.
@@ -179,6 +262,8 @@ end
 function M.test_connection_async(db_url, bufnr, profile_name, opts)
   opts = opts or {}
   local is_auto = opts.is_auto or false
+  if type(bufnr) ~= "number" or not vim.api.nvim_buf_is_valid(bufnr) then return end
+  local generation = next_connection_generation(bufnr)
   local adapter = shared.get_adapter(db_url)
 
   if not adapter then
@@ -217,7 +302,12 @@ function M.test_connection_async(db_url, bufnr, profile_name, opts)
     max_output_bytes = 1024 * 1024,
     timeout_ms = 5000,
   }, function(result)
-    if not vim.api.nvim_buf_is_valid(bufnr) then return end
+    if not connection_is_current(bufnr, generation) then return end
+    result = result or {}
+
+    -- A killed probe is neutral. Do not turn an explicit switch or a manual
+    -- cancellation into a visible failure.
+    if result.cancelled then return end
 
     if result.code == 0 and not result.output_limit and not result.timed_out then
       vim.b[bufnr].db_connection_status = "connected"
@@ -263,7 +353,7 @@ function M.test_connection_async(db_url, bufnr, profile_name, opts)
         _last_failed_notify[notify_key] = now
         local err = require("plugins.database.uri").redact(vim.trim(result.stderr or ""), db_url)
         if result.timed_out then err = "Connection test timed out after 5 seconds" end
-        require("core.utils").notify("db_connection_failed", err, {
+        require("core.notify").notify("db_connection_failed", err, {
           title   = string.format("[%s] Connection failed", service_name),
           timeout = 8000,
         })
@@ -274,5 +364,14 @@ function M.test_connection_async(db_url, bufnr, profile_name, opts)
     pcall(function() require("lualine").refresh() end)
   end)
 end
+
+vim.api.nvim_create_autocmd("BufDelete", {
+  group = vim.api.nvim_create_augroup("DatabaseConnectionGenerations", { clear = true }),
+  callback = function(args)
+    -- Keep the generation invalidated even after the buffer id is no longer
+    -- valid; a queued callback still carries the old numeric id.
+    _connection_generations[args.buf] = (_connection_generations[args.buf] or 0) + 1
+  end,
+})
 
 return M

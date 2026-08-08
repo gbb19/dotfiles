@@ -2,15 +2,18 @@
 
 local M = {}
 
-local function run_export_async(db_url, is_json, query, action_title)
+local function run_export_async(db_url, is_json, query, action_title, execution)
   if type(db_url) == "table" then
     db_url = db_url.url or db_url[1]
   end
-  local bufnr = vim.api.nvim_get_current_buf()
+  local db = require("plugins.database.db")
+  local bufnr = execution and execution.bufnr or vim.api.nvim_get_current_buf()
   if not db_url or db_url == "" then
-    require("core.utils").notify("db_no_connection")
+    require("core.notify").notify("db_no_connection")
     return
   end
+  execution = execution or db.capture_execution(bufnr, db_url)
+  if not execution or not db.execution_is_current(execution) then return end
 
   local shared = require("plugins.database.shared")
   local adapter = shared.get_adapter(db_url)
@@ -51,6 +54,10 @@ local function run_export_async(db_url, is_json, query, action_title)
     scope = "export",
     stdin = query,
   }, function(result)
+    if not db.execution_is_current(execution) then
+      finish("Cancelled")
+      return
+    end
     if result.output_limit then
       require("core.notify").notify("db_output_limit")
       finish("Stopped: output too large")
@@ -94,6 +101,7 @@ end
 function M.copy_block_as_csv(get_sql_block)
   local bufnr = vim.api.nvim_get_current_buf()
   local db_url = vim.b[bufnr].db
+  local execution = require("plugins.database.db").capture_execution(bufnr, db_url)
 
   local mode = vim.fn.mode()
   local is_visual = mode:match("[vV\16]") ~= nil
@@ -114,7 +122,7 @@ function M.copy_block_as_csv(get_sql_block)
   local query = table.concat(lines, "\n")
 
   require("plugins.database.safety").confirm(bufnr, db_url, "Copy CSV results", function()
-    run_export_async(db_url, false, query, "Exporting CSV...")
+    run_export_async(db_url, false, query, "Exporting CSV...", execution)
   end)
 end
 
@@ -123,6 +131,7 @@ end
 function M.copy_block_as_json(get_sql_block)
   local bufnr = vim.api.nvim_get_current_buf()
   local db_url = vim.b[bufnr].db
+  local execution = require("plugins.database.db").capture_execution(bufnr, db_url)
 
   local mode = vim.fn.mode()
   local is_visual = mode:match("[vV\16]") ~= nil
@@ -143,7 +152,7 @@ function M.copy_block_as_json(get_sql_block)
   local query = table.concat(lines, "\n")
 
   require("plugins.database.safety").confirm(bufnr, db_url, "Copy JSON results", function()
-    run_export_async(db_url, true, query, "Exporting JSON...")
+    run_export_async(db_url, true, query, "Exporting JSON...", execution)
   end)
 end
 

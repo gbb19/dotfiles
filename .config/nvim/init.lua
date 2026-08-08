@@ -53,7 +53,7 @@ vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile" }, {
     for _, module in ipairs(modules) do
       local ok, err = pcall(require, module)
       if not ok then
-        require("core.utils").notify("config_module_failed", module .. ": " .. tostring(err), { title = "Neovim config" })
+        require("core.notify").notify("config_module_failed", module .. ": " .. tostring(err), { title = "Neovim config" })
       end
     end
   end,

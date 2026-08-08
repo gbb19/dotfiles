@@ -2,7 +2,7 @@
 if not require("core.workspace_security").require_trusted("LSP") then return end
 
 local languages = require("languages")
-local utils = require("core.utils")
+local utils = require("core.notify")
 local lsp_root = require("plugins.lsp.root")
 
 vim.env.PATH = vim.fn.stdpath("data") .. "/mason/bin:" .. vim.env.PATH

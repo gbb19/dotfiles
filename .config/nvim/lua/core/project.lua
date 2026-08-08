@@ -30,32 +30,6 @@ function M.get_formatter(filetype, default_formatter)
   end
 end
 
---- Resolve linters for a given filetype
---- @param filetype string The filetype of the buffer (e.g. "typescript", "lua")
---- @param default_linters table The fallback linters definition
---- @return table
-function M.get_linters(filetype, default_linters)
-  -- 1. Check filetype-specific linter overrides in project config
-  if vim.g.project_linters and type(vim.g.project_linters) == "table" then
-    local lnts = vim.g.project_linters[filetype]
-    if lnts then
-      if type(lnts) == "table" then
-        return lnts
-      else
-        return { lnts }
-      end
-    end
-  end
-
-  -- 2. Check global project linter override
-  if vim.g.project_linter and type(vim.g.project_linter) == "string" then
-    return { vim.g.project_linter }
-  end
-
-  -- 3. Fallback to default
-  return default_linters or {}
-end
-
 --- Check if an LSP server is explicitly enabled in the project config list
 --- @param server_name string LSP server name (e.g. "eslint", "oxlint")
 --- @return boolean
@@ -65,17 +39,6 @@ function M.is_lsp_explicitly_enabled(server_name)
     return vim.tbl_contains(project_servers, server_name)
   end
   return false
-end
-
---- Check if an LSP server should be active (defaults to true if no project list is defined)
---- @param server_name string LSP server name
---- @return boolean
-function M.should_enable_lsp(server_name)
-  local project_servers = vim.g.project_lsp_servers
-  if project_servers and type(project_servers) == "table" then
-    return vim.tbl_contains(project_servers, server_name)
-  end
-  return true
 end
 
 --- Resolve skipFiles for DAP

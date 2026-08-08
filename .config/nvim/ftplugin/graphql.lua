@@ -1,108 +1,88 @@
--- ftplugin/graphql.lua
--- Custom Go-to-Definition (gd) and Find-References (gr) fallbacks for GraphQL files.
--- Since graphql-lsp has limited support for navigation between SDL schema files,
--- we use fast regex/grep search under Snacks picker for 100% reliable navigation.
+-- GraphQL navigation with one argv-based asynchronous search implementation.
 
+local search = require("core.graphql_search")
 local bufnr = vim.api.nvim_get_current_buf()
 local opts = { buffer = bufnr, silent = true }
 
--- 1. Go to definition (gd) -> search for type/input/enum declaration of the word
+local function lsp_fallback(method)
+  local ok = pcall(function() vim.lsp.buf[method]() end)
+  return ok
+end
+
+local function run_search(pattern, search_opts, title, fallback)
+  search_opts = vim.tbl_extend("force", { bufnr = bufnr }, search_opts or {})
+  search.search(search_opts, function(items, error)
+    if error then
+      if fallback then fallback() else lsp_fallback("references") end
+      return
+    end
+    if not items or #items == 0 then
+      if fallback then fallback() end
+      return
+    end
+    search.quickfix(items, title)
+  end)
+end
+
 vim.keymap.set("n", "gd", function()
   local cword = vim.fn.expand("<cword>")
   if cword == "" then return end
-
-  local pattern = "^(type|input|enum|interface|scalar|union)\\s+" .. cword .. "\\b"
-  local ok, snacks = pcall(require, "snacks")
-  if ok and snacks.picker then
-    snacks.picker.grep({
-      search = pattern,
-      glob = "*.graphql",
-      title = "GraphQL Definition: " .. cword,
-    })
-  else
-    vim.cmd("silent! grep! " .. vim.fn.shellescape(pattern) .. " --include=*.graphql")
-    vim.cmd("copen")
-  end
+  run_search(
+    search.definition_pattern(cword),
+    { glob = "*.graphql" },
+    "GraphQL Definition: " .. cword,
+    function() lsp_fallback("definition") end
+  )
 end, vim.tbl_extend("force", opts, { desc = "Go to GraphQL Definition" }))
 
--- 2. Find references (gr) -> search for all occurrences of the word in .graphql files
 vim.keymap.set("n", "gr", function()
   local cword = vim.fn.expand("<cword>")
   if cword == "" then return end
-
-  local ok, snacks = pcall(require, "snacks")
-  if ok and snacks.picker then
-    snacks.picker.grep({
-      search = cword,
-      args = { "-w" },
-      glob = "*.graphql",
-      title = "GraphQL References: " .. cword,
-    })
-  else
-    vim.cmd("silent! grep! -w " .. vim.fn.shellescape(cword) .. " --include=*.graphql")
-    vim.cmd("copen")
-  end
+  run_search(
+    search.reference_pattern(cword),
+    { literal = true, word = true, glob = "*.graphql" },
+    "GraphQL References: " .. cword,
+    function() lsp_fallback("references") end
+  )
 end, vim.tbl_extend("force", opts, { desc = "Find GraphQL References" }))
 
--- 3. Custom Hover (K) -> search for definition and display its block in a floating window
 vim.keymap.set("n", "K", function()
   local cword = vim.fn.expand("<cword>")
   if cword == "" then return end
-
-  local cmd = string.format("rg --vimgrep -w '^(type|input|enum|interface|scalar|union)\\s+%s\\b' -g '*.graphql'", cword)
-  local results = vim.fn.systemlist(cmd)
-  if #results == 0 then
-    vim.lsp.buf.hover({ border = "rounded" })
-    return
-  end
-
-  -- Parse the first result (Linux format filename:line:col:content)
-  local parts = vim.split(results[1], ":")
-  local filename = parts[1]
-  local start_line = tonumber(parts[2])
-  if not filename or not start_line then
-    vim.lsp.buf.hover({ border = "rounded" })
-    return
-  end
-
-  -- Read the block from the file
-  local f = io.open(filename, "r")
-  if not f then
-    vim.lsp.buf.hover({ border = "rounded" })
-    return
-  end
-
-  local lines = {}
-  local line_num = 1
-  local in_block = false
-  local brace_count = 0
-  for line in f:lines() do
-    if line_num >= start_line then
-      table.insert(lines, line)
-      
-      local _, opens = line:gsub("{", "")
-      local _, closes = line:gsub("}", "")
-      brace_count = brace_count + opens - closes
-      
-      if line:find("{") then
-        in_block = true
-      end
-      
-      if in_block and brace_count <= 0 then
-        break
-      end
-      if #lines >= 50 then
-        break
-      end
+  local source_cursor = vim.api.nvim_win_get_cursor(0)
+  search.search({
+    bufnr = bufnr,
+    pattern = search.definition_pattern(cword),
+    glob = "*.graphql",
+  }, function(items, error)
+    if not vim.api.nvim_buf_is_valid(bufnr)
+      or vim.api.nvim_get_current_buf() ~= bufnr
+      or not vim.deep_equal(vim.api.nvim_win_get_cursor(0), source_cursor)
+    then
+      return
     end
-    line_num = line_num + 1
-  end
-  f:close()
-
-  if #lines > 0 then
-    -- Open floating preview window containing the extracted GraphQL code
-    vim.lsp.util.open_floating_preview(lines, "graphql", { border = "rounded" })
-  else
-    vim.lsp.buf.hover({ border = "rounded" })
-  end
+    if error or not items or not items[1] then
+      pcall(function() vim.lsp.buf.hover({ border = "rounded" }) end)
+      return
+    end
+    local item = items[1]
+    search.read_file_async(item.filename, function(content)
+      if not vim.api.nvim_buf_is_valid(bufnr)
+        or vim.api.nvim_get_current_buf() ~= bufnr
+        or not vim.deep_equal(vim.api.nvim_win_get_cursor(0), source_cursor)
+      then
+        return
+      end
+      if not content then
+        pcall(function() vim.lsp.buf.hover({ border = "rounded" }) end)
+        return
+      end
+      local lines = search.extract_block(content, item.lnum)
+      if #lines == 0 then
+        pcall(function() vim.lsp.buf.hover({ border = "rounded" }) end)
+        return
+      end
+      vim.lsp.util.open_floating_preview(lines, "graphql", { border = "rounded" })
+    end)
+  end)
 end, vim.tbl_extend("force", opts, { desc = "GraphQL Hover Definition" }))

@@ -16,15 +16,32 @@ end
 
 function M.disable_formatting_if_conform(client, bufnr)
   local conform_ok, conform = pcall(require, "conform")
-  if not conform_ok then return end
+  if not conform_ok then return false end
 
   for _, formatter in ipairs(conform.list_formatters(bufnr) or {}) do
     if formatter.available then
-      client.server_capabilities.documentFormattingProvider = false
-      client.server_capabilities.documentRangeFormattingProvider = false
-      return
+      -- Formatting capability belongs to the shared client and must remain
+      -- immutable. Conform's invocation-time arbitration receives the target
+      -- buffer instead (see format_buffer below).
+      return true
     end
   end
+  return false
+end
+
+---Format one buffer without mutating capabilities on a shared LSP client.
+---@param bufnr? integer
+---@param opts? table
+function M.format_buffer(bufnr, opts)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  opts = vim.tbl_extend("force", { async = true }, opts or {})
+  local conform_ok, conform = pcall(require, "conform")
+  if not conform_ok then
+    return vim.lsp.buf.format(vim.tbl_extend("force", opts, { bufnr = bufnr }))
+  end
+  opts.bufnr = bufnr
+  opts.lsp_format = M.disable_formatting_if_conform(nil, bufnr) and "never" or "fallback"
+  return conform.format(opts)
 end
 
 function M.enable_inlay_hints(client, bufnr)
@@ -94,7 +111,6 @@ local function on_attach(ev)
   local client = vim.lsp.get_client_by_id(ev.data.client_id)
   if not client then return end
 
-  M.disable_formatting_if_conform(client, ev.buf)
   M.enable_inlay_hints(client, ev.buf)
 
   if client.name ~= "graphql" then

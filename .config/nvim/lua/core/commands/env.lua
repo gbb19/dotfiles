@@ -1,4 +1,4 @@
-local utils = require("core.utils")
+local utils = require("core.notify")
 
 vim.api.nvim_create_user_command("LoadEnv", function(opts)
   if not require("core.workspace_security").require_trusted("Loading environment variables") then return end

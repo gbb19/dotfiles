@@ -59,6 +59,32 @@ function M.parse(raw)
   }
 end
 
+---Return whether a URI contains an inline password in either authority or
+---query form. Query keys are a security boundary and are therefore matched
+---case-insensitively after percent decoding; duplicate keys are intentional
+---and any password key is treated as a secret.
+---@param raw string
+---@return boolean
+function M.has_inline_password(raw)
+  if type(raw) ~= "string" then return false end
+  local parsed = M.parse(raw)
+  if not parsed then return false end
+  if parsed.raw_password ~= nil then return true end
+
+  local rest = raw:match("^[%w+.-]+://(.*)$") or ""
+  local _, suffix = rest:match("^([^/?]*)(.*)$")
+  -- Split at the first query marker while retaining empty values.
+  local raw_query = suffix and suffix:match("^.-(%?.*)$") or nil
+  if not raw_query then return false end
+  for pair in raw_query:sub(2):gmatch("[^&]*") do
+    if pair ~= "" then
+      local key = pair:match("^([^=]*)")
+      if key and M.decode(key):lower() == "password" then return true end
+    end
+  end
+  return false
+end
+
 ---@param raw string
 ---@return string sanitized
 ---@return string|nil password

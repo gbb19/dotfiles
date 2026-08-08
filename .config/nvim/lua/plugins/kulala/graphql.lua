@@ -22,55 +22,254 @@ local function unwrap_type_name(type_obj)
   return clean_str(type_obj.kind)
 end
 
-local schema_cache = nil
-local schema_mtime = nil
+-- Schema rows are endpoint-scoped.  Keep the last valid value per endpoint so
+-- a refresh never falls back to another project's same-named type.
+local schema_cache = {}
+local schema_revision = {}
+local schema_stat_revision = {}
+local schema_loading = {}
+local schema_epoch = 0
 
 function M.clear_cache()
-  schema_cache = nil
-  schema_mtime = nil
+  schema_epoch = schema_epoch + 1
+  schema_cache = {}
+  schema_revision = {}
+  schema_stat_revision = {}
+  schema_loading = {}
 end
 
-local function get_schema_types()
-  if vim.fn.executable("sqlite3") ~= 1 then return nil end
-  local bridge = require("kulala.cmd.kulala_core_bridge")
-  local db = vim.fs.joinpath(bridge.effective_data_dir(), "kulala.db")
-  local stat = vim.uv.fs_stat(db)
-  if not stat then return nil end
+local function normalize_endpoint(value)
+  if type(value) ~= "string" then return nil end
+  value = vim.trim(value)
+  if value == "" then return nil end
+  local authority = value:match("^https?://([^/%?#]+)") or value
+  authority = authority:gsub("^[^@]+@", "")
+  authority = authority:gsub("%.$", "")
+  return authority:lower()
+end
 
-  local mtime = stat.mtime.sec
-  if schema_cache and schema_mtime == mtime then
-    return schema_cache
+local function active_endpoint(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  if not vim.api.nvim_buf_is_valid(bufnr) then return nil end
+  local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  local env = {}
+  local ok, parsed = pcall(function()
+    return vim.api.nvim_buf_call(bufnr, function() return require("kulala.parser.env").get_env() end)
+  end)
+  if ok and type(parsed) == "table" then env = parsed end
+
+  local variable_parser
+  local function resolve(value)
+    if type(value) ~= "string" then return nil end
+    if value:match("^https?://") then return value end
+    if not variable_parser then
+      local parser_ok, parser = pcall(require, "kulala.parser.string_variables_parser")
+      if parser_ok then variable_parser = parser end
+    end
+    if variable_parser and type(variable_parser.parse) == "function" then
+      local parsed_value = variable_parser.parse(value, {}, env, true)
+      if type(parsed_value) == "string" and parsed_value:match("^https?://") then return parsed_value end
+    end
   end
 
-  local raw = vim.fn.system({ "sqlite3", db, "select schema_json from graphql_schemas" })
-  if vim.v.shell_error ~= 0 then return nil end
+  local function endpoint_in_range(first_line, last_line)
+    for index = first_line, last_line do
+      local line = lines[index] or ""
+      local key = line:match("GRAPHQL%s+{{([^}]+)}}") or line:match("POST%s+{{([^}]+)}}")
+      local value = key and resolve(env[key])
+      if value then return normalize_endpoint(value) end
+      local direct = line:match("^%s*GRAPHQL%s+(https?://%S+)")
+        or line:match("^%s*POST%s+(https?://%S+)")
+      if direct then return normalize_endpoint(direct) end
+    end
+  end
 
-  local types_map = {}
-  local types_list = {}
-  for schema_json in raw:gmatch("[^\n]+") do
-    local ok, schema = pcall(vim.json.decode, schema_json)
+  -- A .http file may contain several requests with different hosts. Prefer
+  -- the request block containing the source window's cursor; only fall back to
+  -- the first request when the buffer is not displayed in a window.
+  local cursor_line = 1
+  local source_win = vim.fn.bufwinid(bufnr)
+  if source_win ~= -1 and vim.api.nvim_win_is_valid(source_win) then
+    cursor_line = vim.api.nvim_win_get_cursor(source_win)[1]
+  end
+  local block_start, block_end = 1, #lines
+  for index = cursor_line, 1, -1 do
+    if (lines[index] or ""):match("^%s*###") then
+      block_start = index
+      break
+    end
+  end
+  for index = cursor_line + 1, #lines do
+    if (lines[index] or ""):match("^%s*###") then
+      block_end = index - 1
+      break
+    end
+  end
+  local endpoint = endpoint_in_range(block_start, block_end)
+  if endpoint then return endpoint end
+  endpoint = endpoint_in_range(1, #lines)
+  if endpoint then return endpoint end
+  local priority = { "GRAPHQL_URL", "graphql_url", "URL", "url", "HTTP_URL", "http_url", "ENDPOINT", "endpoint" }
+  for _, key in ipairs(priority) do
+    local value = resolve(env[key])
+    if value then return normalize_endpoint(value) end
+  end
+  local process_url = vim.fn.getenv("URL") or vim.fn.getenv("GRAPHQL_URL")
+  return normalize_endpoint(process_url)
+end
+
+M.resolve_endpoint = active_endpoint
+
+local function decode_rows(raw)
+  local ok, rows = pcall(vim.json.decode, raw or "")
+  if not ok or type(rows) ~= "table" then return {} end
+  return rows
+end
+
+local function build_schema(raw)
+  local types_map, types_list = {}, {}
+  for _, row in ipairs(raw or {}) do
+    local schema_json = type(row) == "table" and row.schema_json or nil
+    local ok, schema = pcall(vim.json.decode, schema_json or "")
     if ok and schema and schema.data and schema.data.__schema and schema.data.__schema.types then
       for _, item in ipairs(schema.data.__schema.types) do
         if type(item) == "table" and type(item.name) == "string" and item.name ~= "" then
           types_map[item.name] = item
-          table.insert(types_list, item)
+          types_list[#types_list + 1] = item
         end
       end
     end
   end
-
-  schema_cache = { map = types_map, list = types_list }
-  schema_mtime = mtime
-  return schema_cache
+  return { map = types_map, list = types_list }
 end
 
-local function schema_type_info(type_name)
-  local cache = get_schema_types()
+local function get_schema_types(bufnr)
+  local endpoint = active_endpoint(bufnr)
+  -- Endpoint-scoped caches are populated by load_schema_async. Never perform
+  -- a blocking database read from completion or hover for a known endpoint.
+  return endpoint and schema_cache[endpoint] or nil
+end
+
+local function schema_db_path()
+  local ok_bridge, bridge = pcall(require, "kulala.cmd.kulala_core_bridge")
+  if not ok_bridge or type(bridge.effective_data_dir) ~= "function" then return nil end
+  local ok_dir, data_dir = pcall(bridge.effective_data_dir)
+  if not ok_dir or type(data_dir) ~= "string" or data_dir == "" then return nil end
+  return vim.fs.joinpath(data_dir, "kulala.db")
+end
+
+local function schema_file_revision(db)
+  if not db then return "unavailable" end
+  local stat = vim.uv.fs_stat(db)
+  if not stat then return "missing" end
+  local mtime = stat.mtime or {}
+  local wal_stat = vim.uv.fs_stat(db .. "-wal")
+  local wal_mtime = wal_stat and wal_stat.mtime or {}
+  return table.concat({
+    tostring(mtime.sec or 0), tostring(mtime.nsec or 0), tostring(stat.size or 0),
+    tostring(wal_mtime.sec or 0), tostring(wal_mtime.nsec or 0), tostring(wal_stat and wal_stat.size or 0),
+  }, ":")
+end
+
+local function schema_needs_refresh(endpoint)
+  if not endpoint or schema_revision[endpoint] == nil then return true end
+  return schema_stat_revision[endpoint] ~= schema_file_revision(schema_db_path())
+end
+
+local function load_schema_async(bufnr, callback)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  callback = callback or function() end
+  local endpoint = active_endpoint(bufnr)
+  if not endpoint then
+    callback(nil)
+    return false
+  end
+  if vim.fn.executable("sqlite3") ~= 1 then callback(nil); return false end
+  local db = schema_db_path()
+  if not db then callback(schema_cache[endpoint]); return false end
+  if not vim.uv.fs_stat(db) then
+    schema_stat_revision[endpoint] = schema_file_revision(db)
+    if schema_cache[endpoint] == nil then schema_revision[endpoint] = "__missing__" end
+    callback(schema_cache[endpoint])
+    return false
+  end
+  local requested_stat_revision = schema_file_revision(db)
+
+  local waiting = schema_loading[endpoint]
+  if waiting then
+    waiting[#waiting + 1] = { bufnr = bufnr, callback = callback }
+    return true
+  end
+  schema_loading[endpoint] = { { bufnr = bufnr, callback = callback } }
+  local epoch = schema_epoch
+  local quoted = endpoint:gsub("'", "''")
+  local query = "select host, schema_json, coalesce(updated_at, '') as revision from graphql_schemas where lower(host) = lower('"
+    .. quoted .. "')"
+  local function finish(result)
+    local callbacks = schema_loading[endpoint] or {}
+    schema_loading[endpoint] = nil
+    if epoch ~= schema_epoch then return end
+    local rows = {}
+    if result and result.code == 0 then rows = decode_rows(result.stdout) end
+    local row = rows[1]
+    -- Record the source stat even when sqlite returns an error or no matching
+    -- endpoint. This bounds retries for a missing row while allowing the next
+    -- DB write (including a same-second write with a different nanosecond/size)
+    -- to trigger a normal completion refresh.
+    local observed_stat_revision = schema_file_revision(db)
+    local changed_during_load = observed_stat_revision ~= requested_stat_revision
+    -- If the database changed while sqlite was reading it, do not mark the
+    -- old response as current. Keep any previous valid cache and let the next
+    -- normal caller issue a bounded refresh against the newer stat.
+    schema_stat_revision[endpoint] = requested_stat_revision
+    if row then
+      local revision = tostring(row.revision or "")
+      local stat_revision = schema_stat_revision[endpoint]
+      revision = (revision ~= "" and revision or "unknown") .. "@" .. stat_revision
+      if not changed_during_load
+        and (schema_cache[endpoint] == nil or schema_revision[endpoint] ~= revision)
+      then
+        schema_cache[endpoint] = build_schema(rows)
+        schema_revision[endpoint] = revision
+      elseif schema_cache[endpoint] == nil then
+        -- A cold load still needs a usable value while the next request
+        -- observes the newer stat and refreshes it.
+        schema_cache[endpoint] = build_schema(rows)
+        schema_revision[endpoint] = revision
+      end
+    elseif schema_cache[endpoint] == nil then
+      -- Remember a clean no-match result so hover/completion does not start a
+      -- request loop for an endpoint which has not downloaded a schema.
+      schema_revision[endpoint] = "__missing__"
+    end
+    -- The first buffer that requested a coalesced load may disappear or switch
+    -- endpoints while another waiter is still valid. Validate each waiter
+    -- independently so one stale source cannot discard a valid source's
+    -- response.
+    for _, waiter in ipairs(callbacks) do
+      if vim.api.nvim_buf_is_valid(waiter.bufnr) and active_endpoint(waiter.bufnr) == endpoint then
+        waiter.callback(schema_cache[endpoint])
+      end
+    end
+  end
+  local spawned, process = pcall(vim.system, { "sqlite3", "-json", db, query }, { text = true },
+    vim.schedule_wrap(finish))
+  if not spawned then
+    finish({ code = -1, stderr = tostring(process) })
+    return false
+  end
+  return true
+end
+
+M.refresh_schema = load_schema_async
+
+local function schema_type_info(type_name, bufnr)
+  local cache = get_schema_types(bufnr)
   return cache and cache.map[type_name]
 end
 
-local function cached_input_items(type_name)
-  local item = schema_type_info(type_name)
+local function cached_input_items(type_name, bufnr)
+  local item = schema_type_info(type_name, bufnr)
   if not item or type(item.inputFields) ~= "table" then return nil end
   local result = {}
   for _, field in ipairs(item.inputFields) do
@@ -78,7 +277,7 @@ local function cached_input_items(type_name)
       local quoted_key = '"' .. field.name .. '"'
       local type_str = unwrap_type_name(field.type)
       local clean_tname = type_str and type_str:gsub("[!%[%]]", "")
-      local field_type_info = clean_tname and schema_type_info(clean_tname)
+      local field_type_info = clean_tname and schema_type_info(clean_tname, bufnr)
       local is_object = field_type_info and field_type_info.kind == "INPUT_OBJECT"
 
       local insert_text = is_object and (quoted_key .. ": {\n  $0\n}") or (quoted_key .. ": ")
@@ -94,15 +293,15 @@ local function cached_input_items(type_name)
   return result
 end
 
-local function cached_enum_items(type_name, field_name, value_quoted)
-  local parent_info = schema_type_info(type_name)
+local function cached_enum_items(type_name, field_name, value_quoted, bufnr)
+  local parent_info = schema_type_info(type_name, bufnr)
   if not parent_info or type(parent_info.inputFields) ~= "table" then return nil end
   local field = vim.iter(parent_info.inputFields):find(function(item) return item.name == field_name end)
   local enum_type = field and field.type
   while enum_type and type(enum_type.name) ~= "string" do enum_type = enum_type.ofType end
   local enum_name = enum_type and clean_str(enum_type.name)
   if not enum_name then return nil end
-  local enum_info = schema_type_info(enum_name)
+  local enum_info = schema_type_info(enum_name, bufnr)
   if not enum_info or type(enum_info.enumValues) ~= "table" then return nil end
 
   local result = {}
@@ -123,15 +322,15 @@ local function cached_enum_items(type_name, field_name, value_quoted)
   return result
 end
 
-local function cached_field_input_items(type_name, field_name)
-  local parent_info = schema_type_info(type_name)
+local function cached_field_input_items(type_name, field_name, bufnr)
+  local parent_info = schema_type_info(type_name, bufnr)
   if not parent_info or type(parent_info.inputFields) ~= "table" then return nil end
   local field = vim.iter(parent_info.inputFields):find(function(item) return item.name == field_name end)
   local field_type_name = field and unwrap_type_name(field.type)
   if not field_type_name then return nil end
 
   local clean_tname = field_type_name:gsub("[!%[%]]", "")
-  local field_type_info = schema_type_info(clean_tname)
+  local field_type_info = schema_type_info(clean_tname, bufnr)
   if not field_type_info or type(field_type_info.inputFields) ~= "table" then return nil end
 
   local result = {}
@@ -147,7 +346,7 @@ local function cached_field_input_items(type_name, field_name)
       local quoted_key = '"' .. f.name .. '"'
       local type_str = unwrap_type_name(f.type)
       local clean_ftname = type_str and type_str:gsub("[!%[%]]", "")
-      local f_type_info = clean_ftname and schema_type_info(clean_ftname)
+      local f_type_info = clean_ftname and schema_type_info(clean_ftname, bufnr)
       local is_obj = f_type_info and f_type_info.kind == "INPUT_OBJECT"
       local insert_text = is_obj and (quoted_key .. ": {\n  $0\n}") or (quoted_key .. ": ")
       result[#result + 1] = {
@@ -175,8 +374,8 @@ local function normalize_value_items(items, value_quoted)
   return items
 end
 
-local function cached_type_names()
-  local cache = get_schema_types()
+local function cached_type_names(bufnr)
+  local cache = get_schema_types(bufnr)
   if not cache then return nil end
   local result = {}
   for _, item in ipairs(cache.list) do
@@ -384,7 +583,7 @@ local function query_operation_end_line(bufnr, row)
   return op_start, op_end
 end
 
-local function resolve_path_type(query_vars, path)
+local function resolve_path_type(query_vars, path, bufnr)
   if not path or #path == 0 then return nil end
   local root_var = path[1]
   local current_type = query_vars[root_var]
@@ -393,7 +592,7 @@ local function resolve_path_type(query_vars, path)
   for i = 2, #path do
     local field_name = path[i]
     local clean_tname = current_type:gsub("[!%[%]]", "")
-    local type_info = schema_type_info(clean_tname)
+    local type_info = schema_type_info(clean_tname, bufnr)
     if not type_info or not type_info.inputFields then return nil end
     local field_obj = vim.iter(type_info.inputFields):find(function(f) return f.name == field_name end)
     if not field_obj then return nil end
@@ -505,7 +704,7 @@ local function variable_context(bufnr, row, col)
     input_field = key_before_colon
   end
 
-  local target_type = resolve_path_type(query_vars, json_path) or first_typ
+  local target_type = resolve_path_type(query_vars, json_path, bufnr) or first_typ
 
   return {
     variable = json_path[1] or first_var,
@@ -625,6 +824,11 @@ function M.request(bufnr, row, col, callback)
     callback("GraphQL completion context unavailable")
     return function() end
   end
+  local request_endpoint = active_endpoint(bufnr)
+  local function source_is_current()
+    return vim.api.nvim_buf_is_valid(bufnr)
+      and active_endpoint(bufnr) == request_endpoint
+  end
 
   local scratch = vim.api.nvim_create_buf(false, true)
   vim.b[scratch].kulala_synthetic = true
@@ -642,7 +846,7 @@ function M.request(bufnr, row, col, callback)
 
   local completed = false
   local timer
-  local function finish(error, response)
+  local function finish_response(error, response)
     if completed then return end
     completed = true
     if timer and not timer:is_closing() then
@@ -653,9 +857,9 @@ function M.request(bufnr, row, col, callback)
       if context.is_json_variable and context.type_name then
         local input_items
         if context.input_field then
-          input_items = cached_enum_items(context.type_name, context.input_field, context.value_quoted)
+          input_items = cached_enum_items(context.type_name, context.input_field, context.value_quoted, bufnr)
           if not input_items or #input_items == 0 then
-            input_items = cached_field_input_items(context.type_name, context.input_field)
+            input_items = cached_field_input_items(context.type_name, context.input_field, bufnr)
           end
         end
         -- Keep enum/value items returned by kulala-core when the local SQLite
@@ -671,7 +875,7 @@ function M.request(bufnr, row, col, callback)
             for _, item in ipairs(context.query_vars_list or { { variable = context.variable, type_name = context.type_name } }) do
               local quoted_var = '"' .. item.variable .. '"'
               local clean_tname = item.type_name:gsub("[!%[%]]", "")
-              local type_info = schema_type_info(clean_tname)
+              local type_info = schema_type_info(clean_tname, bufnr)
               local is_object = type_info and type_info.kind == "INPUT_OBJECT"
               local snippet = is_object and ('"%s": {\n  $0\n}'):format(item.variable) or ('"%s": $0'):format(item.variable)
               input_items[#input_items + 1] = {
@@ -682,12 +886,12 @@ function M.request(bufnr, row, col, callback)
               }
             end
           else
-            input_items = cached_input_items(context.type_name) or {}
+            input_items = cached_input_items(context.type_name, bufnr) or {}
           end
         end
         if input_items and #input_items > 0 then response.items = input_items end
       elseif context.is_header then
-        local type_items = cached_type_names()
+        local type_items = cached_type_names(bufnr)
         if type_items and #type_items > 0 then
           response.items = vim.list_extend(type_items, response.items or {})
         end
@@ -695,6 +899,25 @@ function M.request(bufnr, row, col, callback)
     end
     callback(error, response)
     cleanup(scratch)
+  end
+
+  local function finish(error, response)
+    if completed then return end
+    if not source_is_current() then
+      finish_response("GraphQL completion source changed")
+      return
+    end
+    local endpoint = active_endpoint(bufnr)
+    if not error and response and endpoint and schema_needs_refresh(endpoint) then
+      -- The schema load is endpoint-scoped and asynchronous. Coalescing in
+      -- load_schema_async keeps completion responsive while still allowing
+      -- schema-backed enum/input enrichment on the first request.
+      load_schema_async(bufnr, function()
+        finish_response(error, response)
+      end)
+      return
+    end
+    finish_response(error, response)
   end
 
   local success, request_id = client:request("textDocument/completion", {
@@ -798,12 +1021,12 @@ local function schema_hover_lines(bufnr, row, col)
   local var, typ = text:match("%$(%w+)%s*:%s*([%w_%[%]!]+)")
 
   -- 1. Direct type match
-  local direct = schema_type_info(word)
+  local direct = schema_type_info(word, bufnr)
   if direct then return format_type_hover(direct) end
 
   -- 2. Variable name match
   if var and (word == var or word == "$" .. var) then
-    local var_type_info = schema_type_info(typ)
+    local var_type_info = schema_type_info(typ, bufnr)
     local h = format_type_hover(var_type_info) or {}
     table.insert(h, 1, ("## Variable `$%s`"):format(var))
     table.insert(h, 2, "")
@@ -812,13 +1035,13 @@ local function schema_hover_lines(bufnr, row, col)
 
   -- 3. Input field match on variable type
   if typ then
-    local var_type_info = schema_type_info(typ)
+    local var_type_info = schema_type_info(typ, bufnr)
     if var_type_info and type(var_type_info.inputFields) == "table" then
       for _, f in ipairs(var_type_info.inputFields) do
         if f.name == word then
           local field_type_name = unwrap_type_name(f.type)
           local base_type_name = field_type_name and field_type_name:gsub("[!%[%]]", "")
-          local field_type_info = base_type_name and schema_type_info(base_type_name)
+          local field_type_info = base_type_name and schema_type_info(base_type_name, bufnr)
           local out = {
             ("## Field `%s`"):format(f.name),
             "",
@@ -839,11 +1062,11 @@ local function schema_hover_lines(bufnr, row, col)
 
   -- 4. Enum value match
   if typ then
-    local var_type_info = schema_type_info(typ)
+    local var_type_info = schema_type_info(typ, bufnr)
     if var_type_info and type(var_type_info.inputFields) == "table" then
       for _, f in ipairs(var_type_info.inputFields) do
         local field_type_name = f.type and (f.type.name or (f.type.ofType and f.type.ofType.name))
-        local field_type_info = field_type_name and schema_type_info(field_type_name)
+        local field_type_info = field_type_name and schema_type_info(field_type_name, bufnr)
         if field_type_info and type(field_type_info.enumValues) == "table" then
           for _, val in ipairs(field_type_info.enumValues) do
             if val.name == word then
@@ -864,6 +1087,19 @@ function M.hover()
   local bufnr = vim.api.nvim_get_current_buf()
   local cursor = vim.api.nvim_win_get_cursor(0)
   local row, col = cursor[1] - 1, cursor[2]
+
+  local endpoint = active_endpoint(bufnr)
+  if endpoint and schema_needs_refresh(endpoint) then
+    load_schema_async(bufnr, function()
+      if vim.api.nvim_buf_is_valid(bufnr)
+        and vim.api.nvim_get_current_buf() == bufnr
+        and vim.deep_equal(vim.api.nvim_win_get_cursor(0), cursor)
+      then
+        M.hover()
+      end
+    end)
+    return
+  end
 
   local hover_lines = schema_hover_lines(bufnr, row, col)
   if hover_lines and #hover_lines > 0 then
@@ -916,6 +1152,11 @@ end
 M._test = {
   field_name = field_name,
   operation_context = operation_context,
+  active_endpoint = active_endpoint,
+  schema_types = get_schema_types,
+  schema_type_info = schema_type_info,
+  load_schema_async = load_schema_async,
+  schema_needs_refresh = schema_needs_refresh,
 }
 
 return M

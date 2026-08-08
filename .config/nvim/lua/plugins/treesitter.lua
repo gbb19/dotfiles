@@ -80,5 +80,5 @@ if ts_ok then
     end,
   })
 else
-  require("core.utils").notify("config_treesitter_failed", tostring(ts), { title = "Neovim config" })
+  require("core.notify").notify("config_treesitter_failed", tostring(ts), { title = "Neovim config" })
 end

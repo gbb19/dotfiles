@@ -66,7 +66,7 @@ if ok then
   -- Manual formatting keymap (under <leader>c)
   vim.keymap.set("n", "<leader>cf", function()
     if not require("core.workspace_security").require_trusted("Formatting") then return end
-    conform.format({ async = true, lsp_format = "fallback" })
+    require("plugins.lsp.attach").format_buffer(vim.api.nvim_get_current_buf())
   end, { desc = "Format Buffer" })
 end
 

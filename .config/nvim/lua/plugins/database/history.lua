@@ -107,13 +107,13 @@ function M.delete_current_result()
   end
   if vim.api.nvim_buf_is_valid(bufnr) then pcall(vim.api.nvim_buf_delete, bufnr, { force = true }) end
   state.is_deleting_result = false
-  require("core.utils").notify("db_deleted_result")
+  require("core.notify").notify("db_deleted_result")
 end
 
 function M.switch_result_history()
   local entries = M.get_results()
   if #entries == 0 then
-    require("core.utils").notify("db_no_results_in_history")
+    require("core.notify").notify("db_no_results_in_history")
     return
   end
 
@@ -136,7 +136,7 @@ function M.clear_all_results()
   local owner = results.owner_for_buffer()
   local entries = owner and owner.entries or {}
   if #entries == 0 then
-    require("core.utils").notify("db_no_results_to_clear")
+    require("core.notify").notify("db_no_results_to_clear")
     return
   end
 
@@ -154,7 +154,7 @@ function M.clear_all_results()
       end
     end
     local count = results.clear(owner)
-    require("core.utils").notify("db_cleared_all_results", ("(%d results)"):format(count))
+    require("core.notify").notify("db_cleared_all_results", ("(%d results)"):format(count))
   end)
 end
 

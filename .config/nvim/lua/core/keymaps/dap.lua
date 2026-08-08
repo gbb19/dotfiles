@@ -51,7 +51,7 @@ vim.keymap.set("n", "<leader>dl", function()
   end
 
   if not has_breakpoints then
-    require("core.utils").notify("dap_no_breakpoints", nil, { title = "DAP" })
+    require("core.notify").notify("dap_no_breakpoints", nil, { title = "DAP" })
     return
   end
 

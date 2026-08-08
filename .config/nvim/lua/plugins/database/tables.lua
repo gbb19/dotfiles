@@ -6,6 +6,30 @@ local shared = require("plugins.database.shared")
 -- Cache: keyed by "db_url" -> { tables, ts }
 local _cache = {}
 local CACHE_TTL = 300 -- seconds
+local _request_generations = {}
+
+local function next_request(bufnr)
+  local generation = (_request_generations[bufnr] or 0) + 1
+  _request_generations[bufnr] = generation
+  return generation
+end
+
+local function connection_generation(bufnr)
+  return tonumber(vim.b[bufnr].db_connection_generation) or 0
+end
+
+local function current_url(bufnr)
+  local value = vim.b[bufnr].db or vim.g.db
+  if type(value) == "table" then value = value.url or value[1] end
+  return type(value) == "string" and value or nil
+end
+
+local function request_is_current(bufnr, db_url, connection_id, request_id)
+  return vim.api.nvim_buf_is_valid(bufnr)
+    and current_url(bufnr) == db_url
+    and connection_generation(bufnr) == connection_id
+    and _request_generations[bufnr] == request_id
+end
 
 local SqlTableSource = {}
 SqlTableSource.__index = SqlTableSource
@@ -19,8 +43,11 @@ function SqlTableSource:get_trigger_characters()
 end
 
 function SqlTableSource:get_completions(ctx, callback)
-  local bufnr  = vim.api.nvim_get_current_buf()
-  local db_url = vim.b[bufnr].db or vim.g.db
+  local bufnr  = ctx.bufnr or vim.api.nvim_get_current_buf()
+  if not vim.api.nvim_buf_is_valid(bufnr) then callback(nil); return end
+  local request_id = next_request(bufnr)
+  local connection_id = connection_generation(bufnr)
+  local db_url = current_url(bufnr)
   if type(db_url) == "table" then
     db_url = db_url.url or db_url[1]
   end
@@ -119,12 +146,16 @@ function SqlTableSource:get_completions(ctx, callback)
   end
 
   if cached and (os.time() - cached.ts) < CACHE_TTL then
+    if not request_is_current(bufnr, db_url, connection_id, request_id) then return end
     process_tables(cached.tables)
     return
   end
 
   -- Fetch tables asynchronously via shared utility
   shared.fetch_tables_async(db_url, bufnr, function(tables)
+    if not request_is_current(bufnr, db_url, connection_id, request_id) then
+      return
+    end
     if not tables then
       callback(nil)
       return
@@ -139,5 +170,10 @@ end
 function SqlTableSource.clear_cache()
   _cache = {}
 end
+
+SqlTableSource._test = {
+  request_is_current = request_is_current,
+  next_request = next_request,
+}
 
 return SqlTableSource

@@ -14,7 +14,7 @@ function M.rename_current_result()
     input = input and vim.trim(input) or ""
     if input == "" or not vim.api.nvim_buf_is_valid(bufnr) then return end
     if require("plugins.database.results").rename(bufnr, input) then
-      require("core.utils").notify("db_result_renamed", input)
+      require("core.notify").notify("db_result_renamed", input)
     end
   end)
 end

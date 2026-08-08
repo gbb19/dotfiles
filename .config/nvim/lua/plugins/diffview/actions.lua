@@ -1,5 +1,5 @@
 local M = {}
-local utils = require("core.utils")
+local utils = require("core.notify")
 local git_branches = require("core.git.branches")
 local git_repo = require("core.git.repo")
 local git_feature = require("core.git.feature")

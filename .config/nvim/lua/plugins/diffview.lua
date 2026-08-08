@@ -5,7 +5,7 @@ vim.pack.add({ "https://github.com/sindrets/diffview.nvim" })
 
 local diffview_ok, diffview = pcall(require, "diffview")
 if diffview_ok then
-  local utils = require("core.utils")
+  local utils = require("core.notify")
   local actions = require("diffview.actions")
   local review = require("plugins.diffview.review")
   local ns = vim.api.nvim_create_namespace("diffview_review")

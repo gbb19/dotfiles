@@ -53,48 +53,65 @@ local function terminal_cwd(bufnr)
   return vim.api.nvim_buf_get_name(bufnr):match("^term://(.-)//%d+:")
 end
 
+local function process_inspection(command)
+  if vim.fn.executable(command[1]) ~= 1 then return nil, "inspection-unavailable" end
+  local ok, result = pcall(function() return vim.system(command, { text = true }):wait(100) end)
+  if not ok or not result then return nil, "inspection-unavailable" end
+  return result
+end
+
 local function is_shell_process(pid)
-  local sys_ok, result = pcall(function()
-    return vim.system({ "ps", "-p", tostring(pid), "-o", "comm=" }):wait()
-  end)
-  if sys_ok and result and result.code == 0 and type(result.stdout) == "string" then
-    local comm = vim.trim(result.stdout)
-    local name = vim.fs.basename(comm):lower()
-    local shells = { zsh = true, bash = true, sh = true, fish = true, csh = true, tcsh = true, dash = true, nu = true, elvish = true, pwsh = true }
-    return shells[name] == true
+  local result = process_inspection({ "ps", "-p", tostring(pid), "-o", "comm=" })
+  if not result or result.code ~= 0 or type(result.stdout) ~= "string" then
+    return nil, "inspection-unavailable"
   end
-  return false
+  local name = vim.fs.basename(vim.trim(result.stdout)):lower():gsub("%.exe$", "")
+  local shells = {
+    zsh = true, bash = true, sh = true, fish = true, csh = true, tcsh = true,
+    dash = true, ksh = true, mksh = true, nu = true, elvish = true, xonsh = true,
+    pwsh = true, powershell = true, cmd = true, wsl = true, command = true,
+  }
+  return shells[name] == true, shells[name] and "shell" or "active-child"
 end
 
 local function has_active_child_process(job)
+  -- Neovim exposes the argv used to start a terminal job even when the host
+  -- blocks process inspection. A plain interactive shell is observably idle;
+  -- an explicit `-c`/`-Command` child workload is active without requiring
+  -- ps/pgrep.
+  local info_ok, info = pcall(vim.fn.jobinfo, job)
+  local argv = info_ok and info and info.cmd
+  if type(argv) == "table" and #argv > 1 then
+    for index = 2, #argv do
+      local arg = tostring(argv[index]):lower()
+      if arg == "-c" or arg == "/c" or arg == "-command" or arg == "-command:" then
+        return "active-child"
+      end
+    end
+  end
+
   local ok, pid = pcall(vim.fn.jobpid, job)
   if not ok or type(pid) ~= "number" or pid <= 0 then
-    return true
+    return "inspection-unavailable"
   end
 
-  if not is_shell_process(pid) then
-    return true
+  local shell, shell_state = is_shell_process(pid)
+  if shell == nil then return shell_state end
+  if not shell then return "active-child" end
+
+  local result, state = process_inspection({ "pgrep", "-P", tostring(pid) })
+  if not result then return state end
+  if result.code == 0 and type(result.stdout) == "string" and result.stdout:match("%d+") ~= nil then
+    return "active-child"
   end
-
-  local sys_ok, result = pcall(function()
-    return vim.system({ "pgrep", "-P", tostring(pid) }):wait()
-  end)
-
-  if sys_ok and result then
-    if result.code == 0 and type(result.stdout) == "string" and result.stdout:match("%d+") ~= nil then
-      return true
-    end
-    if result.code == 1 then
-      return false
-    end
-  end
-
-  return true
+  if result.code == 1 then return "idle-shell" end
+  return "inspection-unavailable"
 end
 
 local function running_terminals(tabs, root, tabpage)
   local visible = visible_buffers(tabpage)
   local count = 0
+  local unavailable = 0
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
     if vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].buftype == "terminal" then
       local belongs = tabs.buffer_root(bufnr) == root
@@ -104,14 +121,17 @@ local function running_terminals(tabs, root, tabpage)
       if belongs and job then
         local ok, status = pcall(vim.fn.jobwait, { job }, 0)
         if not ok or not status or status[1] == -1 then
-          if has_active_child_process(job) then
+          local state = has_active_child_process(job)
+          if state == "active-child" then
             count = count + 1
+          elseif state == "inspection-unavailable" then
+            unavailable = unavailable + 1
           end
         end
       end
     end
   end
-  return count
+  return count, unavailable
 end
 
 local function running_tasks(root)
@@ -156,7 +176,15 @@ function M.guard(tabs, tabpage, opts)
     return false, detail
   end
 
-  local terminals = running_terminals(tabs, root, tabpage)
+  local terminals, unavailable = running_terminals(tabs, root, tabpage)
+  if unavailable > 0 then
+    local detail = ("Could not inspect %d terminal process%s; install ps/pgrep or close with :q!"):format(
+      unavailable,
+      unavailable == 1 and "" or "es"
+    )
+    if not (opts and opts.quiet) then notify("worktree_tab_close_inspection_unavailable", detail) end
+    return false, detail
+  end
   local tasks, task_error = running_tasks(root)
   if task_error then
     if not (opts and opts.quiet) then notify("worktree_tab_close_blocked", task_error) end
@@ -174,6 +202,10 @@ function M.guard(tabs, tabpage, opts)
   end
 
   return true, nil
+end
+
+M.inspect_terminal_job = function(job)
+  return has_active_child_process(job)
 end
 
 local function parse_quit_command(command)

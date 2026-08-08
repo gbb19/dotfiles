@@ -9,6 +9,104 @@ end
 local loaded, load_error = pcall(require, "plugins.kulala")
 check(loaded, "Kulala configuration should load for GraphQL context tests: " .. tostring(load_error))
 
+-- Keep schema-backed completion deterministic. Kulala's real cache belongs to
+-- the user's active endpoint and can legitimately change independently of this
+-- repository, so it must not be a test fixture.
+local schema_fixture_dir = vim.fn.tempname()
+vim.fn.mkdir(schema_fixture_dir, "p")
+local schema_fixture = {
+  data = {
+    __schema = {
+      types = {
+        {
+          kind = "INPUT_OBJECT",
+          name = "SweetnessLevelDistributionInput",
+          inputFields = {
+            { name = "date", type = { kind = "INPUT_OBJECT", name = "DateRangeInput" } },
+            { name = "category", type = { kind = "ENUM", name = "SweetnessCategory" } },
+          },
+        },
+        {
+          kind = "INPUT_OBJECT",
+          name = "DateRangeInput",
+          inputFields = {
+            { name = "from", type = { kind = "SCALAR", name = "String" } },
+            { name = "to", type = { kind = "SCALAR", name = "String" } },
+          },
+        },
+        {
+          kind = "ENUM",
+          name = "SweetnessCategory",
+          enumValues = {
+            { name = "ALL" },
+            { name = "COFFEE" },
+          },
+        },
+        {
+          kind = "INPUT_OBJECT",
+          name = "DailyMachineRefillFilter",
+          inputFields = {
+            { name = "refillType", type = { kind = "ENUM", name = "RefillType" } },
+          },
+        },
+        {
+          kind = "ENUM",
+          name = "RefillType",
+          enumValues = {
+            { name = "FULL" },
+            { name = "PARTIAL" },
+          },
+        },
+        {
+          kind = "INPUT_OBJECT",
+          name = "KittingRecommendationInput",
+          inputFields = {
+            { name = "averageCupSold", type = { kind = "INPUT_OBJECT", name = "AverageCupSoldInput" } },
+          },
+        },
+        {
+          kind = "INPUT_OBJECT",
+          name = "AverageCupSoldInput",
+          inputFields = {
+            { name = "weekday", type = { kind = "SCALAR", name = "Int" } },
+            { name = "weekend", type = { kind = "SCALAR", name = "Int" } },
+          },
+        },
+      },
+    },
+  },
+}
+local schema_json = vim.json.encode(schema_fixture):gsub("'", "''")
+local other_schema_json = vim.json.encode({
+  data = {
+    __schema = {
+      types = {
+        {
+          kind = "ENUM",
+          name = "SweetnessCategory",
+          enumValues = { { name = "OTHER_ONLY" } },
+        },
+      },
+    },
+  },
+}):gsub("'", "''")
+local fixture_result = vim.system({ "sqlite3", vim.fs.joinpath(schema_fixture_dir, "kulala.db") }, {
+  stdin = "CREATE TABLE graphql_schemas (host TEXT PRIMARY KEY, schema_json TEXT NOT NULL, updated_at TEXT);"
+    .. "INSERT INTO graphql_schemas VALUES ('fixture', '"
+    .. schema_json
+    .. "', datetime('now'));"
+    .. "INSERT INTO graphql_schemas VALUES ('other.example', '"
+    .. other_schema_json
+    .. "', 'same-revision');",
+  text = true,
+}):wait()
+check(fixture_result.code == 0, "GraphQL schema fixture should be created: " .. tostring(fixture_result.stderr))
+local bridge = require("kulala.cmd.kulala_core_bridge")
+local original_effective_data_dir = bridge.effective_data_dir
+bridge.effective_data_dir = function() return schema_fixture_dir end
+local original_process_url = vim.env.URL
+vim.env.URL = "http://fixture/graphql"
+
 local source = vim.api.nvim_create_buf(false, true)
 vim.api.nvim_set_current_buf(source)
 vim.api.nvim_buf_set_name(source, "/tmp/kulala-graphql-context.http")
@@ -33,10 +131,75 @@ pcall(vim.treesitter.start, source)
 vim.wait(200)
 
 local graphql = require("plugins.kulala.graphql")
+graphql.refresh_schema(source, function() end)
+vim.wait(1000, function()
+  return graphql._test.schema_type_info("SweetnessCategory", source) ~= nil
+end)
 check(
   graphql.is_context(source, 9, 6),
   "embedded GraphQL HTTP buffers should expose completion context after Tree-sitter injection starts"
 )
+local other_source = vim.api.nvim_create_buf(false, true)
+vim.bo[other_source].filetype = "http"
+vim.api.nvim_buf_set_lines(other_source, 0, -1, false, {
+  "### Other",
+  "GRAPHQL https://other.example/graphql HTTP/1.1",
+  "",
+  "query Other {",
+  "  __typename",
+  "}",
+})
+graphql.refresh_schema(other_source, function() end)
+check(
+  vim.wait(1000, function()
+    return graphql._test.schema_type_info("SweetnessCategory", other_source) ~= nil
+  end),
+  "GraphQL schema loads should be scoped to the second endpoint"
+)
+local other_category = graphql._test.schema_type_info("SweetnessCategory", other_source)
+local fixture_category = graphql._test.schema_type_info("SweetnessCategory", source)
+check(other_category and other_category.enumValues[1].name == "OTHER_ONLY", "second endpoint should retain its conflicting type")
+check(fixture_category and fixture_category.enumValues[1].name == "ALL", "first endpoint should not be overwritten by the second schema")
+local updated_other_schema_json = vim.json.encode({
+  data = {
+    __schema = {
+      types = {
+        {
+          kind = "ENUM",
+          name = "SweetnessCategory",
+          enumValues = { { name = "OTHER_UPDATED" } },
+        },
+      },
+    },
+  },
+}):gsub("'", "''")
+local update_result = vim.system({ "sqlite3", vim.fs.joinpath(schema_fixture_dir, "kulala.db") }, {
+  stdin = "UPDATE graphql_schemas SET schema_json = '"
+    .. updated_other_schema_json
+    .. "', updated_at = 'same-revision' WHERE host = 'other.example';",
+  text = true,
+}):wait()
+check(update_result.code == 0, "second endpoint schema update should succeed")
+local latest_other_schema_json = vim.json.encode({
+  data = {
+    __schema = {
+      types = {
+        {
+          kind = "ENUM",
+          name = "SweetnessCategory",
+          enumValues = { { name = "OTHER_UPDATED_AGAIN" } },
+        },
+      },
+    },
+  },
+}):gsub("'", "''")
+local second_update_result = vim.system({ "sqlite3", vim.fs.joinpath(schema_fixture_dir, "kulala.db") }, {
+  stdin = "UPDATE graphql_schemas SET schema_json = '"
+    .. latest_other_schema_json
+    .. "', updated_at = 'same-revision' WHERE host = 'other.example';",
+  text = true,
+}):wait()
+check(second_update_result.code == 0, "same-second endpoint schema update should succeed")
 local shorthand = vim.api.nvim_create_buf(false, true)
 vim.api.nvim_buf_set_name(shorthand, "/tmp/kulala-graphql-shorthand.http")
 vim.bo[shorthand].filetype = "http"
@@ -164,11 +327,27 @@ local saved_get_clients = vim.lsp.get_clients
 local saved_attach_client = vim.lsp.buf_attach_client
 vim.lsp.get_clients = function() return { category_client } end
 vim.lsp.buf_attach_client = function() return true end
+
+-- A normal completion request must notice a schema DB update even when an
+-- endpoint already has a cached schema. This exercises the production caller
+-- path rather than invoking refresh_schema directly.
+local other_request_done, other_request_error
+graphql.request(other_source, 4, 4, function(err)
+  other_request_error = err
+  other_request_done = true
+end)
+check(vim.wait(1000, function()
+  local updated = graphql._test.schema_type_info("SweetnessCategory", other_source)
+  return other_request_done and updated and updated.enumValues[1].name == "OTHER_UPDATED_AGAIN"
+end), "normal GraphQL completion should refresh a same-revision schema update")
+check(other_request_error == nil, "normal GraphQL completion should preserve the LSP response")
+
 local category_items
 graphql.request(sweetness, 13, 17, function(err, response)
   check(err == nil, "sweetness category completion request should succeed")
   category_items = response and response.items
 end)
+check(vim.wait(1000, function() return category_items ~= nil end), "schema refresh should complete before category assertions")
 local category_labels = vim.tbl_map(function(item) return item.label end, category_items or {})
 check(vim.tbl_contains(category_labels, "ALL"), "sweetness category completion should include ALL")
 check(vim.tbl_contains(category_labels, "COFFEE"), "sweetness category completion should include COFFEE")
@@ -176,6 +355,7 @@ check(category_items and category_items[1] and category_items[1].insertText == "
 vim.lsp.get_clients = saved_get_clients
 vim.lsp.buf_attach_client = saved_attach_client
 vim.api.nvim_buf_delete(sweetness, { force = true })
+vim.api.nvim_buf_delete(other_source, { force = true })
 
 local user_scenario = vim.api.nvim_create_buf(false, true)
 vim.bo[user_scenario].filetype = "http"
@@ -346,7 +526,6 @@ check(
   multivar_items and #multivar_items == 3,
   "top-level completion should offer all declared query variables"
 )
-local m_labels = vim.tbl_map(function(it) return it.label end, multivar_items or {})
 vim.lsp.get_clients = function() return { test_client } end
 vim.lsp.buf_attach_client = function() return true end
 
@@ -488,6 +667,10 @@ vim.lsp.get_clients = original_get_clients
 vim.lsp.buf_attach_client = original_attach
 vim.lsp.util.open_floating_preview = original_preview
 vim.api.nvim_buf_delete(source, { force = true })
+bridge.effective_data_dir = original_effective_data_dir
+vim.env.URL = original_process_url
+graphql.clear_cache()
+vim.fn.delete(schema_fixture_dir, "rf")
 
 if #failures > 0 then
   io.stderr:write(("Kulala GraphQL context test failed (%d/%d):\n- %s\n"):format(
