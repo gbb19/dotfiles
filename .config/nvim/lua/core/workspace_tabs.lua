@@ -89,6 +89,7 @@ local function tab_modified(tabpage, root)
       -- Picker input/list/preview buffers are visible in the workspace tab,
       -- but their transient state must not mark the workspace as modified.
       and vim.bo[bufnr].buftype == ""
+      and vim.bo[bufnr].filetype ~= "snacks_picker_preview"
       and (M.buffer_root(bufnr) == root or visible[bufnr])
     then
       return true
