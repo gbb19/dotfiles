@@ -382,6 +382,15 @@ vim.api.nvim_buf_set_lines(daily_overview, 0, -1, false, {
   "}",
 })
 
+check(
+  graphql._test.field_name(daily_overview, 3, 2) == "dailyFailureOverview",
+  "K should identify a root GraphQL field when the cursor is on its first character"
+)
+check(
+  graphql._test.field_name(daily_overview, 4, 4) == "todayFailureCount",
+  "K should identify a scalar GraphQL field when the cursor is on its first character"
+)
+
 local after_series_lines, _, after_series_context = graphql.build_probe(daily_overview, 13, 5)
 local after_series_probe = table.concat(after_series_lines or {}, "\n")
 check(
@@ -437,6 +446,37 @@ check(
   quoted_array_items and quoted_array_items[1].insertText == "SOFTWARE",
   "completion inside existing JSON quotes should insert only the enum name"
 )
+
+local daily_hover_lines
+local daily_hover_options
+local original_daily_preview = vim.lsp.util.open_floating_preview
+vim.lsp.util.open_floating_preview = function(lines, _, options)
+  daily_hover_lines = lines
+  daily_hover_options = options
+  return 0, 0
+end
+vim.api.nvim_set_current_buf(daily_overview)
+vim.api.nvim_win_set_cursor(0, { 4, 2 })
+graphql.hover()
+local daily_root_hover = table.concat(daily_hover_lines or {}, "\n")
+check(
+  daily_root_hover:find("dailyFailureOverview", 1, true) ~= nil
+    and daily_root_hover:find("DailyFailureOverview", 1, true) ~= nil,
+  "K on the first character of a root field should show its cached schema type"
+)
+
+daily_hover_lines = nil
+vim.api.nvim_win_set_cursor(0, { 5, 4 })
+graphql.hover()
+local daily_scalar_hover = table.concat(daily_hover_lines or {}, "\n")
+check(
+  daily_scalar_hover:find("todayFailureCount", 1, true) ~= nil
+    and daily_scalar_hover:find("Int", 1, true) ~= nil,
+  "K on the first character of a scalar field should show its cached schema type"
+)
+check(daily_hover_options and daily_hover_options.focusable == false, "cached GraphQL hover should not steal focus")
+vim.lsp.util.open_floating_preview = original_daily_preview
+vim.api.nvim_set_current_buf(source)
 vim.api.nvim_buf_delete(daily_overview, { force = true })
 
 local variables = vim.api.nvim_create_buf(false, true)

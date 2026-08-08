@@ -1261,12 +1261,53 @@ function M.items(response)
   return items
 end
 
+local function textual_field_name(bufnr, row, col)
+  local op_start, op_end = query_operation_end_line(bufnr, row)
+  if not op_start or not op_end or row + 1 < op_start or row + 1 > op_end then return nil end
+  local line = (vim.api.nvim_buf_get_lines(bufnr, row, row + 1, false) or {})[1] or ""
+  local keyword = line:match("^%s*([_%a][_%w]*)")
+  if keyword == "query" or keyword == "mutation" or keyword == "subscription" or keyword == "fragment" then
+    return nil
+  end
+
+  local leading = line:match("^(%s*)") or ""
+  local first = line:match("^%s*([_%a][_%w]*)")
+  if not first then return nil end
+  local first_start = #leading + 1
+  local first_end = first_start + #first - 1
+  local remainder = line:sub(first_end + 1)
+  local separator, actual = remainder:match("^(%s*:%s*)([_%a][_%w]*)")
+  local actual_start = separator and (first_end + #separator + 1) or nil
+  local actual_end = actual_start and (actual_start + #actual - 1) or nil
+  local function cursor_on(start_col, end_col)
+    return start_col and col >= start_col - 1 and col < end_col
+  end
+  if actual and (cursor_on(first_start, first_end) or cursor_on(actual_start, actual_end)) then return actual end
+  if not actual and cursor_on(first_start, first_end) then return first end
+end
+
 local function field_name(bufnr, row, col)
-  local field = ancestor(node_at(bufnr, row, col), { field = true })
-  if not field then return nil end
-  local text = vim.trim(vim.treesitter.get_node_text(field, bufnr))
-  local alias = text:match("^[_%a][_%w]*%s*:%s*([_%a][_%w]*)")
-  return alias or text:match("^([_%a][_%w]*)")
+  -- Completion positions sit between characters, but a normal-mode hover
+  -- cursor sits on a character. Query Tree-sitter at the exact column here;
+  -- using node_at() would subtract one and sample indentation at the first
+  -- character of a field.
+  pcall(function()
+    local parser = vim.treesitter.get_parser(bufnr)
+    parser:parse()
+  end)
+  local ok, node = pcall(vim.treesitter.get_node, {
+    bufnr = bufnr,
+    pos = { row, col },
+    ignore_injections = false,
+  })
+  local field = ok and ancestor(node, { field = true }) or nil
+  if field then
+    local text = vim.trim(vim.treesitter.get_node_text(field, bufnr))
+    local alias = text:match("^[_%a][_%w]*%s*:%s*([_%a][_%w]*)")
+    local name = alias or text:match("^([_%a][_%w]*)")
+    if name then return name end
+  end
+  return textual_field_name(bufnr, row, col)
 end
 
 local function documentation(item)
@@ -1409,17 +1450,14 @@ function M.hover()
     return
   end
 
-  M.request(bufnr, row, col, function(error, response)
-    if error then
-      require("core.notify").notify("kulala_hover_failed", tostring(error))
-      return
-    end
-    local match = vim.iter(M.items(response)):find(function(item) return item.label == name end)
-    if not match then
-      require("core.notify").notify("kulala_hover_empty", name)
-      return
-    end
+  local function cursor_is_current()
+    return vim.api.nvim_buf_is_valid(bufnr)
+      and vim.api.nvim_get_current_buf() == bufnr
+      and vim.deep_equal(vim.api.nvim_win_get_cursor(0), cursor)
+  end
 
+  local function show_match(match)
+    if not match or not cursor_is_current() then return false end
     local lines = {
       ("## `%s`"):format(match.label),
       "",
@@ -1438,6 +1476,28 @@ function M.hover()
       close_events = { "CursorMoved", "CursorMovedI", "BufHidden", "InsertCharPre" },
       focusable = false,
     })
+    return true
+  end
+
+  local function fallback_to_lsp()
+    if not cursor_is_current() then return end
+    M.request(bufnr, row, col, function(error, response)
+      if not cursor_is_current() then return end
+      if error then
+        require("core.notify").notify("kulala_hover_failed", tostring(error))
+        return
+      end
+      local match = vim.iter(M.items(response)):find(function(item) return item.label == name end)
+      if show_match(match) then return end
+      require("core.notify").notify("kulala_hover_empty", name)
+    end)
+  end
+
+  M.cached_request(bufnr, row, col, function(items)
+    if not cursor_is_current() then return end
+    local match = vim.iter(items or {}):find(function(item) return item.label == name end)
+    if show_match(match) then return end
+    fallback_to_lsp()
   end)
 end
 
