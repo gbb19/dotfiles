@@ -33,6 +33,7 @@ end
 
 local picker_resume = require("plugins.snacks.resume")
 local dashboard_git = require("plugins.snacks.dashboard_git")
+local picker_format = require("plugins.snacks.format")
 snacks.setup({
   bigfile = { enabled = true },
   dashboard = {
@@ -71,6 +72,48 @@ snacks.setup({
   input = { enabled = true },
   picker = {
     enabled = true, ui_select = true,
+    layout = {
+      cycle = true,
+      preset = function()
+        return vim.o.columns >= 120 and "wide_default" or "wide_vertical"
+      end,
+    },
+    layouts = {
+      wide_default = {
+        layout = {
+          box = "horizontal",
+          width = 0.9,
+          min_width = 140,
+          height = 0.9,
+          {
+            box = "vertical",
+            border = true,
+            title = "{title} {live} {flags}",
+            { win = "input", height = 1, border = "bottom" },
+            { win = "list", border = "none" },
+          },
+          { win = "preview", title = "{preview}", border = true, width = 0.44 },
+        },
+      },
+      wide_vertical = {
+        layout = {
+          backdrop = false,
+          width = 0.65,
+          min_width = 90,
+          height = 0.9,
+          min_height = 30,
+          box = "vertical",
+          border = true,
+          title = "{title} {live} {flags}",
+          { win = "input", height = 1, border = "bottom" },
+          { win = "list", border = "none" },
+          { win = "preview", title = "{preview}", height = 0.4, border = "top" },
+        },
+      },
+    },
+    sources = {
+      grep = { format = picker_format.fixed_grep_file },
+    },
     win = { input = { keys = {
       ["<C-d>"] = { "preview_scroll_down", mode = { "i", "n" } },
       ["<C-u>"] = { "preview_scroll_up", mode = { "i", "n" } },
