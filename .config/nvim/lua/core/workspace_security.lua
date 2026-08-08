@@ -675,7 +675,10 @@ local choices = {
   { label = "Open safely", action = function() end },
   { label = "Trust once & restart", action = M.trust_once },
   { label = "Always trust & restart", action = M.trust_always },
-  { label = "Quit", action = function() vim.cmd("qa") end },
+  -- This is an explicit user-selected exit, unlike the automatic UILeave
+  -- cleanup.  The selection UI may own a modified scratch buffer, so a plain
+  -- `qall` can fail with E37 even when no user file was edited.
+  { label = "Quit", action = function() vim.cmd({ cmd = "qall", bang = true }) end },
 }
 
 function M.prompt()

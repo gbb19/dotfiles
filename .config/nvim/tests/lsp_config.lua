@@ -136,6 +136,50 @@ check(
   blink_config.sources.providers.kulala_graphql.module == "plugins.kulala.completion",
   "Blink should load the local Kulala GraphQL completion provider"
 )
+check(
+  blink_config.sources.providers.kulala_graphql.async == true,
+  "Kulala GraphQL completion should be declared async"
+)
+local http_completion_buf = vim.api.nvim_create_buf(false, true)
+vim.bo[http_completion_buf].filetype = "http"
+vim.api.nvim_set_current_buf(http_completion_buf)
+check(
+  blink_config.sources.providers.lsp.async({ bufnr = http_completion_buf }),
+  "Kulala's HTTP LSP completion should bypass Blink's synchronous timeout"
+)
+check(
+  blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
+    { source_id = "lsp", client_name = "kulala-core-lsp" },
+  }),
+  "late Kulala LSP results should reopen the HTTP completion menu"
+)
+check(
+  blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
+    { source_id = "kulala_graphql" },
+  }),
+  "late Kulala GraphQL results should reopen the HTTP completion menu"
+)
+check(
+  not blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
+    { source_id = "buffer" },
+  }),
+  "ordinary buffer words should not auto-open the HTTP completion menu"
+)
+local lua_completion_buf = vim.api.nvim_create_buf(false, true)
+vim.bo[lua_completion_buf].filetype = "lua"
+vim.api.nvim_set_current_buf(lua_completion_buf)
+check(
+  not blink_config.sources.providers.lsp.async({ bufnr = lua_completion_buf }),
+  "non-Kulala LSP completion should retain Blink's normal synchronous policy"
+)
+check(
+  not blink_config.completion.menu.auto_show({ bufnr = lua_completion_buf }, {
+    { source_id = "lsp", client_name = "lua_ls" },
+  }),
+  "completion should remain manual outside HTTP/REST buffers"
+)
+vim.api.nvim_buf_delete(http_completion_buf, { force = true })
+vim.api.nvim_buf_delete(lua_completion_buf, { force = true })
 local function sql_buffer(line)
   local bufnr = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_set_current_buf(bufnr)

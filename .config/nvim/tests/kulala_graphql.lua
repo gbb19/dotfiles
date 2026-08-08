@@ -17,7 +17,41 @@ vim.fn.mkdir(schema_fixture_dir, "p")
 local schema_fixture = {
   data = {
     __schema = {
+      queryType = { name = "Query" },
+      mutationType = vim.NIL,
+      subscriptionType = vim.NIL,
       types = {
+        {
+          kind = "OBJECT",
+          name = "Query",
+          fields = {
+            {
+              name = "dailyFrequentFailureCauses",
+              type = { kind = "OBJECT", name = "DailyFrequentFailureCausesResult" },
+            },
+          },
+        },
+        {
+          kind = "OBJECT",
+          name = "DailyFrequentFailureCausesResult",
+          fields = {
+            {
+              name = "category",
+              description = "Failure category documentation.",
+              type = { kind = "NON_NULL", ofType = { kind = "ENUM", name = "FailureCategory" } },
+            },
+            { name = "error", type = { kind = "OBJECT", name = "FailureError" } },
+            { name = "machineImpacted", type = { kind = "NON_NULL", ofType = { kind = "SCALAR", name = "Int" } } },
+          },
+        },
+        {
+          kind = "OBJECT",
+          name = "FailureError",
+          fields = {
+            { name = "errorCode", type = { kind = "NON_NULL", ofType = { kind = "SCALAR", name = "String" } } },
+            { name = "descriptionEn", type = { kind = "SCALAR", name = "String" } },
+          },
+        },
         {
           kind = "INPUT_OBJECT",
           name = "SweetnessLevelDistributionInput",
@@ -246,6 +280,19 @@ check(
   "nested probe should preserve every active GraphQL field ancestor"
 )
 
+local cached_output_done, cached_output_items = false, nil
+graphql.cached_request(source, 11, 4, function(items)
+  cached_output_items = items
+  cached_output_done = true
+end)
+check(vim.wait(1000, function() return cached_output_done end), "cached output-field completion should finish")
+local cached_output_labels = vim.tbl_map(function(item) return item.label end, cached_output_items or {})
+check(vim.tbl_contains(cached_output_labels, "category"), "cached output fields should resolve from the query root")
+check(
+  not vim.tbl_contains(cached_output_labels, "descriptionEn"),
+  "cached parent output fields should not leak fields from a nested selection"
+)
+
 local variables = vim.api.nvim_create_buf(false, true)
 vim.bo[variables].filetype = "http"
 vim.api.nvim_buf_set_lines(variables, 0, -1, false, {
@@ -405,6 +452,7 @@ vim.g.kulala_graphql_schema_ttl_ms = 60000
 -- database on every completion/hover request.
 local original_system = vim.system
 local sqlite_attempts = 0
+local sqlite_transport_ok = true
 local error_root = vim.fn.tempname()
 vim.fn.mkdir(error_root, "p")
 local error_db = vim.fs.joinpath(error_root, "kulala.db")
@@ -412,6 +460,7 @@ vim.fn.mkdir(error_db, "p")
 vim.system = function(command, options, callback)
   if command[1] == "sqlite3" then
     sqlite_attempts = sqlite_attempts + 1
+    sqlite_transport_ok = sqlite_transport_ok and command[2] ~= "-json"
     if command[3] == error_db then
       vim.schedule(function() callback({ code = 1, stderr = "fixture sqlite error" }) end)
       return { kill = function() end }
@@ -449,6 +498,7 @@ check(vim.wait(1000, function() return error_done == 1 end), "failing GraphQL en
 graphql.request(error_source, 3, 2, function() error_done = error_done + 1 end)
 check(vim.wait(1000, function() return error_done == 2 end), "failing GraphQL endpoint should complete its memoized fallback request")
 check(sqlite_attempts == 2, "failing GraphQL endpoint should not hammer SQLite inside its TTL (attempts=" .. tostring(sqlite_attempts) .. ")")
+check(sqlite_transport_ok, "GraphQL schema loads must not JSON-encode the complete cached schema in sqlite3")
 bridge.effective_data_dir = original_data_dir
 vim.system = original_system
 vim.g.kulala_graphql_schema_ttl_ms = original_schema_ttl
@@ -671,6 +721,60 @@ vim.api.nvim_buf_delete(nested_buf, { force = true })
 vim.api.nvim_buf_delete(multivar_buf, { force = true })
 vim.api.nvim_buf_delete(user_scenario, { force = true })
 
+-- The first completion in a project must wait for asynchronous environment
+-- discovery. Blink may also cancel that completion while it is still waiting.
+local environment = require("plugins.kulala.environment")
+local completion_source = require("plugins.kulala.completion").new()
+local original_with_active = environment.with_active
+local original_graphql_request = graphql.request
+local original_cached_request = graphql.cached_request
+local activate_completion
+local completion_requests = 0
+local completion_request_cancelled = false
+environment.with_active = function(bufnr, callback)
+  check(bufnr == source, "GraphQL source should activate the environment for its own buffer")
+  activate_completion = callback
+end
+graphql.request = function(bufnr, row, column)
+  completion_requests = completion_requests + 1
+  check(bufnr == source and row == 11 and column == 4, "environment-ready completion should preserve its context")
+  return function() completion_request_cancelled = true end
+end
+graphql.cached_request = function(_, _, _, callback)
+  callback(nil)
+  return function() end
+end
+
+local cancel_waiting = completion_source:get_completions({
+  bufnr = source,
+  cursor = { 12, 4 },
+  trigger = { kind = "keyword", initial_kind = "keyword" },
+}, function() end)
+check(completion_requests == 0, "GraphQL completion should wait for environment discovery")
+cancel_waiting()
+activate_completion()
+check(completion_requests == 0, "a cancelled completion should not start after environment discovery")
+
+completion_source:get_completions({
+  bufnr = source,
+  cursor = { 12, 4 },
+  trigger = { kind = "keyword", initial_kind = "keyword" },
+}, function() end)
+activate_completion()
+check(completion_requests == 1, "GraphQL completion should start after its environment is active")
+local cancel_running = completion_source:get_completions({
+  bufnr = source,
+  cursor = { 12, 4 },
+  trigger = { kind = "keyword", initial_kind = "keyword" },
+}, function() end)
+activate_completion()
+check(completion_requests == 2, "subsequent environment-ready completions should start normally")
+cancel_running()
+check(completion_request_cancelled, "Blink cancellation should cancel an active GraphQL request")
+environment.with_active = original_with_active
+graphql.request = original_graphql_request
+graphql.cached_request = original_cached_request
+
 local original_get_clients = vim.lsp.get_clients
 local original_attach = vim.lsp.buf_attach_client
 local original_preview = vim.lsp.util.open_floating_preview
@@ -758,6 +862,63 @@ check(
   attached_scratch and not vim.api.nvim_buf_is_valid(attached_scratch),
   "synthetic completion scratch should be deleted after the response"
 )
+
+-- Exercise the complete Blink custom-source path. Direct graphql.request
+-- coverage cannot detect a late result which Blink receives but never opens.
+vim.api.nvim_set_current_buf(source)
+vim.api.nvim_win_set_cursor(0, { 12, 4 })
+require("plugins.lsp")
+local blink = require("blink.cmp")
+local blink_trigger = require("blink.cmp.completion.trigger")
+local blink_menu = require("blink.cmp.completion.windows.menu")
+local blink_list = require("blink.cmp.completion.list")
+check(
+  vim.wait(2000, function() return blink_trigger.buffer_events ~= nil end, 10),
+  "Blink completion event pipeline should finish setup"
+)
+check(graphql.is_context(source, 11, 4), "Blink fixture cursor should remain in a GraphQL completion context")
+local blink_provider = require("blink.cmp.sources.lib").get_provider_by_id("kulala_graphql")
+check(blink_provider:enabled(), "Blink should enable the Kulala GraphQL provider at the fixture cursor")
+local direct_source_response
+require("plugins.kulala.completion").new():get_completions({
+  bufnr = source,
+  cursor = { 12, 4 },
+  trigger = { kind = "keyword", initial_kind = "keyword" },
+}, function(response)
+  direct_source_response = response
+end)
+check(
+  vim.wait(5000, function()
+    return direct_source_response and #direct_source_response.items > 0
+  end, 20),
+  "Kulala GraphQL Blink source should return items before provider processing"
+)
+blink_trigger.hide()
+blink_menu.close()
+local blink_context = blink_trigger.show({
+  force = true,
+  providers = { "kulala_graphql" },
+  trigger_kind = "keyword",
+})
+check(blink_context ~= nil, "Blink should create a completion context for the GraphQL fixture")
+check(
+  vim.wait(5000, function()
+    return blink_provider.list and #blink_provider.list.items > 0
+  end, 20),
+  "Blink provider should receive Kulala GraphQL source items: "
+    .. vim.inspect(blink_provider.list and blink_provider.list.items or nil)
+)
+check(
+  vim.wait(5000, function()
+    return vim.iter(blink_list.items):any(function(item)
+      return item.source_id == "kulala_graphql" and item.label == "category"
+    end)
+  end, 20),
+  "Blink should retain context-correct Kulala GraphQL completion items: " .. vim.inspect(blink_list.items)
+)
+check(blink.is_menu_visible(), "Blink should auto-show late Kulala GraphQL completion items")
+blink_trigger.hide()
+blink_menu.close()
 
 vim.lsp.util.open_floating_preview = function(lines, _, options)
   preview_lines = lines

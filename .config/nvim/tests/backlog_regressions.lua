@@ -353,6 +353,42 @@ check(job_processes[2].signals[1] == 15 and job_processes[2].signals[2] == 9, "r
 check(jobs.has_for_buf(switch_buf, { "query" }), "forced cancellation should remain busy until the exit callback")
 job_exit_callback({ code = 137, stdout = "", stderr = "" })
 check(not jobs.has_for_buf(switch_buf, { "query" }) and timer_handles[2].closed, "forced runner exit should untrack after SIGKILL")
+
+-- Explicit picker metadata must have a user-priority single-flight scope: four
+-- background completion requests cannot starve it, while a repeated picker
+-- keypress is rejected until the first picker scan exits.
+local background_metadata = {}
+for _ = 1, 4 do
+  local job = fake_job()
+  background_metadata[#background_metadata + 1] = job
+  jobs.track(switch_buf, job, "metadata")
+end
+local picker_metadata_result
+local picker_metadata_job = runner.run(
+  { cmd = { "sh", "-c", "true" } },
+  { bufnr = switch_buf, scope = "metadata_picker" },
+  function(result) picker_metadata_result = result end
+)
+check(
+  picker_metadata_job and jobs.has_for_buf(switch_buf, { "metadata_picker" }),
+  "explicit table metadata should not be starved by background completion metadata"
+)
+local duplicate_metadata_result
+local duplicate_metadata_job = runner.run(
+  { cmd = { "sh", "-c", "true" } },
+  { bufnr = switch_buf, scope = "metadata_picker" },
+  function(result) duplicate_metadata_result = result end
+)
+check(
+  duplicate_metadata_job == nil and duplicate_metadata_result and duplicate_metadata_result.busy,
+  "table metadata picker should remain single-flight"
+)
+job_exit_callback({ code = 0, stdout = "", stderr = "" })
+check(
+  picker_metadata_result and not jobs.has_for_buf(switch_buf, { "metadata_picker" }),
+  "table metadata picker should untrack on process exit"
+)
+for _, job in ipairs(background_metadata) do jobs.untrack(switch_buf, job, "metadata") end
 vim.system = saved_system_for_job
 vim.schedule_wrap = saved_schedule_wrap_for_job
 vim.uv.new_timer = saved_new_timer_for_job
@@ -430,6 +466,154 @@ check(#column_results == 0, "deleted-buffer column metadata should not invoke th
 shared.fetch_tables_async = original_fetch_tables
 shared.fetch_columns_async = original_fetch_columns
 shared.resolve_alias_in_buf = original_resolve_alias
+
+-- Manual table browsing must show progress and distinguish a transient load
+-- failure from a genuinely empty database.
+local picker_module = require("plugins.database.picker")
+local picker_progress_handles = {}
+local saved_fidget_progress = package.loaded["fidget.progress"]
+package.loaded["fidget.progress"] = {
+  handle = {
+    create = function(options)
+      local handle = { options = options, message = options.message, finished = false }
+      function handle:finish() self.finished = true end
+      picker_progress_handles[#picker_progress_handles + 1] = handle
+      return handle
+    end,
+  },
+}
+local notify_module = require("core.notify")
+local saved_notify = notify_module.notify
+local picker_notifications = {}
+notify_module.notify = function(key, detail)
+  picker_notifications[#picker_notifications + 1] = { key = key, detail = detail }
+end
+local picker_load_buf = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_name(picker_load_buf, vim.fn.tempname() .. "-picker-load.sql")
+vim.b[picker_load_buf].db = "sqlite:///tmp/picker-load.db"
+vim.b[picker_load_buf].db_service = "picker-test"
+vim.api.nvim_win_set_buf(0, picker_load_buf)
+
+local picker_fetch_scope
+shared.fetch_tables_async = function(_, _, options, callback)
+  picker_fetch_scope = options and options.scope
+  callback(nil, { code = -1, busy = true, stderr = "metadata busy" })
+end
+picker_module.browse_tables()
+check(picker_fetch_scope == "metadata_picker", "manual table browsing should use its user-priority metadata scope")
+check(
+  picker_progress_handles[1]
+    and picker_progress_handles[1].options.message == "Loading database tables..."
+    and picker_progress_handles[1].message == "Already loading",
+  "manual table browsing should expose its loading and busy states through Fidget"
+)
+check(
+  picker_notifications[1] and picker_notifications[1].key == "db_metadata_busy",
+  "a busy metadata process must not be reported as an empty database"
+)
+
+shared.fetch_tables_async = function(_, _, _, callback)
+  callback({}, { code = 0, stdout = "" })
+end
+picker_module.browse_tables()
+check(
+  picker_notifications[2] and picker_notifications[2].key == "db_no_tables",
+  "a successful empty metadata result should retain the no-tables message"
+)
+check(
+  picker_progress_handles[2] and picker_progress_handles[2].message == "Done: no tables",
+  "an empty database should finish metadata progress explicitly"
+)
+
+local snacks_module = require("snacks")
+local saved_snacks_picker = snacks_module.picker
+local saved_defer_fn = vim.defer_fn
+local deferred_callbacks = {}
+vim.defer_fn = function(callback)
+  deferred_callbacks[#deferred_callbacks + 1] = callback
+end
+local picker_options
+snacks_module.picker = function(options) picker_options = options end
+shared.fetch_tables_async = function(_, _, _, callback)
+  callback({
+    { schema = "sales", name = "alpha" },
+    { schema = "sales", name = "beta" },
+    { schema = "sales", name = "gamma" },
+  }, { code = 0 })
+end
+local column_requests = {}
+shared.fetch_columns_async = function(_, table_name, preview_buf, options, callback)
+  column_requests[#column_requests + 1] = {
+    table = table_name,
+    buf = preview_buf,
+    scope = options and options.scope,
+    callback = callback,
+  }
+end
+picker_module.browse_tables()
+check(picker_options and #picker_options.items == 3, "table metadata success should open the picker")
+
+-- Ignore the progress-handle finish callback; subsequent callbacks belong to
+-- the debounced preview queue.
+deferred_callbacks = {}
+local preview_buf = vim.api.nvim_create_buf(false, true)
+local function drain_deferred()
+  local queued = deferred_callbacks
+  deferred_callbacks = {}
+  for _, callback in ipairs(queued) do callback() end
+end
+for index = 1, 3 do
+  picker_options.preview({ buf = preview_buf, item = picker_options.items[index] })
+end
+drain_deferred()
+check(
+  #column_requests == 1
+    and column_requests[1].table == "sales.gamma"
+    and column_requests[1].scope == "metadata_picker_preview",
+  "rapid picker navigation should debounce to only the latest table"
+)
+
+picker_options.preview({ buf = preview_buf, item = picker_options.items[1] })
+picker_options.preview({ buf = preview_buf, item = picker_options.items[2] })
+drain_deferred()
+check(#column_requests == 1, "a running column preview should coalesce newer selections")
+column_requests[1].callback({ { col = "id", detail = "integer", desc = "" } })
+drain_deferred()
+check(
+  #column_requests == 2 and column_requests[2].table == "sales.beta",
+  "column preview completion should load only the newest pending selection"
+)
+column_requests[2].callback({ { col = "id", detail = "integer", desc = "" } })
+check(
+  vim.api.nvim_buf_get_lines(preview_buf, 0, 1, false)[1] == "-- Table Schema: sales.beta",
+  "an older column response must not replace the selected table preview"
+)
+
+picker_options.preview({ buf = preview_buf, item = picker_options.items[3] })
+drain_deferred()
+local jobs_module = require("plugins.database.jobs")
+local saved_kill_for_buf = jobs_module.kill_for_buf
+local killed_preview_buf, killed_preview_scope
+jobs_module.kill_for_buf = function(buf, scope)
+  killed_preview_buf, killed_preview_scope = buf, scope
+  return 1
+end
+picker_options.on_close()
+check(
+  killed_preview_buf == preview_buf and killed_preview_scope == "metadata_picker_preview",
+  "closing the table picker should cancel its active column metadata process"
+)
+jobs_module.kill_for_buf = saved_kill_for_buf
+
+vim.defer_fn = saved_defer_fn
+snacks_module.picker = saved_snacks_picker
+vim.api.nvim_buf_delete(preview_buf, { force = true })
+
+shared.fetch_tables_async = original_fetch_tables
+shared.fetch_columns_async = original_fetch_columns
+notify_module.notify = saved_notify
+package.loaded["fidget.progress"] = saved_fidget_progress
+vim.api.nvim_buf_delete(picker_load_buf, { force = true })
 
 -- DB-003: toggling a completed table hover must close its owned float and
 -- permit a fresh show, proving request identity is not stored as a copied b:

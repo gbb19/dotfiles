@@ -59,7 +59,9 @@ The suite currently covers:
   keymap contracts.
 - Database tooling's in-memory `nofile` result ownership/history, source-pane
   restoration, launch-ordered concurrent results, bounded history/process
-  output/timeouts/concurrency, private
+  output/timeouts/concurrency, user-priority single-flight table pickers with
+  Fidget progress, debounced latest-only column previews, and distinct
+  busy/error/empty outcomes, private
   credential-file cleanup, argv redaction, production and read-only EXPLAIN
   guards, URI and quoted CSV/TSV parsing, dependency cycles, SQL parsing/export
   behavior, normal and visual execution mappings, immediate SQL-buffer loading,
@@ -70,7 +72,10 @@ The suite currently covers:
 - Kulala options, HTTP-buffer keymaps, public/private environment inheritance,
   nearest-subdirectory overrides, real `.http` file detection,
   `kulala-core-lsp` attachment, per-source result history, active-pane
-  synchronization, proactive result-to-editor navigation routing, API fallback
+  synchronization, async HTTP/GraphQL completion that reopens only for late
+  Kulala results and safely ignores edit application after a source buffer is
+  deleted, terminal-safe buffer-local manual completion, proactive
+  result-to-editor navigation routing, API fallback
   protection, no-result pane removal, single-result-pane restoration across
   `A → B(no result) → A`, filetype-first navigation routing when `winfixbuf` is
   transiently unset, exact source-editor reuse when that pane is accidentally

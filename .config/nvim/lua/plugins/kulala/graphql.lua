@@ -156,27 +156,32 @@ end
 
 M.resolve_endpoint = active_endpoint
 
-local function decode_rows(raw)
-  local ok, rows = pcall(vim.json.decode, raw or "")
-  if not ok or type(rows) ~= "table" then return {} end
-  return rows
+local function decode_schema(raw)
+  local ok, schema = pcall(vim.json.decode, raw or "")
+  if not ok or type(schema) ~= "table" then return nil end
+  return schema
 end
 
-local function build_schema(raw)
-  local types_map, types_list = {}, {}
-  for _, row in ipairs(raw or {}) do
-    local schema_json = type(row) == "table" and row.schema_json or nil
-    local ok, schema = pcall(vim.json.decode, schema_json or "")
-    if ok and schema and schema.data and schema.data.__schema and schema.data.__schema.types then
-      for _, item in ipairs(schema.data.__schema.types) do
-        if type(item) == "table" and type(item.name) == "string" and item.name ~= "" then
-          types_map[item.name] = item
-          types_list[#types_list + 1] = item
-        end
+local function build_schema(schema)
+  local types_map, types_list, roots = {}, {}, {}
+  local introspection = schema and schema.data and schema.data.__schema
+  if introspection and type(introspection.types) == "table" then
+    local function root_name(root)
+      return type(root) == "table" and clean_str(root.name) or nil
+    end
+    -- vim.json.decode represents JSON null as vim.NIL (userdata), so all
+    -- three optional root descriptors need an explicit table check.
+    roots.query = root_name(introspection.queryType)
+    roots.mutation = root_name(introspection.mutationType)
+    roots.subscription = root_name(introspection.subscriptionType)
+    for _, item in ipairs(introspection.types) do
+      if type(item) == "table" and type(item.name) == "string" and item.name ~= "" then
+        types_map[item.name] = item
+        types_list[#types_list + 1] = item
       end
     end
   end
-  return { map = types_map, list = types_list }
+  return { map = types_map, list = types_list, roots = roots }
 end
 
 local function get_schema_types(bufnr)
@@ -259,8 +264,12 @@ local function load_schema_async(bufnr, callback)
   local epoch = schema_epoch
   local generation = schema_generation[endpoint] or 0
   local quoted = endpoint:gsub("'", "''")
-  local query = "select host, schema_json, coalesce(updated_at, '') as revision from graphql_schemas where lower(host) = lower('"
-    .. quoted .. "')"
+  -- Do not use sqlite3's JSON output mode here. It JSON-escapes the complete
+  -- introspection document a second time and is pathologically slow for real
+  -- schemas (a 1.1 MB cache can take more than a minute). schema_json is
+  -- already JSON, so return that one column verbatim and decode it directly.
+  local query = "select schema_json from graphql_schemas where lower(host) = lower('"
+    .. quoted .. "') limit 1"
   local function finish(result)
     local callbacks = schema_loading[endpoint] or {}
     schema_loading[endpoint] = nil
@@ -274,9 +283,8 @@ local function load_schema_async(bufnr, callback)
       end
       return
     end
-    local rows = {}
-    if result and result.code == 0 then rows = decode_rows(result.stdout) end
-    local row = rows[1]
+    local schema
+    if result and result.code == 0 then schema = decode_schema(result.stdout) end
     -- Record the source stat even when sqlite returns an error or no matching
     -- endpoint. This bounds retries for a missing row while allowing the next
     -- DB write (including a same-second write with a different nanosecond/size)
@@ -288,16 +296,13 @@ local function load_schema_async(bufnr, callback)
     -- normal caller issue a bounded refresh against the newer stat.
     schema_stat_revision[endpoint] = requested_stat_revision
     schema_checked_at[endpoint] = monotonic_ms()
-    if row then
-      local revision = tostring(row.revision or "")
-      local stat_revision = schema_stat_revision[endpoint]
-      revision = (revision ~= "" and revision or "unknown") .. "@" .. stat_revision
+    if schema then
       if not changed_during_load then
         -- This load was requested because the stat or TTL said the endpoint
         -- might have changed. Rebuild the one endpoint even when updated_at
         -- and file metadata are unchanged; SQLite content is authoritative.
-        schema_cache[endpoint] = build_schema(rows)
-        schema_revision[endpoint] = revision
+        schema_cache[endpoint] = build_schema(schema)
+        schema_revision[endpoint] = requested_stat_revision
       elseif schema_cache[endpoint] == nil then
         -- The DB changed during a cold read. Do not publish a response whose
         -- source is already stale; the stat mismatch will trigger a retry.
@@ -318,7 +323,7 @@ local function load_schema_async(bufnr, callback)
       end
     end
   end
-  local spawned, process = pcall(vim.system, { "sqlite3", "-json", db, query }, { text = true },
+  local spawned, process = pcall(vim.system, { "sqlite3", "-batch", db, query }, { text = true },
     vim.schedule_wrap(finish))
   if not spawned then
     finish({ code = -1, stderr = tostring(process) })
@@ -457,6 +462,62 @@ local function cached_type_names(bufnr)
   return result
 end
 
+local function selection_field_name(header)
+  if type(header) ~= "string" then return nil end
+  local alias = header:match("^%s*[_%a][_%w]*%s*:%s*([_%a][_%w]*)")
+  return alias or header:match("^%s*([_%a][_%w]*)")
+end
+
+-- Resolve an output selection directly from the endpoint-scoped
+-- introspection cache. This avoids starting kulala-core merely to traverse a
+-- schema which is already present locally, and remains a fallback for a
+-- process that is slow or waiting on an external resource.
+local function cached_selection_items(context, bufnr)
+  if type(context) ~= "table" or context.is_json_variable then return nil end
+  local cache = get_schema_types(bufnr)
+  if not cache then return nil end
+
+  local operation_kind = type(context.operation) == "string"
+      and context.operation:match("^%s*([_%a][_%w]*)")
+    or nil
+  if operation_kind ~= "query" and operation_kind ~= "mutation" and operation_kind ~= "subscription" then
+    operation_kind = nil
+  end
+  local current_type = operation_kind and cache.roots and cache.roots[operation_kind]
+  if not current_type and type(context.operation) == "string" then
+    current_type = context.operation:match("^%s*fragment%s+[_%w]+%s+on%s+([_%a][_%w]*)")
+  end
+  if not current_type and operation_kind then
+    current_type = operation_kind:sub(1, 1):upper() .. operation_kind:sub(2)
+  end
+  if not current_type then return nil end
+
+  for _, header in ipairs(context.fields or {}) do
+    local type_info = cache.map[current_type]
+    if not type_info or type(type_info.fields) ~= "table" then return nil end
+    local name = selection_field_name(header)
+    local field = name and vim.iter(type_info.fields):find(function(item) return item.name == name end) or nil
+    local field_type = field and unwrap_type_name(field.type)
+    if not field_type then return nil end
+    current_type = field_type:gsub("[!%[%]]", "")
+  end
+
+  local type_info = cache.map[current_type]
+  if not type_info or type(type_info.fields) ~= "table" then return nil end
+  local items = {}
+  for _, field in ipairs(type_info.fields) do
+    if type(field.name) == "string" and field.name ~= "" and field.name:sub(1, 2) ~= "__" then
+      items[#items + 1] = {
+        label = field.name,
+        detail = unwrap_type_name(field.type),
+        documentation = clean_str(field.description),
+        insertText = field.name,
+      }
+    end
+  end
+  return #items > 0 and items or nil
+end
+
 function M.health(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
   local checks = {}
@@ -542,6 +603,34 @@ local function header_before_selection(bufnr, node)
   return vim.trim(table.concat(text, " "):gsub("%s+", " "))
 end
 
+local function contains_position(node, row, col)
+  local start_row, start_col, end_row, end_col = node:range()
+  if row < start_row or row > end_row then return false end
+  if row == start_row and col < start_col then return false end
+  if row == end_row and col >= end_col then return false end
+  return true
+end
+
+local function selection_path_at(bufnr, definition, row, col)
+  local fields = {}
+  local function descend(selection)
+    for child in selection:iter_children() do
+      if child:named() and child:type() == "field" then
+        local nested = direct_selection(child)
+        if nested and contains_position(nested, row, col) then
+          local field = header_before_selection(bufnr, child)
+          if field and field ~= "" then fields[#fields + 1] = field end
+          descend(nested)
+          return
+        end
+      end
+    end
+  end
+  local root = direct_selection(definition)
+  if root and contains_position(root, row, col) then descend(root) end
+  return fields
+end
+
 local function operation_context(bufnr, row, col)
   local node = node_at(bufnr, row, col)
   local selection = ancestor(node, { selection_set = true })
@@ -565,6 +654,8 @@ local function operation_context(bufnr, row, col)
     end
     cursor = cursor:parent()
   end
+  local positional_fields = selection_path_at(bufnr, definition, row, col)
+  if #positional_fields > #fields then fields = positional_fields end
   return {
     definition = definition,
     fields = fields,
@@ -573,16 +664,61 @@ local function operation_context(bufnr, row, col)
   }
 end
 
-local function text_operation_context(bufnr, row)
+local function text_operation_context(bufnr, row, col)
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, row + 1, false)
+  local operation, operation_line
   for index = #lines, 1, -1 do
-    local operation = lines[index]:match("^%s*(query.-)%s*{%s*$")
+    operation = lines[index]:match("^%s*(query.-)%s*{%s*$")
       or lines[index]:match("^%s*(mutation.-)%s*{%s*$")
       or lines[index]:match("^%s*(subscription.-)%s*{%s*$")
     if operation then
-      return { operation = vim.trim(operation), fields = {} }
+      operation_line = index
+      break
     end
   end
+  if not operation then return nil end
+
+  -- Injection nodes can be unavailable on an empty line even though the
+  -- cursor is inside a valid GraphQL selection. Track selection braces from
+  -- the operation header as a deterministic fallback. Braces inside quoted
+  -- strings, comments, and argument parentheses are ignored.
+  local depth, fields = 0, {}
+  for index = operation_line, #lines do
+    local line = lines[index]
+    if index == #lines and type(col) == "number" then line = line:sub(1, col) end
+    local parens, quoted, escaped = 0, false, false
+    for offset = 1, #line do
+      local char = line:sub(offset, offset)
+      if quoted then
+        if escaped then
+          escaped = false
+        elseif char == "\\" then
+          escaped = true
+        elseif char == '"' then
+          quoted = false
+        end
+      elseif char == '"' then
+        quoted = true
+      elseif char == "#" then
+        break
+      elseif char == "(" then
+        parens = parens + 1
+      elseif char == ")" then
+        parens = math.max(parens - 1, 0)
+      elseif char == "{" and parens == 0 then
+        depth = depth + 1
+        if depth > 1 then
+          local header = vim.trim(line:sub(1, offset - 1))
+          local name = selection_field_name(header)
+          if name then fields[#fields + 1] = name end
+        end
+      elseif char == "}" and parens == 0 then
+        if depth > 1 then fields[#fields] = nil end
+        depth = math.max(depth - 1, 0)
+      end
+    end
+  end
+  return { operation = vim.trim(operation), fields = fields }
 end
 
 local function request_prefix(bufnr, row)
@@ -845,7 +981,7 @@ function M.build_probe(bufnr, row, col)
     if variable then return build_variable_probe(bufnr, row, col) end
   end
 
-  local context = operation_context(bufnr, row, col) or text_operation_context(bufnr, row)
+  local context = operation_context(bufnr, row, col) or text_operation_context(bufnr, row, col)
   local prefix = context and request_prefix(bufnr, row)
   if not context or not prefix then return build_variable_probe(bufnr, row, col) end
 
@@ -877,6 +1013,36 @@ function M.is_context(bufnr, row, col)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
   local cursor = row and { row + 1, col or 0 } or vim.api.nvim_win_get_cursor(0)
   return M.build_probe(bufnr, cursor[1] - 1, cursor[2]) ~= nil
+end
+
+---@param bufnr integer
+---@param row integer
+---@param col integer
+---@param callback fun(items: table[]|nil)
+---@return function cancel
+function M.cached_request(bufnr, row, col, callback)
+  local _, _, context = M.build_probe(bufnr, row, col)
+  local endpoint = active_endpoint(bufnr)
+  local cancelled = false
+
+  local function finish()
+    if cancelled then return end
+    if not vim.api.nvim_buf_is_valid(bufnr) or active_endpoint(bufnr) ~= endpoint then
+      callback(nil)
+      return
+    end
+    callback(cached_selection_items(context, bufnr))
+  end
+
+  if not context or not endpoint then
+    callback(nil)
+  elseif schema_needs_refresh(endpoint) then
+    load_schema_async(bufnr, finish)
+  else
+    finish()
+  end
+
+  return function() cancelled = true end
 end
 
 local function cleanup(bufnr)

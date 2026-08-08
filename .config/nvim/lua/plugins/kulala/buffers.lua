@@ -206,6 +206,37 @@ function M.setup_buffer(bufnr)
     }))
   end
 
+  local function show_completion()
+    if not vim.api.nvim_buf_is_valid(bufnr) then return end
+    local has_client = vim.iter(vim.lsp.get_clients({ bufnr = bufnr })):any(function(client)
+      return client.name == "kulala-core-lsp"
+        and client:supports_method("textDocument/completion", bufnr)
+    end)
+    if not has_client then
+      require("core.notify").notify("kulala_completion_lsp_missing")
+      return
+    end
+
+    local graphql = require("plugins.kulala.graphql")
+    local providers = graphql.is_context(bufnr) and { "kulala_graphql" } or { "lsp" }
+    local ok, blink = pcall(require, "blink.cmp")
+    if not ok then
+      require("core.notify").notify("config_completion_failed", tostring(blink), { title = "Kulala" })
+      return
+    end
+    blink.show({ providers = providers })
+  end
+
+  -- Some terminals encode Ctrl-Space as Ctrl-@. Define both spellings
+  -- buffer-locally so manual HTTP completion never depends on the global
+  -- preset or terminal normalization.
+  vim.keymap.set("i", "<C-Space>", show_completion, vim.tbl_extend("force", opts, {
+    desc = "Kulala: Show Completion",
+  }))
+  vim.keymap.set("i", "<C-@>", show_completion, vim.tbl_extend("force", opts, {
+    desc = "Kulala: Show Completion",
+  }))
+
   map({ "n", "v" }, "<leader>kr", "run", "Run Current Request", true)
   map({ "n", "v" }, "<leader>ka", "run_all", "Run All Requests", true)
   map("n", "<leader>kl", "replay", "Replay Last Request", true)

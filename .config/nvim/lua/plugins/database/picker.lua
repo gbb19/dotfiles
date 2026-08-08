@@ -101,6 +101,39 @@ local function is_internal_table(schema, name)
   return false
 end
 
+local function start_progress(db_url, bufnr)
+  local ok, progress = pcall(require, "fidget.progress")
+  if not ok then return function() end end
+  local shared = require("plugins.database.shared")
+  local service = vim.b[bufnr].db_service or ""
+  local label = service ~= "" and service or shared.get_service_name(db_url, vim.b[bufnr].db_profile)
+  local handle = progress.handle.create({
+    title = string.format("DB [%s]", label),
+    message = "Loading database tables...",
+    lsp_client = { name = "Database" },
+  })
+  local finished = false
+  return function(message)
+    if finished or not handle then return end
+    finished = true
+    handle.message = message
+    vim.defer_fn(function() pcall(function() handle:finish() end) end, 1200)
+  end
+end
+
+local function notify_metadata_failure(result, db_url)
+  result = result or {}
+  local notify = require("core.notify").notify
+  if result.busy then
+    notify("db_metadata_busy")
+  elseif result.timed_out then
+    notify("db_metadata_timeout")
+  elseif not result.missing and not result.cancelled then
+    local detail = vim.trim(require("plugins.database.uri").redact(result.stderr or "", db_url))
+    notify("db_metadata_failed", detail ~= "" and detail:sub(1, 300) or nil)
+  end
+end
+
 --- Fuzzy search and browse database tables using Snacks picker.
 --- @param opts? { view_only?: boolean }
 function M.browse_tables(opts)
@@ -115,16 +148,25 @@ function M.browse_tables(opts)
     return
   end
   local source = capture_source(bufnr, source_win, db_url)
+  local finish_progress = start_progress(db_url, bufnr)
 
   local shared = require("plugins.database.shared")
-  shared.fetch_tables_async(db_url, bufnr, function(tables)
+  shared.fetch_tables_async(db_url, bufnr, { scope = "metadata_picker" }, function(tables, result)
     if not source_is_current(source) then
       release_source_mark(source)
+      finish_progress("Cancelled")
       return
     end
-    if not tables or #tables == 0 then
+    if not tables then
+      release_source_mark(source)
+      notify_metadata_failure(result, db_url)
+      finish_progress(result and result.busy and "Already loading" or "Failed")
+      return
+    end
+    if #tables == 0 then
       release_source_mark(source)
       require("core.notify").notify("db_no_tables")
+      finish_progress("Done: no tables")
       return
     end
 
@@ -144,7 +186,71 @@ function M.browse_tables(opts)
     if #items == 0 then
       release_source_mark(source)
       require("core.notify").notify("db_no_tables")
+      finish_progress("Done: no user tables")
       return
+    end
+
+    finish_progress(string.format("Loaded %d tables", #items))
+
+    -- Snacks may call preview on every cursor movement. Coalesce rapid moves
+    -- and keep at most one column process active; when that process exits, only
+    -- the newest pending table is loaded. This prevents held next/previous keys
+    -- from exhausting the metadata process limit.
+    local preview_generation = 0
+    local preview_loading = false
+    local preview_pending
+    local preview_active_buf
+    local preview_closed = false
+    local closing_for_confirm = false
+
+    local function render_preview(buf, lines, filetype)
+      if not vim.api.nvim_buf_is_valid(buf) then return end
+      vim.bo[buf].modifiable = true
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+      if filetype then vim.bo[buf].filetype = filetype end
+      vim.bo[buf].modifiable = false
+    end
+
+    local function load_pending_preview()
+      if preview_closed or preview_loading or not preview_pending then return end
+      local request = preview_pending
+      preview_pending = nil
+      if request.generation ~= preview_generation
+        or not source_is_current(source)
+        or not vim.api.nvim_buf_is_valid(request.buf)
+      then
+        return
+      end
+
+      preview_loading = true
+      preview_active_buf = request.buf
+      shared.fetch_columns_async(db_url, request.table, request.buf, {
+        scope = "metadata_picker_preview",
+      }, function(columns)
+        preview_loading = false
+        preview_active_buf = nil
+
+        if not preview_closed
+          and request.generation == preview_generation
+          and source_is_current(source)
+          and vim.api.nvim_buf_is_valid(request.buf)
+          and vim.b[request.buf].preview_target == request.table
+        then
+          if columns then
+            local lines = shared.rows_to_display_lines(columns)
+            table.insert(lines, 1, "-- Table Schema: " .. request.table)
+            table.insert(lines, 2, "-- " .. string.rep("=", #request.table + 15))
+            table.insert(lines, 3, "")
+            render_preview(request.buf, lines, "sql")
+          else
+            render_preview(request.buf, { "-- Failed to load columns for " .. request.table })
+          end
+        end
+
+        if not preview_closed and preview_pending then
+          vim.defer_fn(load_pending_preview, 0)
+        end
+      end)
     end
 
     require("snacks").picker({
@@ -166,33 +272,20 @@ function M.browse_tables(opts)
         local tbl = ctx.item.tbl_name
         local p_bufnr = ctx.buf
 
-        -- Store target name to prevent out-of-order async rendering
+        preview_generation = preview_generation + 1
+        local generation = preview_generation
         vim.b[p_bufnr].preview_target = tbl
-        vim.bo[p_bufnr].modifiable = true
-        vim.api.nvim_buf_set_lines(p_bufnr, 0, -1, false, { "-- Loading columns for " .. tbl .. "..." })
+        preview_pending = { generation = generation, table = tbl, buf = p_bufnr }
+        render_preview(p_bufnr, { "-- Loading columns for " .. tbl .. "..." })
 
-        shared.fetch_columns_async(db_url, tbl, p_bufnr, function(columns)
-          if not vim.api.nvim_buf_is_valid(p_bufnr) then return end
-
-          if not source_is_current(source) then return end
-
-          if vim.b[p_bufnr].preview_target == tbl then
-            vim.bo[p_bufnr].modifiable = true
-            if columns then
-              local lines = shared.rows_to_display_lines(columns)
-              table.insert(lines, 1, "-- Table Schema: " .. tbl)
-              table.insert(lines, 2, "-- " .. string.rep("=", #tbl + 15))
-              table.insert(lines, 3, "")
-              vim.api.nvim_buf_set_lines(p_bufnr, 0, -1, false, lines)
-              vim.bo[p_bufnr].filetype = "sql"
-              vim.bo[p_bufnr].modifiable = false
-            else
-              vim.api.nvim_buf_set_lines(p_bufnr, 0, -1, false, { "-- Failed to load columns for " .. tbl })
-            end
+        vim.defer_fn(function()
+          if not preview_closed and generation == preview_generation then
+            load_pending_preview()
           end
-        end)
+        end, 100)
       end,
       confirm = function(picker, item)
+        closing_for_confirm = true
         picker:close()
         if not item or not item.tbl_name or not source_is_current(source) then
           release_source_mark(source)
@@ -219,6 +312,14 @@ function M.browse_tables(opts)
           end
           release_source_mark(source)
         end)
+      end,
+      on_close = function()
+        preview_closed = true
+        preview_pending = nil
+        if preview_active_buf and vim.api.nvim_buf_is_valid(preview_active_buf) then
+          require("plugins.database.jobs").kill_for_buf(preview_active_buf, "metadata_picker_preview")
+        end
+        if not closing_for_confirm then release_source_mark(source) end
       end,
     })
   end)

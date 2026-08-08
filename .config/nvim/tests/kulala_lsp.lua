@@ -37,6 +37,69 @@ if kulala_client then
     kulala_client:supports_method("textDocument/completion", 0),
     "Kulala LSP should advertise completion support"
   )
+
+  local completion_done, completion_error, completion_response = false, nil, nil
+  kulala_client:request("textDocument/completion", {
+    textDocument = { uri = vim.uri_from_bufnr(0) },
+    position = { line = 1, character = 3 },
+    context = { triggerKind = vim.lsp.protocol.CompletionTriggerKind.Invoked },
+  }, function(err, response)
+    completion_error = err
+    completion_response = response
+    completion_done = true
+  end, 0)
+  check(vim.wait(10000, function() return completion_done end, 20), "Kulala completion request should finish")
+  local completion_items = completion_response and (completion_response.items or completion_response) or {}
+  check(
+    completion_error == nil and #completion_items > 0,
+    "Kulala completion for GRA should return HTTP request methods: "
+      .. tostring(completion_error and vim.inspect(completion_error) or vim.inspect(completion_response))
+  )
+  local has_graphql_method = vim.iter(completion_items):any(function(item)
+    return type(item.label) == "string" and vim.startswith(item.label:upper(), "GRA")
+  end)
+  check(
+    has_graphql_method,
+    "Kulala completion for GRA should include a prefix-matching method: " .. vim.inspect(completion_items)
+  )
+
+  -- Exercise the actual Blink pipeline, not only the underlying LSP response.
+  -- This catches provider enablement, async delivery, fuzzy filtering, and menu
+  -- visibility regressions which a direct client request cannot observe.
+  vim.api.nvim_win_set_cursor(0, { 2, 3 })
+  local blink = require("blink.cmp")
+  require("blink.cmp.completion.windows.menu").force_auto_show()
+  require("blink.cmp.completion.trigger").show({
+    force = true,
+    providers = { "lsp" },
+    trigger_kind = "manual",
+  })
+  local blink_list = require("blink.cmp.completion.list")
+  check(
+    vim.wait(10000, function()
+      return vim.iter(blink_list.items):any(function(item)
+        return item.client_name == "kulala-core-lsp"
+          and type(item.label) == "string"
+          and vim.startswith(item.label:upper(), "GRA")
+      end)
+    end, 20),
+    "Blink should retain Kulala's prefix-matching completion items: " .. vim.inspect(blink_list.items)
+  )
+  check(blink.is_menu_visible(), "Blink should show the menu after late Kulala completion items arrive")
+
+  -- Repeat without Blink's manual force flag. This is the path used while the
+  -- user types a keyword and validates our HTTP-only auto-show predicate.
+  require("blink.cmp.completion.trigger").hide()
+  require("blink.cmp.completion.windows.menu").close()
+  require("blink.cmp.completion.trigger").show({
+    force = true,
+    providers = { "lsp" },
+    trigger_kind = "keyword",
+  })
+  check(
+    vim.wait(10000, function() return blink.is_menu_visible() end, 20),
+    "Kulala completion should auto-show while typing in an HTTP buffer"
+  )
 end
 
 local has_run_map = false

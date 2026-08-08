@@ -136,13 +136,19 @@ end
 --- @param db_url string
 --- @param table_name string
 --- @param bufnr integer|nil
---- @param on_done function
-function M.fetch_columns_async(db_url, table_name, bufnr, on_done)
+--- @param opts? { scope?: string }
+--- @param on_done? function
+function M.fetch_columns_async(db_url, table_name, bufnr, opts, on_done)
   db_url = type(db_url) == "table" and (db_url.url or db_url[1] or "") or tostring(db_url)
   if type(bufnr) == "function" then
     on_done = bufnr
     bufnr = vim.api.nvim_get_current_buf()
+    opts = {}
+  elseif type(opts) == "function" then
+    on_done = opts
+    opts = {}
   end
+  opts = opts or {}
   bufnr = bufnr or vim.api.nvim_get_current_buf()
 
   local adapter_name = M.get_adapter(db_url)
@@ -160,7 +166,7 @@ function M.fetch_columns_async(db_url, table_name, bufnr, on_done)
 
   runner.run(spec, {
     bufnr = bufnr,
-    scope = "metadata",
+    scope = opts.scope or "metadata",
     stdin = spec.stdin,
     max_output_bytes = 2 * 1024 * 1024,
     timeout_ms = 10000,
@@ -176,40 +182,54 @@ end
 --- Fetch all database tables asynchronously.
 --- @param db_url string
 --- @param bufnr integer|nil
---- @param on_done function
-function M.fetch_tables_async(db_url, bufnr, on_done)
+--- @param opts? { scope?: string }
+--- @param on_done? fun(tables: table[]|nil, result: table)
+function M.fetch_tables_async(db_url, bufnr, opts, on_done)
   db_url = type(db_url) == "table" and (db_url.url or db_url[1] or "") or tostring(db_url)
   if type(bufnr) == "function" then
     on_done = bufnr
     bufnr = vim.api.nvim_get_current_buf()
+    opts = {}
+  elseif type(opts) == "function" then
+    on_done = opts
+    opts = {}
   end
+  opts = opts or {}
   bufnr = bufnr or vim.api.nvim_get_current_buf()
 
   local adapter_name = M.get_adapter(db_url)
   local adapter = adapters[adapter_name]
   if not adapter then
-    on_done(nil)
+    on_done(nil, { code = -1, stderr = "Unsupported database adapter", unsupported = true })
     return
   end
 
-  local spec, parse_fn = adapter.build_tables(db_url)
+  local spec, parse_fn, build_error = adapter.build_tables(db_url)
   if not spec then
-    on_done(nil)
+    on_done(nil, { code = -1, stderr = build_error or "Could not build database metadata process" })
     return
   end
 
   runner.run(spec, {
     bufnr = bufnr,
-    scope = "metadata",
+    scope = opts.scope or "metadata",
     stdin = spec.stdin,
     max_output_bytes = 2 * 1024 * 1024,
     timeout_ms = 10000,
   }, function(result)
-    if result.code ~= 0 or result.output_limit or result.timed_out or not result.stdout or result.stdout == "" then
-      on_done(nil)
+    result = result or { code = -1, stderr = "Database metadata process returned no result" }
+    if result.code ~= 0 or result.output_limit or result.timed_out or result.cancelled or result.missing or result.busy then
+      on_done(nil, result)
       return
     end
-    on_done(parse_fn(result.stdout))
+    local parsed, tables = pcall(parse_fn, result.stdout or "")
+    if not parsed then
+      result.parse_error = true
+      result.stderr = tostring(tables)
+      on_done(nil, result)
+      return
+    end
+    on_done(tables or {}, result)
   end)
 end
 

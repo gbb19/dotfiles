@@ -4,6 +4,25 @@ local last_bufnr
 local last_tick
 local last_cursor
 
+local function context_bufnr(context)
+  local bufnr = context and context.bufnr
+  if type(bufnr) == "number" and vim.api.nvim_buf_is_valid(bufnr) then return bufnr end
+  return vim.api.nvim_get_current_buf()
+end
+
+local function is_http_context(context)
+  local filetype = vim.bo[context_bufnr(context)].filetype
+  return filetype == "http" or filetype == "rest"
+end
+
+local function should_auto_show_kulala(context, items)
+  if not is_http_context(context) then return false end
+  return vim.iter(items or {}):any(function(item)
+    return item.source_id == "kulala_graphql"
+      or (item.source_id == "lsp" and item.client_name == "kulala-core-lsp")
+  end)
+end
+
 function M.detect_sql_context(bufnr, row, col, line)
   local line_before = line:sub(1, col)
   if line_before:match("[%w_%-\"]+%.[%w_]*$") then return "column" end
@@ -133,6 +152,11 @@ function M.setup(blink)
       },
       providers = {
         lsp = {
+          -- kulala-core spawns an asynchronous process for each completion.
+          -- Treat that HTTP/REST path as async so Blink's normal two-second
+          -- synchronous timeout cannot publish an empty terminal result before
+          -- the real response arrives.
+          async = is_http_context,
           enabled = function()
             return not require("plugins.kulala.graphql").is_context()
           end,
@@ -141,6 +165,7 @@ function M.setup(blink)
           name = "Kulala GraphQL",
           module = "plugins.kulala.completion",
           score_offset = 120,
+          async = true,
         },
         lazydev = {
           name = "LazyDev",
@@ -188,7 +213,10 @@ function M.setup(blink)
       },
       menu = {
         border = "rounded",
-        auto_show = false,
+        -- Keep manual completion everywhere else. HTTP/REST completion is
+        -- process-backed and may arrive after Blink has closed its temporary
+        -- Loading view, so reopen only for real Kulala results.
+        auto_show = should_auto_show_kulala,
         draw = {
           columns = {
             { "kind_icon", "label", gap = 1 },

@@ -62,6 +62,25 @@ kulala.setup({
   },
 })
 
+-- kulala-core completion is process-backed. Neovim may cancel an obsolete LSP
+-- request (or close its synthetic buffer) while that process is still running.
+-- Upstream currently applies completion edits before checking that the buffer
+-- still exists, which raises `Invalid buffer id` and prevents the LSP handler
+-- from completing. Keep the compatibility guard here so both ordinary HTTP
+-- buffers and our synthetic GraphQL probes are safe across late callbacks.
+do
+  local bridge = require("kulala.cmd.kulala_core_bridge")
+  if not bridge._nvim_config_completion_buffer_guard then
+    local apply_completion_text_edits = bridge.apply_completion_text_edits
+    bridge.apply_completion_text_edits = function(items, bufnr, position)
+      local target = bufnr == 0 and vim.api.nvim_get_current_buf() or bufnr
+      if type(target) ~= "number" or not vim.api.nvim_buf_is_valid(target) then return end
+      return apply_completion_text_edits(items, bufnr, position)
+    end
+    bridge._nvim_config_completion_buffer_guard = true
+  end
+end
+
 -- A cancelled kulala-core process can finish with no JSON on stdout.  The
 -- upstream logger turns that into "invalid kulala-core run output" even though
 -- the user explicitly stopped the request.  Filter only that cancellation

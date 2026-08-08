@@ -13,6 +13,11 @@ check(vim.fn.exists(":WorkspaceTrust") == 2, "persistent trust command should be
 check(vim.fn.exists(":WorkspaceSafe") == 2, "safe-mode command should be registered")
 check(vim.fn.exists(":WorkspaceForget") == 2, "forget-trust command should be registered")
 check(vim.fn.exists(":WorkspaceTrustList") == 2, "trust-list command should be registered")
+local security_source = table.concat(vim.fn.readfile("lua/core/workspace_security.lua"), "\n")
+check(
+  security_source:find('vim.cmd({ cmd = "qall", bang = true })', 1, true) ~= nil,
+  "the explicit trust-prompt Quit action should discard its modified picker scratch buffer"
+)
 local quarantined_buf = vim.api.nvim_create_buf(false, true)
 vim.b[quarantined_buf].workspace_security_quarantined = true
 check(not security.is_buffer_allowed(quarantined_buf), "quarantined buffers must reject project tooling")

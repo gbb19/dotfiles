@@ -63,6 +63,14 @@ function M.run(spec, opts, callback)
     callback({ code = -1, stderr = "Too many database metadata processes", busy = true })
     return nil
   end
+  -- A picker is a direct user action and must not be starved by background
+  -- completion/hover metadata. Keep a separate single-flight scope so repeated
+  -- keypresses still cannot spawn an unbounded number of table scans.
+  if scope == "metadata_picker" and jobs.count(bufnr, scope) >= 1 then
+    if spec.cleanup then spec.cleanup() end
+    callback({ code = -1, stderr = "Database table metadata is already loading", busy = true })
+    return nil
+  end
   local max_bytes = positive_number(opts.max_output_bytes, M.max_output_bytes())
   -- Interactive query/export/EXPLAIN calls intentionally omit this option and
   -- run until completion or manual cancellation. Background metadata and

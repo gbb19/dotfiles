@@ -38,6 +38,19 @@ if loaded then
     config.lsp.enforce_external_script_naming_convention == true,
     "Kulala LSP must not attach to ordinary JavaScript/TypeScript/Lua files"
   )
+  local bridge = require("kulala.cmd.kulala_core_bridge")
+  check(
+    bridge._nvim_config_completion_buffer_guard == true,
+    "Kulala completion should guard late callbacks for deleted buffers"
+  )
+  local cancelled_completion_buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_delete(cancelled_completion_buf, { force = true })
+  check(
+    pcall(bridge.apply_completion_text_edits, {
+      { label = "GRAPHQL", insertText = "GRAPHQL" },
+    }, cancelled_completion_buf, { line = 0, character = 0 }),
+    "a cancelled Kulala completion must not read its deleted synthetic buffer"
+  )
 
   local expected_maps = {
     [" kr"] = "Kulala: Run Current Request",
@@ -65,6 +78,15 @@ if loaded then
   for lhs, desc in pairs(expected_maps) do
     check(maps[lhs] == desc, ("Kulala mapping changed: %s"):format(lhs))
   end
+  local insert_maps = vim.api.nvim_buf_get_keymap(http_buf, "i")
+  check(
+    vim.iter(insert_maps):any(function(map)
+      return (map.lhs == "<C-Space>" or map.lhs == "<C-@>")
+        and map.desc == "Kulala: Show Completion"
+        and type(map.callback) == "function"
+    end),
+    "HTTP buffers should expose a terminal-safe manual Kulala completion mapping"
+  )
 
   local root = vim.fn.tempname()
   local service_dir = vim.fs.joinpath(root, "services", "identity")
