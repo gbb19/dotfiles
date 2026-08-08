@@ -18,8 +18,11 @@ The suite currently covers:
 - `tests/backlog_regressions.lua` covers transactional file rename rollback,
   connection generations, source-bound database metadata, case-insensitive
   credential policy, delayed query/export/EXPLAIN execution boundaries,
-  endpoint identity, terminal inspection states, GraphQL argv parsing and
-  cache refresh, buffer-local formatting arbitration, vtsls modified-buffer
+  process-exit job tracking, graceful cancellation, bounded SIGKILL
+  escalation, and profile/disconnect guards across active and
+  cancellation-draining states, endpoint identity, terminal inspection
+  states, GraphQL argv parsing and cache refresh/event invalidation/TTL
+  memoization, buffer-local formatting arbitration, vtsls modified-buffer
   rename, picker insertion/toggle behavior, and removed project helper exports.
 
 - Core commands, keymaps, autocmd groups, and Snacks configuration.

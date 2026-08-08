@@ -2,6 +2,7 @@
 
 local M = {}
 local jobs = require("plugins.database.jobs")
+local CANCEL_GRACE_MS = 1000
 
 local function positive_number(value, fallback)
   value = tonumber(value)
@@ -70,8 +71,10 @@ function M.run(spec, opts, callback)
   local stdout_chunks, stderr_chunks = {}, {}
   local bytes = 0
   local exceeded, timed_out, cancelled, completed = false, false, false, false
+  local stop_requested, stop_signal_sent = false, false
   local process
   local timer = timeout_ms and vim.uv.new_timer() or nil
+  local escalation_timer
   local tracked = {}
 
   local function cleanup()
@@ -82,12 +85,46 @@ function M.run(spec, opts, callback)
     end
   end
 
+  local function close_escalation_timer()
+    if escalation_timer and not escalation_timer:is_closing() then
+      escalation_timer:stop()
+      escalation_timer:close()
+    end
+    escalation_timer = nil
+  end
+
+  local function arm_escalation()
+    if escalation_timer or completed or not process then return end
+    local ok, handle = pcall(vim.uv.new_timer)
+    if not ok or not handle then return end
+    escalation_timer = handle
+    local started = pcall(function()
+      handle:start(CANCEL_GRACE_MS, 0, vim.schedule_wrap(function()
+        if completed then
+          close_escalation_timer()
+          return
+        end
+        close_escalation_timer()
+        if process then pcall(function() process:kill(9) end) end
+      end))
+    end)
+    if not started then close_escalation_timer() end
+  end
+
+  local function request_stop_signal()
+    if not process or stop_signal_sent then return end
+    stop_signal_sent = true
+    pcall(function() process:kill(15) end)
+    arm_escalation()
+  end
+
   local function stop(reason)
     if completed then return end
     if reason == "limit" then exceeded = true
     elseif reason == "timeout" then timed_out = true
     elseif reason == "cancelled" then cancelled = true end
-    if process then pcall(function() process:kill(15) end) end
+    stop_requested = true
+    request_stop_signal()
     cleanup()
   end
 
@@ -129,6 +166,7 @@ function M.run(spec, opts, callback)
     stderr = function(err, data) collect(stderr_chunks, err, data) end,
   }, vim.schedule_wrap(function(result)
     completed = true
+    close_escalation_timer()
     jobs.untrack(bufnr, tracked, scope)
     cleanup()
     result = result or { code = -1 }
@@ -148,7 +186,7 @@ function M.run(spec, opts, callback)
   end
 
   process = system_result
-  if exceeded or timed_out or cancelled then pcall(function() process:kill(15) end) end
+  if stop_requested then request_stop_signal() end
   if not completed then jobs.track(bufnr, tracked, scope) end
   return tracked
 end

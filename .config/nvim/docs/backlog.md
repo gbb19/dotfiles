@@ -14,6 +14,27 @@ sandbox, workspace trust/session artifact writes, terminal process inspection,
 and Diffview's log-file write are denied by the sandbox rather than by these
 changes.
 
+Residual-risk hardening guarantees:
+
+- Query, export, and EXPLAIN jobs remain busy until their `vim.system` exit
+  callback untracks them. Cancellation sends SIGTERM and escalates to SIGKILL
+  after one second if needed; a signal alone cannot unlock profile switching
+  or disconnect. The switch callback also revalidates its source buffer,
+  window, profile, and connection generation immediately before mutation.
+- Successful Kulala schema downloads emit `User`/`KulalaGraphQLSchemaUpdated`
+  with the updated host. GraphQL caches invalidate per endpoint, and normal
+  completion/hover uses asynchronous endpoint loads plus a bounded two-second
+  TTL fallback (capped at 60 seconds) when filesystem metadata is unchanged.
+  Missing/error endpoint results are memoized for the same TTL window.
+
+Residual limits: cancellation sends SIGTERM and escalates to SIGKILL after a
+one-second grace period, but tracking remains until Neovim receives the exit
+callback. Only an uninterruptible OS process or a platform failure to deliver
+that callback could delay a profile change indefinitely. The GraphQL TTL bounds
+detection latency rather than eliminating it, and external schema writers that
+do not update Kulala's database or emit the User event are observed on the next
+TTL refresh.
+
 ## Priority and status
 
 - P0: data-loss, wrong-target, or wrong-database risk; fix first.
@@ -332,6 +353,10 @@ Acceptance criteria:
 - Keep the last valid endpoint-scoped cache available during refresh.
 - Normal completion/hover callers re-check the database stat before using an
   existing cache; missing endpoint rows are memoized until the database changes.
+- Invalidate an owned endpoint immediately after a successful Kulala schema
+  download and use a bounded asynchronous TTL fallback for same-metadata
+  updates; memoize missing and error states so repeated callers do not hammer
+  sqlite.
 - Benchmark a cold completion against a multi-schema fixture and add cache
   invalidation tests for two writes in the same second.
 

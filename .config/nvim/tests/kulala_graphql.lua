@@ -131,6 +131,7 @@ pcall(vim.treesitter.start, source)
 vim.wait(200)
 
 local graphql = require("plugins.kulala.graphql")
+local original_schema_ttl = vim.g.kulala_graphql_schema_ttl_ms
 graphql.refresh_schema(source, function() end)
 vim.wait(1000, function()
   return graphql._test.schema_type_info("SweetnessCategory", source) ~= nil
@@ -200,6 +201,15 @@ local second_update_result = vim.system({ "sqlite3", vim.fs.joinpath(schema_fixt
   text = true,
 }):wait()
 check(second_update_result.code == 0, "same-second endpoint schema update should succeed")
+-- The Kulala download path emits this event after a successful schema write;
+-- endpoint listeners must invalidate only the updated host.
+vim.api.nvim_exec_autocmds("User", {
+  pattern = "KulalaGraphQLSchemaUpdated",
+  modeline = false,
+  data = { host = "other.example" },
+})
+check(graphql._test.schema_type_info("SweetnessCategory", other_source) == nil, "GraphQL schema update event should invalidate only its endpoint")
+check(graphql._test.schema_type_info("SweetnessCategory", source).enumValues[1].name == "ALL", "GraphQL schema update event should preserve other endpoint caches")
 local shorthand = vim.api.nvim_create_buf(false, true)
 vim.api.nvim_buf_set_name(shorthand, "/tmp/kulala-graphql-shorthand.http")
 vim.bo[shorthand].filetype = "http"
@@ -341,6 +351,110 @@ check(vim.wait(1000, function()
   return other_request_done and updated and updated.enumValues[1].name == "OTHER_UPDATED_AGAIN"
 end), "normal GraphQL completion should refresh a same-revision schema update")
 check(other_request_error == nil, "normal GraphQL completion should preserve the LSP response")
+
+-- A same-size/same-metadata write must still be observed through a normal
+-- completion request. Freeze the stat view and set the bounded fallback TTL
+-- to zero so this test exercises the asynchronous SQLite read rather than a
+-- direct refresh helper.
+local ttl_schema_json = vim.json.encode({
+  data = {
+    __schema = {
+      types = {
+        {
+          kind = "ENUM",
+          name = "SweetnessCategory",
+          enumValues = { { name = "OTHER_REVISED" } },
+        },
+      },
+    },
+  },
+}):gsub("'", "''")
+local schema_db_path = vim.fs.joinpath(schema_fixture_dir, "kulala.db")
+local saved_fs_stat = vim.uv.fs_stat
+local frozen_stats = {
+  [schema_db_path] = saved_fs_stat(schema_db_path),
+  [schema_db_path .. "-wal"] = saved_fs_stat(schema_db_path .. "-wal"),
+}
+local frozen_revision = graphql._test.schema_file_revision(schema_db_path)
+vim.uv.fs_stat = function(path)
+  if path == schema_db_path or path == schema_db_path .. "-wal" then return frozen_stats[path] end
+  return saved_fs_stat(path)
+end
+vim.g.kulala_graphql_schema_ttl_ms = 0
+local ttl_update_result = vim.system({ "sqlite3", schema_db_path }, {
+  stdin = "UPDATE graphql_schemas SET schema_json = '"
+    .. ttl_schema_json
+    .. "', updated_at = 'same-revision' WHERE host = 'other.example';",
+  text = true,
+}):wait()
+check(ttl_update_result.code == 0, "same-size GraphQL schema revision should succeed")
+check(graphql._test.schema_file_revision(schema_db_path) == frozen_revision, "TTL fixture should keep filesystem revision metadata unchanged")
+local ttl_request_done = false
+graphql.request(other_source, 4, 4, function(err)
+  ttl_request_done = true
+end)
+check(vim.wait(1000, function()
+  local revised = graphql._test.schema_type_info("SweetnessCategory", other_source)
+  return ttl_request_done and revised and revised.enumValues[1].name == "OTHER_REVISED"
+end), "normal completion should observe a same-metadata schema content update")
+vim.uv.fs_stat = saved_fs_stat
+vim.g.kulala_graphql_schema_ttl_ms = 60000
+
+-- Missing and failing endpoint loads are memoized for the TTL window. Two
+-- normal callers should share one SQLite attempt rather than hammering the
+-- database on every completion/hover request.
+local original_system = vim.system
+local sqlite_attempts = 0
+local error_root = vim.fn.tempname()
+vim.fn.mkdir(error_root, "p")
+local error_db = vim.fs.joinpath(error_root, "kulala.db")
+vim.fn.mkdir(error_db, "p")
+vim.system = function(command, options, callback)
+  if command[1] == "sqlite3" then
+    sqlite_attempts = sqlite_attempts + 1
+    if command[3] == error_db then
+      vim.schedule(function() callback({ code = 1, stderr = "fixture sqlite error" }) end)
+      return { kill = function() end }
+    end
+  end
+  return original_system(command, options, callback)
+end
+local function endpoint_buffer(host, name)
+  local bufnr = vim.api.nvim_create_buf(false, true)
+  vim.bo[bufnr].filetype = "http"
+  vim.api.nvim_buf_set_name(bufnr, vim.fs.joinpath(schema_fixture_dir, name .. ".http"))
+  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, {
+    "GRAPHQL https://" .. host .. "/graphql HTTP/1.1",
+    "",
+    "query Endpoint {",
+    "  __typename",
+    "}",
+  })
+  return bufnr
+end
+local missing_source = endpoint_buffer("missing.example", "missing")
+local missing_done = 0
+graphql.request(missing_source, 3, 2, function() missing_done = missing_done + 1 end)
+check(vim.wait(1000, function() return missing_done == 1 end), "missing GraphQL endpoint should complete its first fallback request")
+graphql.request(missing_source, 3, 2, function() missing_done = missing_done + 1 end)
+check(vim.wait(1000, function() return missing_done == 2 end), "missing GraphQL endpoint should complete its memoized fallback request")
+check(sqlite_attempts == 1, "missing GraphQL endpoint should not hammer SQLite inside its TTL (attempts=" .. tostring(sqlite_attempts) .. ")")
+
+local error_source = endpoint_buffer("error.example", "error")
+local error_done = 0
+local original_data_dir = bridge.effective_data_dir
+bridge.effective_data_dir = function() return error_root end
+graphql.request(error_source, 3, 2, function() error_done = error_done + 1 end)
+check(vim.wait(1000, function() return error_done == 1 end), "failing GraphQL endpoint should complete its first fallback request")
+graphql.request(error_source, 3, 2, function() error_done = error_done + 1 end)
+check(vim.wait(1000, function() return error_done == 2 end), "failing GraphQL endpoint should complete its memoized fallback request")
+check(sqlite_attempts == 2, "failing GraphQL endpoint should not hammer SQLite inside its TTL (attempts=" .. tostring(sqlite_attempts) .. ")")
+bridge.effective_data_dir = original_data_dir
+vim.system = original_system
+vim.g.kulala_graphql_schema_ttl_ms = original_schema_ttl
+vim.api.nvim_buf_delete(missing_source, { force = true })
+vim.api.nvim_buf_delete(error_source, { force = true })
+vim.fn.delete(error_root, "rf")
 
 local category_items
 graphql.request(sweetness, 13, 17, function(err, response)

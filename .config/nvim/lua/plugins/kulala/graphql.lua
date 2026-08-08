@@ -27,15 +27,34 @@ end
 local schema_cache = {}
 local schema_revision = {}
 local schema_stat_revision = {}
+local schema_checked_at = {}
 local schema_loading = {}
+local schema_generation = {}
 local schema_epoch = 0
+
+local DEFAULT_SCHEMA_TTL_MS = 2000
+local MAX_SCHEMA_TTL_MS = 60 * 1000
+
+local function monotonic_ms()
+  local uv = vim.uv or vim.loop
+  if uv and type(uv.hrtime) == "function" then return uv.hrtime() / 1000000 end
+  return os.clock() * 1000
+end
+
+local function schema_ttl_ms()
+  local configured = tonumber(vim.g.kulala_graphql_schema_ttl_ms)
+  if configured and configured >= 0 then return math.min(configured, MAX_SCHEMA_TTL_MS) end
+  return DEFAULT_SCHEMA_TTL_MS
+end
 
 function M.clear_cache()
   schema_epoch = schema_epoch + 1
   schema_cache = {}
   schema_revision = {}
   schema_stat_revision = {}
+  schema_checked_at = {}
   schema_loading = {}
+  schema_generation = {}
 end
 
 local function normalize_endpoint(value)
@@ -46,6 +65,23 @@ local function normalize_endpoint(value)
   authority = authority:gsub("^[^@]+@", "")
   authority = authority:gsub("%.$", "")
   return authority:lower()
+end
+
+--- Invalidate one endpoint after an owned schema update.  The generation
+--- prevents an already-running sqlite callback from repopulating the cache
+--- with a response captured before the update; its waiters are requeued by
+--- load_schema_async below.  A nil endpoint intentionally clears all caches.
+function M.invalidate_endpoint(value)
+  local endpoint = normalize_endpoint(value)
+  if not endpoint then
+    M.clear_cache()
+    return
+  end
+  schema_generation[endpoint] = (schema_generation[endpoint] or 0) + 1
+  schema_cache[endpoint] = nil
+  schema_revision[endpoint] = nil
+  schema_stat_revision[endpoint] = nil
+  schema_checked_at[endpoint] = nil
 end
 
 local function active_endpoint(bufnr)
@@ -173,7 +209,13 @@ end
 
 local function schema_needs_refresh(endpoint)
   if not endpoint or schema_revision[endpoint] == nil then return true end
-  return schema_stat_revision[endpoint] ~= schema_file_revision(schema_db_path())
+  -- Stat checks are cheap and preserve immediate invalidation for normal DB
+  -- writes.  A bounded monotonic TTL also catches content/revision changes
+  -- made without a visible mtime/size change (for example a same-size,
+  -- same-second SQLite update) without ever reading sqlite on the UI thread.
+  if schema_stat_revision[endpoint] ~= schema_file_revision(schema_db_path()) then return true end
+  local checked_at = schema_checked_at[endpoint]
+  return not checked_at or monotonic_ms() - checked_at >= schema_ttl_ms()
 end
 
 local function load_schema_async(bufnr, callback)
@@ -184,11 +226,24 @@ local function load_schema_async(bufnr, callback)
     callback(nil)
     return false
   end
-  if vim.fn.executable("sqlite3") ~= 1 then callback(nil); return false end
+  if vim.fn.executable("sqlite3") ~= 1 then
+    schema_stat_revision[endpoint] = schema_file_revision(schema_db_path())
+    schema_checked_at[endpoint] = monotonic_ms()
+    if schema_cache[endpoint] == nil then schema_revision[endpoint] = "__sqlite_unavailable__" end
+    callback(schema_cache[endpoint])
+    return false
+  end
   local db = schema_db_path()
-  if not db then callback(schema_cache[endpoint]); return false end
+  if not db then
+    schema_stat_revision[endpoint] = "unavailable"
+    schema_checked_at[endpoint] = monotonic_ms()
+    if schema_cache[endpoint] == nil then schema_revision[endpoint] = "__unavailable__" end
+    callback(schema_cache[endpoint])
+    return false
+  end
   if not vim.uv.fs_stat(db) then
     schema_stat_revision[endpoint] = schema_file_revision(db)
+    schema_checked_at[endpoint] = monotonic_ms()
     if schema_cache[endpoint] == nil then schema_revision[endpoint] = "__missing__" end
     callback(schema_cache[endpoint])
     return false
@@ -202,6 +257,7 @@ local function load_schema_async(bufnr, callback)
   end
   schema_loading[endpoint] = { { bufnr = bufnr, callback = callback } }
   local epoch = schema_epoch
+  local generation = schema_generation[endpoint] or 0
   local quoted = endpoint:gsub("'", "''")
   local query = "select host, schema_json, coalesce(updated_at, '') as revision from graphql_schemas where lower(host) = lower('"
     .. quoted .. "')"
@@ -209,6 +265,15 @@ local function load_schema_async(bufnr, callback)
     local callbacks = schema_loading[endpoint] or {}
     schema_loading[endpoint] = nil
     if epoch ~= schema_epoch then return end
+    if generation ~= (schema_generation[endpoint] or 0) then
+      -- The endpoint was invalidated while this child was running. Start a
+      -- fresh coalesced load for every waiter instead of publishing the old
+      -- response or leaving a completion request unresolved.
+      for _, waiter in ipairs(callbacks) do
+        load_schema_async(waiter.bufnr, waiter.callback)
+      end
+      return
+    end
     local rows = {}
     if result and result.code == 0 then rows = decode_rows(result.stdout) end
     local row = rows[1]
@@ -222,25 +287,26 @@ local function load_schema_async(bufnr, callback)
     -- old response as current. Keep any previous valid cache and let the next
     -- normal caller issue a bounded refresh against the newer stat.
     schema_stat_revision[endpoint] = requested_stat_revision
+    schema_checked_at[endpoint] = monotonic_ms()
     if row then
       local revision = tostring(row.revision or "")
       local stat_revision = schema_stat_revision[endpoint]
       revision = (revision ~= "" and revision or "unknown") .. "@" .. stat_revision
-      if not changed_during_load
-        and (schema_cache[endpoint] == nil or schema_revision[endpoint] ~= revision)
-      then
+      if not changed_during_load then
+        -- This load was requested because the stat or TTL said the endpoint
+        -- might have changed. Rebuild the one endpoint even when updated_at
+        -- and file metadata are unchanged; SQLite content is authoritative.
         schema_cache[endpoint] = build_schema(rows)
         schema_revision[endpoint] = revision
       elseif schema_cache[endpoint] == nil then
-        -- A cold load still needs a usable value while the next request
-        -- observes the newer stat and refreshes it.
-        schema_cache[endpoint] = build_schema(rows)
-        schema_revision[endpoint] = revision
+        -- The DB changed during a cold read. Do not publish a response whose
+        -- source is already stale; the stat mismatch will trigger a retry.
+        schema_revision[endpoint] = nil
       end
     elseif schema_cache[endpoint] == nil then
       -- Remember a clean no-match result so hover/completion does not start a
       -- request loop for an endpoint which has not downloaded a schema.
-      schema_revision[endpoint] = "__missing__"
+      schema_revision[endpoint] = result and result.code == 0 and "__missing__" or "__error__"
     end
     -- The first buffer that requested a coalesced load may disappear or switch
     -- endpoints while another waiter is still valid. Validate each waiter
@@ -1149,6 +1215,24 @@ function M.hover()
   end)
 end
 
+-- Kulala owns the schema download action, so expose a narrow User event for
+-- other config modules (and future integrations) to invalidate one endpoint
+-- without making completion/hover poll or clear unrelated endpoint caches.
+local schema_event_registered = false
+local function register_schema_update_event()
+  if schema_event_registered then return end
+  local ok = pcall(vim.api.nvim_create_autocmd, "User", {
+    pattern = "KulalaGraphQLSchemaUpdated",
+    callback = function(args)
+      local data = type(args.data) == "table" and args.data or {}
+      M.invalidate_endpoint(data.host or data.endpoint)
+    end,
+  })
+  schema_event_registered = ok
+end
+
+register_schema_update_event()
+
 M._test = {
   field_name = field_name,
   operation_context = operation_context,
@@ -1157,6 +1241,9 @@ M._test = {
   schema_type_info = schema_type_info,
   load_schema_async = load_schema_async,
   schema_needs_refresh = schema_needs_refresh,
+  schema_file_revision = schema_file_revision,
+  schema_ttl_ms = schema_ttl_ms,
+  invalidate_endpoint = M.invalidate_endpoint,
 }
 
 return M

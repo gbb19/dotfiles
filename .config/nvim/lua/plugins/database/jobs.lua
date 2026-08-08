@@ -67,7 +67,12 @@ function M.untrack(bufnr, job, scope)
   if not next(buffer_scopes) then active[bufnr] = nil end
 end
 
---- Kill all background jobs tracked for a buffer.
+--- Request cancellation for all background jobs tracked for a buffer.
+---
+--- Tracking intentionally remains in place until the runner's process-exit
+--- callback calls `untrack`.  A SIGTERM request is not proof that the child
+--- has exited: profile changes must remain blocked while the old process can
+--- still write output or invoke a late callback.
 --- @param bufnr integer
 --- @param scope? string
 function M.kill_for_buf(bufnr, scope)
@@ -80,17 +85,14 @@ function M.kill_for_buf(bufnr, scope)
       count = count + 1
       pcall(function() job:kill(9) end)
     end
-    buffer_scopes[scope_name] = nil
   end
 
   if scope then
     kill_scope(scope)
-    if not next(buffer_scopes) then active[bufnr] = nil end
   else
     for scope_name in pairs(buffer_scopes) do
       kill_scope(scope_name)
     end
-    active[bufnr] = nil
   end
   return count
 end

@@ -146,10 +146,6 @@ local function download_graphql_schema(bufnr)
     end
     return bridge.graphql_introspect(scratch)
   end)
-  local gql_mod = package.loaded["plugins.kulala.graphql"]
-  if gql_mod and type(gql_mod.clear_cache) == "function" then
-    pcall(gql_mod.clear_cache)
-  end
   if vim.api.nvim_win_is_valid(source_win) then
     vim.wo[source_win].winfixbuf = false
     vim.api.nvim_win_set_buf(source_win, bufnr)
@@ -160,9 +156,30 @@ local function download_graphql_schema(bufnr)
   if not ok then
     require("core.notify").notify("kulala_schema_failed", tostring(error), { title = "Kulala GraphQL" })
   elseif result and result.ok == true then
+    -- Keep the last valid endpoint cache available while introspection runs;
+    -- invalidate it only after Kulala confirms the database update.  Emit a
+    -- User event so completion/hover integrations can observe the update
+    -- without polling or flushing unrelated endpoint caches.
+    local gql_mod = package.loaded["plugins.kulala.graphql"]
+    local updated_host = result.host
+    if (not updated_host or updated_host == "") and gql_mod and type(gql_mod.resolve_endpoint) == "function" then
+      local endpoint_ok, endpoint = pcall(gql_mod.resolve_endpoint, bufnr)
+      if endpoint_ok then updated_host = endpoint end
+    end
+    local event_ok = pcall(vim.api.nvim_exec_autocmds, "User", {
+      pattern = "KulalaGraphQLSchemaUpdated",
+      modeline = false,
+      data = { host = updated_host },
+    })
+    if not event_ok and gql_mod and type(gql_mod.invalidate_endpoint) == "function" then
+      -- The event is the primary integration boundary.  Keep a direct
+      -- fallback only for an API/dispatch failure so a loaded cache cannot
+      -- stay stale when User autocmd dispatch is unavailable.
+      pcall(gql_mod.invalidate_endpoint, updated_host)
+    end
     require("core.notify").notify(
       "kulala_schema_downloaded",
-      (result.fromCache and "Already cached: " or "Downloaded: ") .. tostring(result.host or "unknown host"),
+      (result.fromCache and "Already cached: " or "Downloaded: ") .. tostring(updated_host or "unknown host"),
       { title = "Kulala GraphQL" }
     )
   else

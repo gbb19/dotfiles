@@ -252,6 +252,132 @@ check(execution_calls == 0, "delayed export confirmation should reject a deleted
 vim.ui.input = original_ui_input
 runner.run = original_runner_run
 
+-- Database connection changes must wait for query/export/EXPLAIN children to
+-- exit, including jobs whose SIGTERM has already been requested. Tracking is
+-- removed only by the runner's process-exit callback.
+local jobs = require("plugins.database.jobs")
+local switch_root = vim.fn.tempname()
+vim.fn.mkdir(switch_root, "p")
+local switch_db_file = vim.fs.joinpath(switch_root, ".db")
+vim.fn.writefile({
+  "dev=sqlite:///tmp/switch-dev.db",
+  "prod=sqlite:///tmp/switch-prod.db",
+}, switch_db_file)
+local switch_buf = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_name(switch_buf, vim.fs.joinpath(switch_root, "query.sql"))
+vim.bo[switch_buf].filetype = "sql"
+vim.api.nvim_buf_set_lines(switch_buf, 0, -1, false, { "SELECT 1;" })
+vim.b[switch_buf].db = "sqlite:///tmp/switch-dev.db"
+vim.b[switch_buf].db_profile = "dev"
+vim.b[switch_buf].db_file_path = switch_db_file
+vim.api.nvim_set_current_buf(switch_buf)
+local saved_select = vim.ui.select
+local saved_test_connection = db.test_connection_async
+local pending_profile_choice
+local switch_probe_calls = 0
+vim.ui.select = function(_, _, callback) pending_profile_choice = callback end
+db.test_connection_async = function() switch_probe_calls = switch_probe_calls + 1 end
+
+local function fake_job()
+  return {
+    kill_calls = 0,
+    kill = function(self) self.kill_calls = self.kill_calls + 1 end,
+  }
+end
+
+local active_job = fake_job()
+jobs.track(switch_buf, active_job, "query")
+check(not db.can_change_connection(switch_buf, false), "active query should block connection changes")
+db.switch_connection()
+check(pending_profile_choice == nil and vim.b[switch_buf].db_profile == "dev", "active query should block the profile picker")
+jobs.kill_for_buf(switch_buf, "query")
+check(active_job.kill_calls == 1 and jobs.has_for_buf(switch_buf, { "query" }), "cancelled query should remain tracked until exit")
+local generation_before_disconnect = db.connection_generation(switch_buf)
+check(db.disconnect(switch_buf) == false and db.connection_generation(switch_buf) == generation_before_disconnect, "disconnect should wait for a cancelled child to exit")
+db.switch_connection()
+check(pending_profile_choice == nil, "cancellation drain should keep profile switching blocked")
+jobs.untrack(switch_buf, active_job, "query")
+check(db.can_change_connection(switch_buf, false), "all interactive jobs should be idle after the exit callback")
+
+for _, scope in ipairs({ "export", "explain" }) do
+  local job = fake_job()
+  jobs.track(switch_buf, job, scope)
+  check(not db.can_change_connection(switch_buf, false), scope .. " should block connection changes")
+  jobs.kill_for_buf(switch_buf, scope)
+  check(jobs.has_for_buf(switch_buf, { scope }), scope .. " cancellation should remain busy until exit")
+  jobs.untrack(switch_buf, job, scope)
+end
+check(db.can_change_connection(switch_buf, false), "all interactive jobs fully exited should allow connection changes")
+
+local saved_system_for_job = vim.system
+local saved_schedule_wrap_for_job = vim.schedule_wrap
+local saved_new_timer_for_job = vim.uv.new_timer
+local timer_handles = {}
+local function fake_timer()
+  local handle = { started = false, stopped = false, closed = false, callback = nil }
+  function handle:start(_, _, callback)
+    self.started = true
+    self.callback = callback
+  end
+  function handle:stop() self.stopped = true end
+  function handle:close() self.closed = true end
+  function handle:is_closing() return self.closed end
+  return handle
+end
+vim.uv.new_timer = function()
+  local handle = fake_timer()
+  timer_handles[#timer_handles + 1] = handle
+  return handle
+end
+local job_exit_callback
+local job_processes = {}
+vim.schedule_wrap = function(callback) return callback end
+vim.system = function(_, _, callback)
+  local process = { signals = {} }
+  function process:kill(signal) self.signals[#self.signals + 1] = signal end
+  job_processes[#job_processes + 1] = process
+  job_exit_callback = callback
+  return process
+end
+local graceful_job = runner.run({ cmd = { "sh", "-c", "true" } }, { bufnr = switch_buf, scope = "query" }, function() end)
+check(graceful_job and jobs.has_for_buf(switch_buf, { "query" }), "runner should track a live interactive child")
+jobs.kill_for_buf(switch_buf, "query")
+check(job_processes[1].signals[1] == 15 and timer_handles[1].started, "runner cancellation should request SIGTERM and arm escalation")
+job_exit_callback({ code = 143, stdout = "", stderr = "" })
+check(not jobs.has_for_buf(switch_buf, { "query" }) and timer_handles[1].closed, "graceful runner exit should untrack and close escalation")
+local forced_job = runner.run({ cmd = { "sh", "-c", "true" } }, { bufnr = switch_buf, scope = "query" }, function() end)
+check(forced_job and jobs.has_for_buf(switch_buf, { "query" }), "runner should track a second live child")
+jobs.kill_for_buf(switch_buf, "query")
+timer_handles[2].callback()
+check(job_processes[2].signals[1] == 15 and job_processes[2].signals[2] == 9, "runner should escalate a stuck cancellation to SIGKILL")
+check(jobs.has_for_buf(switch_buf, { "query" }), "forced cancellation should remain busy until the exit callback")
+job_exit_callback({ code = 137, stdout = "", stderr = "" })
+check(not jobs.has_for_buf(switch_buf, { "query" }) and timer_handles[2].closed, "forced runner exit should untrack after SIGKILL")
+vim.system = saved_system_for_job
+vim.schedule_wrap = saved_schedule_wrap_for_job
+vim.uv.new_timer = saved_new_timer_for_job
+
+db.switch_connection()
+check(type(pending_profile_choice) == "function", "idle profile switch should open its selection callback")
+pending_profile_choice("prod")
+check(vim.b[switch_buf].db_profile == "prod" and switch_probe_calls == 1, "idle profile switch should update profile and probe it")
+
+-- The callback must also fail closed if the source window changes while the
+-- selection UI is open.
+vim.b[switch_buf].db = "sqlite:///tmp/switch-prod.db"
+vim.ui.select = function(_, _, callback) pending_profile_choice = callback end
+db.switch_connection()
+local switched_away = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_set_current_buf(switched_away)
+pending_profile_choice("dev")
+check(vim.b[switch_buf].db_profile == "prod", "profile callback should reject a switched source buffer")
+vim.api.nvim_set_current_buf(switch_buf)
+vim.api.nvim_buf_delete(switched_away, { force = true })
+vim.ui.select = saved_select
+db.test_connection_async = saved_test_connection
+vim.api.nvim_buf_delete(switch_buf, { force = true })
+vim.fn.delete(switch_root, "rf")
+
 -- DB-005: completion generations reject an older response for the same source.
 local completion_buf = vim.api.nvim_create_buf(false, true)
 vim.b[completion_buf].db = "sqlite:///tmp/completion.db"

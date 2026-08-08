@@ -12,6 +12,7 @@ local _last_failed_notify = {}
 -- already be queued in Neovim. Keep ownership in a monotonically increasing
 -- generation so a late callback cannot mutate a newer profile.
 local _connection_generations = {}
+local interactive_scopes = { "query", "export", "explain" }
 
 local function next_connection_generation(bufnr)
   local generation = (_connection_generations[bufnr] or 0) + 1
@@ -27,6 +28,21 @@ local function invalidate_connection(bufnr)
   local generation = next_connection_generation(bufnr)
   jobs.kill_for_buf(bufnr, "connection")
   return generation
+end
+
+--- Return false while an interactive database process is still alive or is
+--- waiting for its process-exit callback after cancellation.  The job table
+--- deliberately retains cancelled jobs until runner.lua observes exit, so a
+--- profile switch cannot race a child that can still produce a callback.
+local function can_change_connection(bufnr, should_notify)
+  if type(bufnr) ~= "number" or not vim.api.nvim_buf_is_valid(bufnr) then return false end
+  if jobs.has_for_buf(bufnr, interactive_scopes) then
+    if should_notify ~= false then
+      require("core.notify").notify("db_connection_change_blocked")
+    end
+    return false
+  end
+  return true
 end
 
 local function current_connection_generation(bufnr)
@@ -115,8 +131,17 @@ end
 M.profile_file_is_secure = profile_file_is_secure
 M.connection_generation = current_connection_generation
 M.invalidate_connection = invalidate_connection
-M.disconnect = invalidate_connection
 M.connection_url = connection_url
+M.can_change_connection = can_change_connection
+
+--- Disconnect a buffer's connection after interactive work has fully exited.
+--- A cancellation request alone is not sufficient; runner.lua removes the
+--- tracked job from jobs.lua only from the vim.system exit callback.
+function M.disconnect(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  if not can_change_connection(bufnr) then return false end
+  return invalidate_connection(bufnr)
+end
 
 --- Bind the first profile from the nearest .db file to an SQL buffer.
 --- @param bufnr? integer
@@ -181,6 +206,14 @@ end
 --- Interactively switch the active database environment profile.
 function M.switch_connection()
   local bufnr = vim.api.nvim_get_current_buf()
+  local source_win = vim.api.nvim_get_current_win()
+  local source_identity = {
+    generation = current_connection_generation(bufnr),
+    profile = vim.b[bufnr].db_profile,
+    db = connection_url(bufnr),
+    db_file = vim.b[bufnr].db_file_path,
+  }
+  if not can_change_connection(bufnr) then return end
   local db_file_path = vim.b[bufnr].db_file_path
   if not db_file_path or vim.fn.filereadable(db_file_path) ~= 1 then
     local filepath = vim.api.nvim_buf_get_name(bufnr)
@@ -209,7 +242,24 @@ function M.switch_connection()
     end,
   }, function(choice)
     if not choice then return end
+    -- The picker callback may run long after the user changed buffers or
+    -- another connection action invalidated this source. Recheck ownership
+    -- at the mutation boundary, immediately before touching b: variables.
+    if not vim.api.nvim_buf_is_valid(bufnr)
+      or vim.api.nvim_get_current_buf() ~= bufnr
+      or not vim.api.nvim_win_is_valid(source_win)
+      or vim.api.nvim_win_get_buf(source_win) ~= bufnr
+      or current_connection_generation(bufnr) ~= source_identity.generation
+      or vim.b[bufnr].db_profile ~= source_identity.profile
+      or vim.b[bufnr].db_file_path ~= source_identity.db_file
+      or connection_url(bufnr) ~= source_identity.db
+    then
+      require("core.notify").notify("db_connection_switch_stale")
+      return
+    end
+    if not can_change_connection(bufnr) then return end
     local db_url = profiles[choice]
+    if type(db_url) ~= "string" or db_url == "" then return end
 
     -- Bind display profile and path immediately
     vim.b[bufnr].db_profile = choice
