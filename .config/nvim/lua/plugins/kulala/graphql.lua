@@ -260,7 +260,8 @@ local function load_schema_async(bufnr, callback)
     waiting[#waiting + 1] = { bufnr = bufnr, callback = callback }
     return true
   end
-  schema_loading[endpoint] = { { bufnr = bufnr, callback = callback } }
+  local loading_group = { { bufnr = bufnr, callback = callback } }
+  schema_loading[endpoint] = loading_group
   local epoch = schema_epoch
   local generation = schema_generation[endpoint] or 0
   local quoted = endpoint:gsub("'", "''")
@@ -271,15 +272,21 @@ local function load_schema_async(bufnr, callback)
   local query = "select schema_json from graphql_schemas where lower(host) = lower('"
     .. quoted .. "') limit 1"
   local function finish(result)
-    local callbacks = schema_loading[endpoint] or {}
-    schema_loading[endpoint] = nil
-    if epoch ~= schema_epoch then return end
-    if generation ~= (schema_generation[endpoint] or 0) then
+    -- Capture this process's waiters by identity. A global clear can replace
+    -- schema_loading while this child is still running; the old callback must
+    -- neither erase the new group nor strand its own callers.
+    local callbacks = loading_group
+    if schema_loading[endpoint] == loading_group then schema_loading[endpoint] = nil end
+    if epoch ~= schema_epoch or generation ~= (schema_generation[endpoint] or 0) then
       -- The endpoint was invalidated while this child was running. Start a
       -- fresh coalesced load for every waiter instead of publishing the old
       -- response or leaving a completion request unresolved.
       for _, waiter in ipairs(callbacks) do
-        load_schema_async(waiter.bufnr, waiter.callback)
+        if vim.api.nvim_buf_is_valid(waiter.bufnr) and active_endpoint(waiter.bufnr) == endpoint then
+          load_schema_async(waiter.bufnr, waiter.callback)
+        else
+          waiter.callback(nil)
+        end
       end
       return
     end
@@ -323,8 +330,16 @@ local function load_schema_async(bufnr, callback)
       end
     end
   end
-  local spawned, process = pcall(vim.system, { "sqlite3", "-batch", db, query }, { text = true },
-    vim.schedule_wrap(finish))
+  local spawned, process = pcall(vim.system, {
+    "sqlite3",
+    "-batch",
+    "-bail",
+    "-readonly",
+    "-noheader",
+    "-list",
+    db,
+    query,
+  }, { text = true }, vim.schedule_wrap(finish))
   if not spawned then
     finish({ code = -1, stderr = tostring(process) })
     return false
@@ -627,9 +642,12 @@ local function selection_path_at(bufnr, definition, row, col)
     end
   end
   local root = direct_selection(definition)
-  if root and contains_position(root, row, col) then descend(root) end
-  return fields
+  if not root or not contains_position(root, row, col) then return fields, false end
+  descend(root)
+  return fields, true
 end
+
+local text_operation_context
 
 local function operation_context(bufnr, row, col)
   local node = node_at(bufnr, row, col)
@@ -654,8 +672,15 @@ local function operation_context(bufnr, row, col)
     end
     cursor = cursor:parent()
   end
-  local positional_fields = selection_path_at(bufnr, definition, row, col)
-  if #positional_fields > #fields then fields = positional_fields end
+  local positional_fields, position_in_root = selection_path_at(bufnr, definition, row, col)
+  local textual_context = text_operation_context and text_operation_context(bufnr, row, col)
+  if textual_context then
+    -- Textual brace ancestry is cursor-exact and corrects a Tree-sitter node
+    -- which remains attached to the selection immediately before `}`.
+    fields = textual_context.fields
+  elseif position_in_root and #positional_fields > #fields then
+    fields = positional_fields
+  end
   return {
     definition = definition,
     fields = fields,
@@ -664,7 +689,7 @@ local function operation_context(bufnr, row, col)
   }
 end
 
-local function text_operation_context(bufnr, row, col)
+text_operation_context = function(bufnr, row, col)
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, row + 1, false)
   local operation, operation_line
   for index = #lines, 1, -1 do
@@ -710,7 +735,7 @@ local function text_operation_context(bufnr, row, col)
         if depth > 1 then
           local header = vim.trim(line:sub(1, offset - 1))
           local name = selection_field_name(header)
-          if name then fields[#fields + 1] = name end
+          if name then fields[#fields + 1] = header end
         end
       elseif char == "}" and parens == 0 then
         if depth > 1 then fields[#fields] = nil end
@@ -806,6 +831,7 @@ end
 local function active_json_path(text)
   local stack = {}
   local pending_key
+  local in_string = false
   local index = 1
 
   while index <= #text do
@@ -814,6 +840,7 @@ local function active_json_path(text)
       local start = index + 1
       local value = {}
       index = start
+      local closed = false
       while index <= #text do
         local current = text:sub(index, index)
         if current == "\\" then
@@ -821,6 +848,7 @@ local function active_json_path(text)
           if escaped ~= "" then value[#value + 1] = escaped end
           index = index + 2
         elseif current == '"' then
+          closed = true
           break
         else
           value[#value + 1] = current
@@ -828,23 +856,32 @@ local function active_json_path(text)
         end
       end
 
-      local after = index + 1
-      while after <= #text and text:sub(after, after):match("%s") do after = after + 1 end
-      if text:sub(after, after) == ":" then
-        pending_key = table.concat(value)
+      if closed then
+        local after = index + 1
+        while after <= #text and text:sub(after, after):match("%s") do after = after + 1 end
+        if text:sub(after, after) == ":" then
+          pending_key = table.concat(value)
+        else
+          pending_key = nil
+        end
+        index = after
       else
-        pending_key = nil
+        in_string = true
+        index = #text + 1
       end
-      index = after
     elseif char == "{" then
-      stack[#stack + 1] = pending_key
+      stack[#stack + 1] = { key = pending_key, kind = "object" }
       pending_key = nil
       index = index + 1
-    elseif char == "}" then
-      stack[#stack] = nil
+    elseif char == "[" then
+      stack[#stack + 1] = { key = pending_key, kind = "array" }
       pending_key = nil
       index = index + 1
-    elseif char == "[" or char == "," then
+    elseif char == "}" or char == "]" then
+      table.remove(stack)
+      pending_key = nil
+      index = index + 1
+    elseif char == "," then
       pending_key = nil
       index = index + 1
     else
@@ -853,10 +890,12 @@ local function active_json_path(text)
   end
 
   local path = {}
-  for _, key in ipairs(stack) do
+  for _, frame in ipairs(stack) do
+    local key = frame.key
     if key and key ~= "" then path[#path + 1] = key end
   end
-  return path
+  local container_kind = stack[#stack] and stack[#stack].kind or nil
+  return path, container_kind, in_string
 end
 
 local function variable_context(bufnr, row, col)
@@ -896,7 +935,7 @@ local function variable_context(bufnr, row, col)
     end
   end
 
-  local json_path = active_json_path(prefix_str)
+  local json_path, container_kind, json_string_open = active_json_path(prefix_str)
 
   local line = (vim.api.nvim_buf_get_lines(bufnr, row, row + 1, false) or {})[1] or ""
   local line_prefix = line:sub(1, col or #line)
@@ -906,19 +945,29 @@ local function variable_context(bufnr, row, col)
     input_field = key_before_colon
   end
 
-  local target_type = resolve_path_type(query_vars, json_path, bufnr) or first_typ
+  local probe_path = json_path
+  local is_array_value = container_kind == "array" and #json_path > 0
+  if is_array_value then
+    input_field = json_path[#json_path]
+    probe_path = vim.list_slice(json_path, 1, #json_path - 1)
+  end
+
+  local target_type = resolve_path_type(query_vars, probe_path, bufnr) or first_typ
 
   return {
     variable = json_path[1] or first_var,
     type_name = target_type or first_typ,
     root_type_name = first_typ,
     json_path = json_path,
+    probe_path = probe_path,
     query_vars_list = query_vars_list,
     query_vars = query_vars,
     field = field or "query",
     argument = argument or "filter",
     input_field = input_field,
-    value_quoted = value_prefix and value_prefix:match('^%s*"') ~= nil,
+    value_quoted = (value_prefix and value_prefix:match('^%s*"') ~= nil)
+      or (is_array_value and json_string_open),
+    is_array_value = is_array_value,
     json_depth = json_depth,
     is_json_variable = true,
   }
@@ -939,7 +988,7 @@ local function build_variable_probe(bufnr, row, col)
   -- the LSP no type information when the cursor is on an enum value. Mirror
   -- the active JSON path and put the cursor after the GraphQL field colon so
   -- kulala-core can return enum members directly as a second source.
-  local path = context.json_path or {}
+  local path = context.probe_path or context.json_path or {}
   local nested_depth = math.max(#path - 1, 0)
   for index = 2, #path do
     lines[#lines + 1] = string.rep("  ", index - 1) .. path[index] .. ": {"
@@ -948,8 +997,9 @@ local function build_variable_probe(bufnr, row, col)
   local value_indent = string.rep("  ", nested_depth + 1)
   local probe_field = context.input_field
   if probe_field then
-    lines[#lines + 1] = value_indent .. probe_field .. ": "
-    local position = { line = #lines - 1, character = #value_indent + #probe_field + 2 }
+    local value_prefix = probe_field .. (context.is_array_value and ": [ " or ": ")
+    lines[#lines + 1] = value_indent .. value_prefix .. (context.is_array_value and "]" or "")
+    local position = { line = #lines - 1, character = #value_indent + #value_prefix }
     for index = nested_depth, 0, -1 do
       lines[#lines + 1] = string.rep("  ", index) .. "}"
     end
@@ -1015,6 +1065,42 @@ function M.is_context(bufnr, row, col)
   return M.build_probe(bufnr, cursor[1] - 1, cursor[2]) ~= nil
 end
 
+local function cached_variable_items(context, bufnr)
+  if not context or not context.is_json_variable or not context.type_name then return nil end
+
+  if context.input_field then
+    local items = cached_enum_items(context.type_name, context.input_field, context.value_quoted, bufnr)
+    if not items or #items == 0 then
+      items = cached_field_input_items(context.type_name, context.input_field, bufnr)
+    end
+    -- A scalar which is neither an enum nor an input object has no confident
+    -- cache-backed value completion. Let kulala-core handle that case instead
+    -- of returning unrelated sibling input keys.
+    return items and #items > 0 and items or nil
+  end
+
+  if context.json_depth and context.json_depth <= 1 then
+    local items = {}
+    for _, item in ipairs(context.query_vars_list or { { variable = context.variable, type_name = context.type_name } }) do
+      local quoted_var = '"' .. item.variable .. '"'
+      local clean_tname = item.type_name:gsub("[!%[%]]", "")
+      local type_info = schema_type_info(clean_tname, bufnr)
+      local is_object = type_info and type_info.kind == "INPUT_OBJECT"
+      local snippet = is_object and ('"%s": {\n  $0\n}'):format(item.variable) or ('"%s": $0'):format(item.variable)
+      items[#items + 1] = {
+        label = quoted_var,
+        detail = item.type_name,
+        insertText = snippet,
+        insertTextFormat = 2,
+      }
+    end
+    return #items > 0 and items or nil
+  end
+
+  local items = cached_input_items(context.type_name, bufnr)
+  return items and #items > 0 and items or nil
+end
+
 ---@param bufnr integer
 ---@param row integer
 ---@param col integer
@@ -1031,7 +1117,8 @@ function M.cached_request(bufnr, row, col, callback)
       callback(nil)
       return
     end
-    callback(cached_selection_items(context, bufnr))
+    callback(context.is_json_variable and cached_variable_items(context, bufnr)
+      or cached_selection_items(context, bufnr))
   end
 
   if not context or not endpoint then
@@ -1087,39 +1174,12 @@ function M.request(bufnr, row, col, callback)
     end
     if not error and response and context then
       if context.is_json_variable and context.type_name then
-        local input_items
-        if context.input_field then
-          input_items = cached_enum_items(context.type_name, context.input_field, context.value_quoted, bufnr)
-          if not input_items or #input_items == 0 then
-            input_items = cached_field_input_items(context.type_name, context.input_field, bufnr)
-          end
-        end
+        local input_items = cached_variable_items(context, bufnr)
         -- Keep enum/value items returned by kulala-core when the local SQLite
         -- schema is unavailable. The old fallback replaced them with input
         -- field names, which made enum completion silently disappear.
-        if context.is_json_variable and context.input_field and (not input_items or #input_items == 0)
-            and response.items and #response.items > 0 then
+        if context.input_field and (not input_items or #input_items == 0) and response.items and #response.items > 0 then
           input_items = normalize_value_items(response.items, context.value_quoted)
-        end
-        if not input_items or #input_items == 0 then
-          if context.json_depth and context.json_depth <= 1 then
-            input_items = {}
-            for _, item in ipairs(context.query_vars_list or { { variable = context.variable, type_name = context.type_name } }) do
-              local quoted_var = '"' .. item.variable .. '"'
-              local clean_tname = item.type_name:gsub("[!%[%]]", "")
-              local type_info = schema_type_info(clean_tname, bufnr)
-              local is_object = type_info and type_info.kind == "INPUT_OBJECT"
-              local snippet = is_object and ('"%s": {\n  $0\n}'):format(item.variable) or ('"%s": $0'):format(item.variable)
-              input_items[#input_items + 1] = {
-                label = quoted_var,
-                detail = item.type_name,
-                insertText = snippet,
-                insertTextFormat = 2,
-              }
-            end
-          else
-            input_items = cached_input_items(context.type_name, bufnr) or {}
-          end
         end
         if input_items and #input_items > 0 then response.items = input_items end
       elseif context.is_header then

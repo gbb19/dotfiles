@@ -29,6 +29,10 @@ local schema_fixture = {
               name = "dailyFrequentFailureCauses",
               type = { kind = "OBJECT", name = "DailyFrequentFailureCausesResult" },
             },
+            {
+              name = "dailyFailureOverview",
+              type = { kind = "NON_NULL", ofType = { kind = "OBJECT", name = "DailyFailureOverview" } },
+            },
           },
         },
         {
@@ -50,6 +54,61 @@ local schema_fixture = {
           fields = {
             { name = "errorCode", type = { kind = "NON_NULL", ofType = { kind = "SCALAR", name = "String" } } },
             { name = "descriptionEn", type = { kind = "SCALAR", name = "String" } },
+          },
+        },
+        {
+          kind = "OBJECT",
+          name = "DailyFailureOverview",
+          fields = {
+            { name = "todayFailureCount", type = { kind = "SCALAR", name = "Int" } },
+            { name = "todayFailurePercentage", type = { kind = "SCALAR", name = "Float" } },
+            { name = "series", type = { kind = "LIST", ofType = { kind = "OBJECT", name = "DailyFailureSeries" } } },
+          },
+        },
+        {
+          kind = "OBJECT",
+          name = "DailyFailureSeries",
+          fields = {
+            { name = "date", type = { kind = "SCALAR", name = "String" } },
+            { name = "metrics", type = { kind = "OBJECT", name = "DailyFailureMetrics" } },
+          },
+        },
+        {
+          kind = "OBJECT",
+          name = "DailyFailureMetrics",
+          fields = {
+            { name = "category", type = { kind = "ENUM", name = "MachineErrorType" } },
+            { name = "count", type = { kind = "SCALAR", name = "Int" } },
+            { name = "percentage", type = { kind = "SCALAR", name = "Float" } },
+          },
+        },
+        {
+          kind = "INPUT_OBJECT",
+          name = "DailyFailureOverviewInput",
+          inputFields = {
+            {
+              name = "categories",
+              type = {
+                kind = "NON_NULL",
+                ofType = {
+                  kind = "LIST",
+                  ofType = {
+                    kind = "NON_NULL",
+                    ofType = { kind = "ENUM", name = "MachineErrorType" },
+                  },
+                },
+              },
+            },
+          },
+        },
+        {
+          kind = "ENUM",
+          name = "MachineErrorType",
+          enumValues = {
+            { name = "SOFTWARE" },
+            { name = "HARDWARE" },
+            { name = "INVENTORY" },
+            { name = "OPERATION" },
           },
         },
         {
@@ -293,6 +352,93 @@ check(
   "cached parent output fields should not leak fields from a nested selection"
 )
 
+local daily_overview = vim.api.nvim_create_buf(false, true)
+vim.bo[daily_overview].filetype = "http"
+vim.api.nvim_buf_set_lines(daily_overview, 0, -1, false, {
+  "GRAPHQL {{URL}} HTTP/1.1",
+  "",
+  "query DailyFailureOverview($input: DailyFailureOverviewInput!) {",
+  "  dailyFailureOverview(input: $input) {",
+  "    todayFailureCount",
+  "    todayFailurePercentage",
+  "    series {",
+  "      date",
+  "      metrics {",
+  "        category",
+  "        count",
+  "        percentage",
+  "      }",
+  "    }",
+  "  }",
+  "}",
+  "",
+  "{",
+  '  "input": {',
+  '    "categories": [',
+  '      "SOFTWARE",',
+  "      ",
+  "    ]",
+  "  }",
+  "}",
+})
+
+local after_series_lines, _, after_series_context = graphql.build_probe(daily_overview, 13, 5)
+local after_series_probe = table.concat(after_series_lines or {}, "\n")
+check(
+  after_series_context
+    and #after_series_context.fields == 1
+    and after_series_context.fields[1]:find("dailyFailureOverview", 1, true) ~= nil,
+  "cursor immediately after the closing series brace should return to the parent selection"
+)
+check(
+  after_series_probe:find("series {", 1, true) == nil,
+  "completion probe after a closing brace must not retain the closed series selection"
+)
+local after_series_done, after_series_items = false, nil
+graphql.cached_request(daily_overview, 13, 5, function(items)
+  after_series_items = items
+  after_series_done = true
+end)
+check(vim.wait(1000, function() return after_series_done end), "parent completion after series should finish")
+local after_series_labels = vim.tbl_map(function(item) return item.label end, after_series_items or {})
+check(vim.tbl_contains(after_series_labels, "todayFailureCount"), "parent completion should include todayFailureCount")
+check(not vim.tbl_contains(after_series_labels, "date"), "parent completion should not include the closed series fields")
+
+local array_lines, _, array_context = graphql.build_probe(daily_overview, 21, 6)
+local array_probe = table.concat(array_lines or {}, "\n")
+check(type(array_lines) == "table", "enum array value position should produce a completion probe")
+check(
+  array_context
+    and array_context.is_array_value == true
+    and array_context.type_name == "DailyFailureOverviewInput"
+    and array_context.input_field == "categories",
+  "enum array value should resolve its parent input type and categories field"
+)
+check(array_probe:find("categories: [ ", 1, true) ~= nil, "enum array probe should complete inside a GraphQL list")
+local array_done, array_items = false, nil
+graphql.cached_request(daily_overview, 21, 6, function(items)
+  array_items = items
+  array_done = true
+end)
+check(vim.wait(1000, function() return array_done end), "cached enum array completion should finish")
+local array_labels = vim.tbl_map(function(item) return item.label end, array_items or {})
+check(vim.tbl_contains(array_labels, "SOFTWARE"), "enum array completion should include SOFTWARE")
+check(vim.tbl_contains(array_labels, "HARDWARE"), "enum array completion should include HARDWARE")
+check(array_items and array_items[1].insertText == '"SOFTWARE"', "blank enum array entries should insert JSON quotes")
+
+vim.api.nvim_buf_set_lines(daily_overview, 21, 22, false, { '      ""' })
+local quoted_array_done, quoted_array_items = false, nil
+graphql.cached_request(daily_overview, 21, 7, function(items)
+  quoted_array_items = items
+  quoted_array_done = true
+end)
+check(vim.wait(1000, function() return quoted_array_done end), "quoted enum array completion should finish")
+check(
+  quoted_array_items and quoted_array_items[1].insertText == "SOFTWARE",
+  "completion inside existing JSON quotes should insert only the enum name"
+)
+vim.api.nvim_buf_delete(daily_overview, { force = true })
+
 local variables = vim.api.nvim_create_buf(false, true)
 vim.bo[variables].filetype = "http"
 vim.api.nvim_buf_set_lines(variables, 0, -1, false, {
@@ -460,8 +606,14 @@ vim.fn.mkdir(error_db, "p")
 vim.system = function(command, options, callback)
   if command[1] == "sqlite3" then
     sqlite_attempts = sqlite_attempts + 1
-    sqlite_transport_ok = sqlite_transport_ok and command[2] ~= "-json"
-    if command[3] == error_db then
+    sqlite_transport_ok = sqlite_transport_ok
+      and not vim.tbl_contains(command, "-json")
+      and vim.tbl_contains(command, "-batch")
+      and vim.tbl_contains(command, "-bail")
+      and vim.tbl_contains(command, "-readonly")
+      and vim.tbl_contains(command, "-noheader")
+      and vim.tbl_contains(command, "-list")
+    if vim.tbl_contains(command, error_db) then
       vim.schedule(function() callback({ code = 1, stderr = "fixture sqlite error" }) end)
       return { kill = function() end }
     end
@@ -498,7 +650,7 @@ check(vim.wait(1000, function() return error_done == 1 end), "failing GraphQL en
 graphql.request(error_source, 3, 2, function() error_done = error_done + 1 end)
 check(vim.wait(1000, function() return error_done == 2 end), "failing GraphQL endpoint should complete its memoized fallback request")
 check(sqlite_attempts == 2, "failing GraphQL endpoint should not hammer SQLite inside its TTL (attempts=" .. tostring(sqlite_attempts) .. ")")
-check(sqlite_transport_ok, "GraphQL schema loads must not JSON-encode the complete cached schema in sqlite3")
+check(sqlite_transport_ok, "GraphQL schema loads should use deterministic read-only sqlite output")
 bridge.effective_data_dir = original_data_dir
 vim.system = original_system
 vim.g.kulala_graphql_schema_ttl_ms = original_schema_ttl
@@ -937,6 +1089,38 @@ check(
 )
 check(not preview:find("X-Api-Key", 1, true), "K must not show resolved authentication headers")
 check(preview_options and preview_options.focusable == false, "GraphQL field documentation should not steal focus")
+
+-- A global invalidation can race an in-flight schema read. The stale child
+-- must retain and requeue its own waiter without clearing the replacement
+-- loading group or leaving completion unresolved.
+local concurrency_system = vim.system
+local pending_schema_reads = {}
+vim.system = function(command, options, callback)
+  if command[1] == "sqlite3" and vim.tbl_contains(command, vim.fs.joinpath(schema_fixture_dir, "kulala.db")) then
+    pending_schema_reads[#pending_schema_reads + 1] = callback
+    return { kill = function() end }
+  end
+  return concurrency_system(command, options, callback)
+end
+graphql.clear_cache()
+local reloaded_after_clear = 0
+graphql.refresh_schema(source, function(schema)
+  if schema then reloaded_after_clear = reloaded_after_clear + 1 end
+end)
+check(#pending_schema_reads == 1, "schema reload fixture should start its first read")
+graphql.clear_cache()
+pending_schema_reads[1]({ code = 0, stdout = vim.json.encode(schema_fixture) })
+check(
+  vim.wait(1000, function() return #pending_schema_reads == 2 end),
+  "a stale schema read should requeue its waiter after global invalidation"
+)
+check(reloaded_after_clear == 0, "stale schema data must not reach the waiting completion")
+pending_schema_reads[2]({ code = 0, stdout = vim.json.encode(schema_fixture) })
+check(
+  vim.wait(1000, function() return reloaded_after_clear == 1 end),
+  "replacement schema read should resolve the original waiter exactly once"
+)
+vim.system = concurrency_system
 
 vim.lsp.get_clients = original_get_clients
 vim.lsp.buf_attach_client = original_attach
