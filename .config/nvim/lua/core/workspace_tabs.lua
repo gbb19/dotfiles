@@ -86,6 +86,9 @@ local function tab_modified(tabpage, root)
     if vim.api.nvim_buf_is_valid(bufnr)
       and vim.api.nvim_buf_is_loaded(bufnr)
       and vim.bo[bufnr].modified
+      -- Picker input/list/preview buffers are visible in the workspace tab,
+      -- but their transient state must not mark the workspace as modified.
+      and vim.bo[bufnr].buftype == ""
       and (M.buffer_root(bufnr) == root or visible[bufnr])
     then
       return true
