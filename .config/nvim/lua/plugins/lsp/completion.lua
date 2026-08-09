@@ -4,6 +4,33 @@ local last_bufnr
 local last_tick
 local last_cursor
 
+---@return integer[]
+function M.buffer_completion_bufnrs()
+  local current = vim.api.nvim_get_current_buf()
+  if not vim.api.nvim_buf_is_valid(current) then return {} end
+
+  local current_filetype = vim.bo[current].filetype
+  local current_tab = vim.api.nvim_get_current_tabpage()
+  local tabs = require("core.workspace_tabs")
+
+  return vim.tbl_filter(function(bufnr)
+    if not vim.api.nvim_buf_is_valid(bufnr)
+      or not vim.api.nvim_buf_is_loaded(bufnr)
+      or not vim.bo[bufnr].buflisted
+      or vim.bo[bufnr].buftype ~= ""
+      or vim.bo[bufnr].filetype ~= current_filetype
+      or vim.b[bufnr].workspace_security_quarantined == true
+      or vim.b[bufnr].workspace_security_git_editor_artifact == true
+      or not tabs.buffer_belongs(bufnr, current_tab)
+    then
+      return false
+    end
+
+    local name = vim.api.nvim_buf_get_name(bufnr)
+    return not name:match("^[%a][%w+.-]*://") and not name:match("node_modules")
+  end, vim.api.nvim_list_bufs())
+end
+
 local function context_bufnr(context)
   local bufnr = context and context.bufnr
   if type(bufnr) == "number" and vim.api.nvim_buf_is_valid(bufnr) then return bufnr end
@@ -149,6 +176,8 @@ function M.setup(blink)
     sources = {
       default = { "lazydev", "lsp", "path", "snippets", "buffer" },
       per_filetype = {
+        -- Prefer structural Org completion, then fall back to words from Org
+        -- files admitted by the workspace/filetype-scoped buffer provider.
         org = { "orgmode", "buffer" },
         sql = { "sql_columns", "sql_tables", "sql_keywords", "snippets", "buffer" },
         http = { "kulala_graphql", inherit_defaults = true },
@@ -204,11 +233,7 @@ function M.setup(blink)
             return not require("plugins.kulala.graphql").is_context()
           end,
           opts = {
-            get_bufnrs = function()
-              return vim.tbl_filter(function(bufnr)
-                return not vim.api.nvim_buf_get_name(bufnr):match("node_modules")
-              end, vim.api.nvim_list_bufs())
-            end,
+            get_bufnrs = M.buffer_completion_bufnrs,
           },
         },
       },

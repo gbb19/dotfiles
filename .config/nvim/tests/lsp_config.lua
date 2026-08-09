@@ -134,6 +134,14 @@ check(
   "Blink should support Ctrl-@ as the terminal encoding of Ctrl-Space"
 )
 check(
+  vim.deep_equal(blink_config.sources.per_filetype.org, { "orgmode", "buffer" }),
+  "Org completion should retain workspace-scoped word completion"
+)
+check(
+  vim.deep_equal(blink_config.sources.providers.orgmode.fallbacks, { "buffer" }),
+  "Org word completion should run only when the structural Org provider has no results"
+)
+check(
   vim.tbl_contains(blink_config.sources.per_filetype.http, "kulala_graphql"),
   "HTTP completion should include the context-correct Kulala GraphQL source"
 )
@@ -185,6 +193,59 @@ check(
 )
 vim.api.nvim_buf_delete(http_completion_buf, { force = true })
 vim.api.nvim_buf_delete(lua_completion_buf, { force = true })
+
+local tabs = require("core.workspace_tabs")
+local completion_root = tabs.root()
+local completion_current = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_buf_set_name(completion_current, vim.fs.joinpath(completion_root, ".completion-current.lua"))
+vim.b[completion_current].workspace_security_root = completion_root
+vim.bo[completion_current].filetype = "lua"
+vim.api.nvim_set_current_buf(completion_current)
+
+local same_workspace = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_buf_set_name(same_workspace, vim.fs.joinpath(completion_root, ".completion-peer.lua"))
+vim.b[same_workspace].workspace_security_root = completion_root
+vim.bo[same_workspace].filetype = "lua"
+
+local other_filetype = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_buf_set_name(other_filetype, vim.fs.joinpath(completion_root, ".completion-peer.md"))
+vim.b[other_filetype].workspace_security_root = completion_root
+vim.bo[other_filetype].filetype = "markdown"
+
+local other_workspace = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_buf_set_name(other_workspace, vim.fs.joinpath(vim.fn.tempname(), "outside.lua"))
+vim.b[other_workspace].workspace_security_root = vim.fn.tempname()
+vim.bo[other_workspace].filetype = "lua"
+
+local diffview_buffer = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_buf_set_name(diffview_buffer, "diffview:///project/revision/source.lua")
+vim.b[diffview_buffer].workspace_security_root = completion_root
+vim.bo[diffview_buffer].filetype = "lua"
+
+local git_artifact = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_buf_set_name(git_artifact, vim.fs.joinpath(completion_root, ".completion-git-artifact.lua"))
+vim.b[git_artifact].workspace_security_root = completion_root
+vim.b[git_artifact].workspace_security_git_editor_artifact = true
+vim.bo[git_artifact].filetype = "lua"
+
+local completion_bufnrs = completion.buffer_completion_bufnrs()
+check(vim.tbl_contains(completion_bufnrs, completion_current), "buffer completion should include the current file")
+check(vim.tbl_contains(completion_bufnrs, same_workspace), "buffer completion should include same-workspace peers")
+check(not vim.tbl_contains(completion_bufnrs, other_filetype), "buffer completion should reject other filetypes")
+check(not vim.tbl_contains(completion_bufnrs, other_workspace), "buffer completion should reject other workspaces")
+check(not vim.tbl_contains(completion_bufnrs, diffview_buffer), "buffer completion should reject Diffview buffers")
+check(not vim.tbl_contains(completion_bufnrs, git_artifact), "buffer completion should reject Git editor artifacts")
+
+for _, bufnr in ipairs({
+  completion_current,
+  same_workspace,
+  other_filetype,
+  other_workspace,
+  diffview_buffer,
+  git_artifact,
+}) do
+  vim.api.nvim_buf_delete(bufnr, { force = true })
+end
 local function sql_buffer(line)
   local bufnr = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_set_current_buf(bufnr)

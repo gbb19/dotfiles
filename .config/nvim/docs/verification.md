@@ -68,7 +68,8 @@ The suite currently covers:
   and buffer-local keymap contracts including `<leader>re` environment
   switching, `<leader>rk` cancellation, and `<leader>bd` result deletion.
 - Native LSP configuration, Mason server-name validity, SQL completion context,
-  and cross-buffer completion-cache isolation.
+  cross-buffer completion-cache isolation, and workspace/filetype-scoped
+  buffer-word completion.
 - Orgmode loader idempotency and cached-call authorization, workspace-safe
   entrypoint mappings, stable notes-root and tab lifecycles, clipboard export
   scopes, and Org completion configuration.
