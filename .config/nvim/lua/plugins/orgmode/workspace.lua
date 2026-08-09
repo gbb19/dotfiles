@@ -170,6 +170,10 @@ function M.setup()
   if setup_done then return end
   setup_done = true
 
+  require("plugins.orgmode.clipboard").setup(function(bufnr)
+    return require("plugins.orgmode.loader").ensure_loaded(bufnr)
+  end)
+
   vim.keymap.set("n", "<leader>oo", M.open, { desc = "Open Org Inbox" })
   vim.keymap.set("n", "<leader>oa", M.agenda, { desc = "Org Agenda" })
   vim.keymap.set("n", "<leader>oc", M.capture, { desc = "Org Capture" })

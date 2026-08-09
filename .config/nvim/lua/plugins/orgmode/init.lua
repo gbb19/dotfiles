@@ -63,6 +63,14 @@ function M.setup()
         template = "* %?\n%u",
       },
     },
+    org_custom_exports = {
+      c = {
+        label = "Copy Markdown to clipboard",
+        action = function(exporter)
+          return require("plugins.orgmode.clipboard").copy_pending(exporter)
+        end,
+      },
+    },
   })
   if not setup_ok then return nil, tostring(setup_error) end
 

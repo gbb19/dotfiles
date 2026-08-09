@@ -42,6 +42,7 @@ for script in \
   tests/database_immediate_load.lua \
   tests/lsp_config.lua \
   tests/orgmode_config.lua \
+  tests/orgmode_clipboard.lua \
   tests/codebook_config.lua \
   tests/kulala_config.lua \
   tests/kulala_upstream.lua \

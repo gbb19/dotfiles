@@ -44,6 +44,24 @@ buffers. The bundled Org Tree-sitter grammar is installed by Orgmode on first
 use. If parsing fails, run `:Org install_treesitter_grammar` and check
 `:checkhealth orgmode`.
 
+## Export to clipboard
+
+Orgmode's export prompt includes `Copy Markdown to clipboard`. It uses Pandoc
+to convert Org content to GitHub-Flavored Markdown and then writes the result
+to Neovim's `+` clipboard register. Pandoc must be available in `$PATH`.
+
+Mappings and commands:
+
+- `<leader>oy` in an Org buffer — choose current heading, current subtree, or whole file, then copy immediately.
+- Visual `<leader>oy` — export only the selected text and copy immediately.
+- `:OrgCopyExport file|heading|subtree` — export and copy an explicit scope.
+- `:'<,'>OrgCopyExport selection` — export and copy a linewise command range.
+
+The existing `<leader>oe` export-to-file behavior is unchanged. Its export
+prompt also contains `Copy Markdown to clipboard` for copying the whole file.
+Unsaved buffer contents are used, and temporary files are removed after both
+successful and failed exports.
+
 The experimental Org LSP is intentionally disabled for now. Blink completion
 uses Orgmode's native completion provider for tags, TODO keywords, properties,
 planning keywords, and links.
