@@ -89,6 +89,29 @@ function M.setup()
     end
     return original_set_tags(self, tags)
   end
+
+  -- Agenda <CR> normally edits the source headline in the current tab. Keep
+  -- configured personal notes inside the dedicated Org tab instead, reusing
+  -- it when it already exists so agenda navigation never creates duplicates
+  -- or leaks Org buffers into the project bufferline.
+  local original_goto_headline = utils.goto_headline
+  utils.goto_headline = function(headline)
+    local filename = headline and headline.file and headline.file.filename
+    if type(filename) == "string" and filename ~= "" then
+      -- workspace.lua is loaded by init.lua before Orgmode itself. Reading it
+      -- from package.loaded avoids introducing a module dependency cycle.
+      local workspace = package.loaded["plugins.orgmode.workspace"]
+      if not workspace then return original_goto_headline(headline) end
+      vim.cmd([[normal! m']])
+      local opened = workspace.open_file(filename)
+      if opened then
+        vim.fn.cursor({ headline:get_range().start_line, 1 })
+        vim.cmd([[normal! zv]])
+        return
+      end
+    end
+    return original_goto_headline(headline)
+  end
 end
 
 return M

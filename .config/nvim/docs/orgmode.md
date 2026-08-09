@@ -21,11 +21,13 @@ paths remain protected by the normal workspace boundary.
 
 Mappings:
 
-- `<leader>oo` opens `inbox.org` in a new native tab whose bufferline is scoped
-  to the Org workspace, so it does not mix with project buffers. Closing that
-  tab follows Neovim's normal tab selection and skips a Diffview/transient tab
-  if that is what native tab ordering would otherwise select.
+- `<leader>oo` opens `inbox.org` in the dedicated Org tab, creating it only if
+  needed. Its bufferline is scoped to the Org workspace, so it does not mix
+  with project buffers. Closing that tab follows Neovim's normal tab selection
+  and skips a Diffview/transient tab if native tab ordering would select one.
 - `<leader>oa` opens the agenda in the current tab.
+- Pressing `<Enter>` on an agenda item opens its source file in the dedicated
+  Org tab, reusing that tab instead of adding a project bufferline entry.
 - `<leader>oc` opens the capture prompt in the current tab.
 
 The configured personal notes root is admitted automatically for the current
@@ -50,3 +52,6 @@ Project headings use compact spacing by default (`org_blank_before_new_entry`
 sets `heading = false`). Insert-mode Enter also follows Org list/heading
 continuation behavior; `<leader><CR>` remains available for explicit
 context-aware insertion.
+
+Codebook spelling diagnostics are enabled for `org` buffers and use the
+configured `ORG_DIRECTORY` as their LSP workspace root.

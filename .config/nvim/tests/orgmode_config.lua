@@ -13,7 +13,7 @@ local function keymap(lhs)
 end
 
 local expected = {
-  { " oo", "Open Org Inbox (New Tab)" },
+  { " oo", "Open Org Inbox" },
   { " oa", "Org Agenda" },
   { " oc", "Org Capture" },
 }
@@ -70,6 +70,14 @@ check(
 check(
   vim.uv.fs_realpath(vim.api.nvim_buf_get_name(0)) == vim.uv.fs_realpath(vim.fs.joinpath(org_root, "inbox.org")),
   "opening Org should use inbox.org in the new tab"
+)
+local existing_org_tab = vim.api.nvim_get_current_tabpage()
+local org_tabs_before_reopen = #vim.api.nvim_list_tabpages()
+require("plugins.orgmode.workspace").open()
+check(
+  #vim.api.nvim_list_tabpages() == org_tabs_before_reopen
+    and vim.api.nvim_get_current_tabpage() == existing_org_tab,
+  "opening Org again should reuse the existing Org tab"
 )
 vim.cmd("enew")
 

@@ -17,6 +17,18 @@ local function org_directory()
   return require("plugins.orgmode").directory()
 end
 
+local function normalize(path)
+  local absolute = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
+  return vim.uv.fs_realpath(absolute) or absolute
+end
+
+local function is_within(path, root)
+  local relative = vim.fs.relpath(root, path)
+  return relative ~= nil
+    and relative ~= ".."
+    and not relative:match("^%.%.[/\\]")
+end
+
 local function admit_org_root(callback)
   local security = require("core.workspace_security")
   local root = org_directory()
@@ -100,21 +112,40 @@ end
 function M.open()
   ensure_then(function()
     admit_org_root(function(root)
-      local ok, err = pcall(function()
-        vim.cmd("tabnew")
-        local org_tab = vim.api.nvim_get_current_tabpage()
-        -- Give the native tab its own workspace identity before opening the
-        -- file. Bufferline filters buffers by this tab-local root; without
-        -- it, inbox.org is attributed to the project tab that launched it.
-        local security = require("core.workspace_security")
-        local changed, cwd_error = security.set_tab_dir(root, root)
-        if not changed then error(cwd_error) end
-        vim.cmd("edit " .. vim.fn.fnameescape(vim.fs.joinpath(root, "inbox.org")))
-        org_tabs[vim.api.nvim_tabpage_get_number(org_tab)] = true
-      end)
-      if not ok then notify("orgmode_workspace_failed", tostring(err)) end
+      local opened, open_error = M.open_file(vim.fs.joinpath(root, "inbox.org"))
+      if not opened then notify("orgmode_workspace_failed", tostring(open_error)) end
     end)
   end)
+end
+
+---@param path string
+---@return boolean
+---@return string|nil
+function M.open_file(path)
+  local root = normalize(org_directory())
+  path = normalize(path)
+  if not is_within(path, root) then return false, "Org file is outside ORG_DIRECTORY" end
+
+  local tabs = require("core.workspace_tabs")
+  local security = require("core.workspace_security")
+  local target = tabs.find(root)
+  local ok, err = pcall(function()
+    if target then
+      vim.api.nvim_set_current_tabpage(target)
+    else
+      vim.cmd("tabnew")
+      target = vim.api.nvim_get_current_tabpage()
+    end
+
+    -- Give the native tab its own workspace identity before opening the file.
+    -- Bufferline then keeps Org buffers out of the project tab's buffer list.
+    local changed, cwd_error = security.set_tab_dir(root, root)
+    if not changed then error(cwd_error) end
+    vim.cmd("edit " .. vim.fn.fnameescape(path))
+    org_tabs[vim.api.nvim_tabpage_get_number(target)] = true
+  end)
+  if not ok then return false, tostring(err) end
+  return true, nil
 end
 
 function M.agenda()
@@ -139,7 +170,7 @@ function M.setup()
   if setup_done then return end
   setup_done = true
 
-  vim.keymap.set("n", "<leader>oo", M.open, { desc = "Open Org Inbox (New Tab)" })
+  vim.keymap.set("n", "<leader>oo", M.open, { desc = "Open Org Inbox" })
   vim.keymap.set("n", "<leader>oa", M.agenda, { desc = "Org Agenda" })
   vim.keymap.set("n", "<leader>oc", M.capture, { desc = "Org Capture" })
 
