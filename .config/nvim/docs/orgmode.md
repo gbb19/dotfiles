@@ -36,8 +36,13 @@ actions; arbitrary external roots remain trust-gated.
 
 Capture templates are available through the plugin's prompt:
 
+- `j` — daily journal entry in `journal.org`, organized by day.
 - `t` — TODO task in `inbox.org`.
 - `n` — note in `inbox.org`.
+
+Each capture template is kept in its own file under
+`lua/plugins/orgmode/templates/`. The Daily template writes to
+`journal.org` under `ORG_DIRECTORY` (or `~/org` by default).
 
 Orgmode's own buffer mappings and `g?` help remain available inside Org
 buffers. The bundled Org Tree-sitter grammar is installed by Orgmode on first

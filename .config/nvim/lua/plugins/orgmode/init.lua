@@ -3,6 +3,7 @@
 
 local M = {}
 local configured
+local templates = require("plugins.orgmode.templates")
 
 local function org_root()
   local configured_root = vim.env.ORG_DIRECTORY
@@ -53,16 +54,7 @@ function M.setup()
     ui = {
       input = { use_vim_ui = true },
     },
-    org_capture_templates = {
-      t = {
-        description = "Task",
-        template = "* TODO %?\n%u",
-      },
-      n = {
-        description = "Note",
-        template = "* %?\n%u",
-      },
-    },
+    org_capture_templates = templates.load({ directory = org_root() }),
     org_custom_exports = {
       c = {
         label = "Copy Markdown to clipboard",
