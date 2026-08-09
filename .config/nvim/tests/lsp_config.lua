@@ -129,6 +129,11 @@ end
 local completion = require("plugins.lsp.completion")
 local blink_config = require("blink.cmp.config")
 check(
+  type(blink_config.keymap["<C-@>"]) == "table"
+    and blink_config.keymap["<C-@>"][1] == "show",
+  "Blink should support Ctrl-@ as the terminal encoding of Ctrl-Space"
+)
+check(
   vim.tbl_contains(blink_config.sources.per_filetype.http, "kulala_graphql"),
   "HTTP completion should include the context-correct Kulala GraphQL source"
 )

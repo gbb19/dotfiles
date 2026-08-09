@@ -142,6 +142,9 @@ function M.setup(blink)
     keymap = {
       preset = "default",
       ["<Tab>"] = { "accept", "fallback" },
+      -- Some terminal/GUI combinations encode Ctrl-Space as Ctrl-@. Keep
+      -- both spellings so manual completion works reliably in Org buffers.
+      ["<C-@>"] = { "show", "show_documentation", "hide_documentation" },
     },
     sources = {
       default = { "lazydev", "lsp", "path", "snippets", "buffer" },
