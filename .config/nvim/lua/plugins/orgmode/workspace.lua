@@ -4,6 +4,10 @@ local M = {}
 local setup_done = false
 local admission_pending = false
 local utils = require("core.notify")
+-- Native :tabnew appends the Org tab after any Diffview transient tabs. Keep
+-- track of Org tabs so their close event can skip a transient tab selected by
+-- Neovim's normal tab ordering without forcing a particular source tab.
+local org_tabs = {}
 
 local function notify(key, detail)
   utils.notify(key, detail, { title = "Orgmode" })
@@ -98,6 +102,7 @@ function M.open()
     admit_org_root(function(root)
       local ok, err = pcall(function()
         vim.cmd("tabnew")
+        local org_tab = vim.api.nvim_get_current_tabpage()
         -- Give the native tab its own workspace identity before opening the
         -- file. Bufferline filters buffers by this tab-local root; without
         -- it, inbox.org is attributed to the project tab that launched it.
@@ -105,6 +110,7 @@ function M.open()
         local changed, cwd_error = security.set_tab_dir(root, root)
         if not changed then error(cwd_error) end
         vim.cmd("edit " .. vim.fn.fnameescape(vim.fs.joinpath(root, "inbox.org")))
+        org_tabs[vim.api.nvim_tabpage_get_number(org_tab)] = true
       end)
       if not ok then notify("orgmode_workspace_failed", tostring(err)) end
     end)
@@ -149,6 +155,42 @@ function M.setup()
         notify("orgmode_load_failed", err)
       end
     end,
+  })
+
+  vim.api.nvim_create_autocmd("TabClosed", {
+    group = vim.api.nvim_create_augroup("OrgmodeWorkspaceReturn", { clear = true }),
+    callback = function(args)
+      local closed_number = tonumber(args.match)
+      if not closed_number then return end
+
+      local closed_org = org_tabs[closed_number] == true
+      org_tabs[closed_number] = nil
+
+      -- Tab numbers above the closed tab shift down by one. Keep pending Org
+      -- markers aligned for sessions with more than one Org tab.
+      local shifted = {}
+      for number, marker in pairs(org_tabs) do
+        if number > closed_number then shifted[number - 1] = marker else shifted[number] = marker end
+      end
+      org_tabs = shifted
+      if not closed_org then return end
+
+      local tabs = require("core.workspace_tabs")
+      local current = vim.api.nvim_get_current_tabpage()
+      if not tabs.is_transient(current) then return end
+
+      -- Preserve Neovim's normal selection whenever it lands on a regular
+      -- tab. If it lands on Diffview (or another transient), skip to its
+      -- effective workspace parent; otherwise use any remaining workspace
+      -- tab as a safe fallback. Do this in the close event itself so the
+      -- transient tab is not rendered for an extra UI frame.
+      local target = tabs.effective_workspace_tab(current)
+      if not target then target = tabs.workspace_tabpages()[1] end
+      if target and vim.api.nvim_tabpage_is_valid(target) then
+        pcall(vim.api.nvim_set_current_tabpage, target)
+      end
+    end,
+    desc = "Skip transient tabs after closing the Org workspace",
   })
 end
 

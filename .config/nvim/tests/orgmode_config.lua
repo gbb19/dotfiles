@@ -59,6 +59,7 @@ vim.fn.writefile({}, vim.fs.joinpath(org_root, "inbox.org"))
 vim.env.ORG_DIRECTORY = org_root
 local security = require("core.workspace_security")
 security.admit_root(org_root, { once = true })
+local source_tab = vim.api.nvim_get_current_tabpage()
 local tabs_before = #vim.api.nvim_list_tabpages()
 require("plugins.orgmode.workspace").open()
 check(#vim.api.nvim_list_tabpages() == tabs_before + 1, "opening Org should create one native tab")
@@ -82,6 +83,23 @@ check(
   "generic Tree-sitter indentation must not override Orgmode"
 )
 vim.api.nvim_buf_delete(org_buf, { force = true })
+
+-- A Diffview transient tab can sit immediately before the Org tab in native
+-- tab order. Closing Org must not leave that transient tab active.
+local tabs = require("core.workspace_tabs")
+vim.cmd("tabnew")
+local diffview_tab = vim.api.nvim_get_current_tabpage()
+tabs.register_transient(diffview_tab, source_tab, "diffview")
+vim.api.nvim_set_current_tabpage(source_tab)
+require("plugins.orgmode.workspace").open()
+local reopened_org_tab = vim.api.nvim_get_current_tabpage()
+vim.cmd("tabclose!")
+vim.wait(100)
+check(
+  not vim.api.nvim_tabpage_is_valid(reopened_org_tab)
+    and not tabs.is_transient(vim.api.nvim_get_current_tabpage()),
+  "closing Org after Diffview should not leave a transient tab active"
+)
 
 if #failures > 0 then
   io.stderr:write("Orgmode configuration test failed:\n- " .. table.concat(failures, "\n- ") .. "\n")

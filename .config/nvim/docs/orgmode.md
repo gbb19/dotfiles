@@ -22,7 +22,9 @@ paths remain protected by the normal workspace boundary.
 Mappings:
 
 - `<leader>oo` opens `inbox.org` in a new native tab whose bufferline is scoped
-  to the Org workspace, so it does not mix with project buffers.
+  to the Org workspace, so it does not mix with project buffers. Closing that
+  tab follows Neovim's normal tab selection and skips a Diffview/transient tab
+  if that is what native tab ordering would otherwise select.
 - `<leader>oa` opens the agenda in the current tab.
 - `<leader>oc` opens the capture prompt in the current tab.
 
