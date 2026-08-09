@@ -70,9 +70,17 @@ check(
   "Org buffers should expose the visual clipboard mapping"
 )
 
+vim.fn.setreg('"', "native-export-sentinel")
+vim.cmd("OrgCopyExport file")
+check(
+  vim.wait(5000, function() return vim.fn.getreg('"') ~= "native-export-sentinel" end),
+  "the direct clipboard command should use the native process exporter"
+)
+
 local function run_export(scope)
   clipboard._set_pending_scope({ bufnr = bufnr, kind = scope })
-  local before = vim.fn.getreg('"')
+  local before = scope .. "-export-sentinel"
+  vim.fn.setreg('"', before)
   org_config.org_custom_exports.c.action(require("orgmode.export")._exporter)
   check(vim.wait(5000, function() return vim.fn.getreg('"') ~= before end), scope .. " export should finish")
   return vim.fn.getreg('"')
@@ -94,13 +102,14 @@ check(subtree_export:find("Sibling", 1, true) == nil, "subtree export should exc
 
 -- Selection scopes are supplied as lines by the visual mapping. Verify the
 -- same path used by the mapping without needing to drive a UI menu in CI.
-local selection_export = vim.fn.getreg('"')
+local selection_export
 clipboard._set_pending_scope({
   bufnr = bufnr,
   kind = "selection",
   lines = { "* Selected", "Selected body" },
 })
-local selection_before = selection_export
+local selection_before = "selection-export-sentinel"
+vim.fn.setreg('"', selection_before)
 org_config.org_custom_exports.c.action(require("orgmode.export")._exporter)
 check(vim.wait(5000, function() return vim.fn.getreg('"') ~= selection_before end), "selection export should finish")
 selection_export = vim.fn.getreg('"')

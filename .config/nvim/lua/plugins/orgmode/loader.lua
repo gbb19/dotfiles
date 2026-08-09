@@ -7,14 +7,13 @@ local loaded
 ---@param bufnr? integer
 ---@return table|nil, string|nil
 function M.ensure_loaded(bufnr)
-  if loaded then return loaded, nil end
-  if loading then return nil, "Orgmode is already loading" end
-
   local security = require("core.workspace_security")
   if not security.require_trusted("Orgmode") then return nil, "workspace is not trusted" end
   if bufnr and not security.is_buffer_allowed(bufnr) then
     return nil, "buffer is outside the active workspace"
   end
+  if loaded then return loaded, nil end
+  if loading then return nil, "Orgmode is already loading" end
 
   loading = true
   local ok, orgmode, err = pcall(function()

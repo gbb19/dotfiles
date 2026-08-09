@@ -3,9 +3,8 @@
 local M = {}
 local setup_done = false
 local utils = require("core.notify")
--- Native :tabnew appends the Org tab after any Diffview transient tabs. Keep
--- track of Org tabs so their close event can skip a transient tab selected by
--- Neovim's normal tab ordering without forcing a particular source tab.
+-- Tabpage handles remain stable when tabs are inserted or moved. Track those
+-- instead of mutable tab numbers so close handling cannot misidentify a tab.
 local org_tabs = {}
 
 local function notify(key, detail)
@@ -123,7 +122,7 @@ function M.open_file(path)
     local changed, cwd_error = security.set_tab_dir(root, root)
     if not changed then error(cwd_error) end
     vim.cmd.edit(vim.fn.fnameescape(path))
-    org_tabs[vim.api.nvim_tabpage_get_number(target)] = true
+    org_tabs[target] = true
   end)
   if not ok then
     if created and vim.api.nvim_tabpage_is_valid(created) then
@@ -182,20 +181,14 @@ function M.setup()
 
   vim.api.nvim_create_autocmd("TabClosed", {
     group = vim.api.nvim_create_augroup("OrgmodeWorkspaceReturn", { clear = true }),
-    callback = function(args)
-      local closed_number = tonumber(args.match)
-      if not closed_number then return end
-
-      local closed_org = org_tabs[closed_number] == true
-      org_tabs[closed_number] = nil
-
-      -- Tab numbers above the closed tab shift down by one. Keep pending Org
-      -- markers aligned for sessions with more than one Org tab.
-      local shifted = {}
-      for number, marker in pairs(org_tabs) do
-        if number > closed_number then shifted[number - 1] = marker else shifted[number] = marker end
+    callback = function()
+      local closed_org = false
+      for tabpage in pairs(org_tabs) do
+        if not vim.api.nvim_tabpage_is_valid(tabpage) then
+          org_tabs[tabpage] = nil
+          closed_org = true
+        end
       end
-      org_tabs = shifted
       if not closed_org then return end
 
       local tabs = require("core.workspace_tabs")

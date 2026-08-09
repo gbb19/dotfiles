@@ -14,6 +14,9 @@ mkdir -p ~/org
 touch ~/org/inbox.org
 ```
 
+The path is canonicalized once at startup; a relative value is resolved from
+Neovim's launch directory. Restart Neovim after changing `ORG_DIRECTORY`.
+
 The directory is treated as an explicitly admitted personal-notes root. Once
 admitted for the current Neovim process, Org buffers can stay in the current
 project tab without launching an isolated Neovim process. Arbitrary external

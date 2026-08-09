@@ -59,23 +59,24 @@ end
 local function get_section_range()
   -- This mirrors Orgmode's heading text-object boundary: a heading's section
   -- stops before its first child section, while a subtree includes children.
-  local ts_utils = require("orgmode.utils.treesitter")
-  local node = ts_utils.get_node_at_cursor()
+  local parsed, parser = pcall(vim.treesitter.get_parser, 0, "org", {})
+  if not parsed then return nil end
+  if not pcall(parser.parse, parser) then return nil end
+  local found, node = pcall(vim.treesitter.get_node, { bufnr = 0, lang = "org" })
+  if not found then return nil end
   while node and node:type() ~= "section" do
     node = node:parent()
   end
   if not node then return nil end
 
   local start_line, _, end_line, end_col = node:range()
-  local children = ts_utils.get_named_children(node)
-  if children[#children] and children[#children]:type() == "section" then
-    for _, child in ipairs(children) do
-      if child:type() == "section" then
-        local child_start, _, _, child_end_col = child:range()
-        end_line = child_start
-        end_col = child_end_col
-        break
-      end
+  for i = 0, node:named_child_count() - 1 do
+    local child = node:named_child(i)
+    if child and child:type() == "section" then
+      local child_start, _, _, child_end_col = child:range()
+      end_line = child_start
+      end_col = child_end_col
+      break
     end
   end
 
@@ -126,15 +127,24 @@ local function cleanup(paths)
   end
 end
 
+local function native_exporter(command, _, on_success, on_error)
+  vim.system(command, { text = true }, vim.schedule_wrap(function(result)
+    local output = {}
+    for line in ((result.stdout or "") .. "\n" .. (result.stderr or "")):gmatch("[^\r\n]+") do
+      output[#output + 1] = line
+    end
+    if result.code == 0 then
+      if on_success then on_success(output) end
+    elseif on_error then
+      if #output == 0 then output[1] = ("Pandoc exited with code %d"):format(result.code) end
+      on_error(output)
+    end
+  end))
+end
+
 local function run_export(scope)
   pending_scope = scope
-  local export = require("orgmode.export")
-  if type(export._exporter) ~= "function" then
-    pending_scope = nil
-    notify("org_export_failed", "Orgmode exporter API is unavailable")
-    return
-  end
-  return M.copy_pending(export._exporter)
+  return M.copy_pending(native_exporter)
 end
 
 local function choose_scope(bufnr)

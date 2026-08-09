@@ -15,6 +15,7 @@ local pending_launch_cwd = nil
 local session_trust = require("core.workspace_security.session")
 local restart
 local trusted_roots = {}
+local personal_root
 
 local function normalize(path)
   local absolute = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
@@ -160,10 +161,14 @@ end
 -- The configured Org directory is an explicitly user-owned notes root. It
 -- can be admitted for the current process without allowing arbitrary paths
 -- outside the active workspace.
-local function configured_personal_root()
+local function configured_personal_path()
   local configured = vim.env.ORG_DIRECTORY
   local root = configured and configured ~= "" and configured or "~/org"
-  root = normalize(root)
+  return normalize(root)
+end
+
+local function configured_personal_root()
+  local root = personal_root or configured_personal_path()
   local stat = vim.uv.fs_stat(root)
   return stat and stat.type == "directory" and root or nil
 end
@@ -545,6 +550,9 @@ function M.initialize(opts)
   -- Capture the test override before any trusted project configuration runs;
   -- later project code cannot mutate this internal decision through vim.g.
   testing = opts.test_trusted == true
+  -- Resolve a relative ORG_DIRECTORY against the launch cwd exactly once.
+  -- Tab-local cwd changes must not silently change the notes workspace.
+  personal_root = personal_root or configured_personal_path()
   -- Remove the path-valued handoff used by the previous implementation so
   -- upgraded sessions cannot leak it to subsequently spawned children.
   vim.env.NVIM_WORKSPACE_TRUST_ONCE = nil
@@ -579,6 +587,11 @@ end
 function M.current_root()
   local ok, tabs = pcall(require, "core.workspace_tabs")
   return ok and tabs.root() or M.root
+end
+
+---@return string
+function M.personal_root()
+  return personal_root or configured_personal_path()
 end
 
 ---@param root? string

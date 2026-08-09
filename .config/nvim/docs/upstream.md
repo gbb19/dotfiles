@@ -14,6 +14,7 @@ or Treesitter behavior:
 - blink.cmp: <https://cmp.saghen.dev/>
 - Snacks picker: <https://github.com/folke/snacks.nvim/blob/main/docs/picker.md>
 - Kulala HTTP/GraphQL client: <https://github.com/mistweaverco/kulala.nvim>
+- Orgmode: <https://github.com/nvim-orgmode/orgmode>
 
 Repository policy:
 
@@ -36,3 +37,7 @@ Repository policy:
   `kulala.ui.close_kulala_buffer` to replace the transient upstream UI without
   deleting the HTTP source buffer. Treat those internal UI modules as
   revision-sensitive contracts covered by `tests/kulala_results.lua`.
+- Orgmode compatibility shims wrap its public capture, tag, and agenda actions
+  at the locked revision. Keep them narrow and validate changes with
+  `tests/orgmode_config.lua`; clipboard export intentionally uses Neovim's
+  process and Tree-sitter APIs instead of Orgmode's private helpers.

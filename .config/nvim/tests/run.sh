@@ -3,6 +3,19 @@ set -eu
 
 run_test() {
   script=$1
+  if [ "$script" = tests/orgmode_config.lua ] || [ "$script" = tests/codebook_config.lua ]; then
+    orgmode_test_directory=$(mktemp -d)
+    status=0
+    env ORG_DIRECTORY="$orgmode_test_directory" nvim --headless -n -i NONE \
+      --cmd "let g:workspace_security_test_trusted = v:true | let g:workspace_session_test_directory = tempname()" \
+      "+lua local ok, err = pcall(dofile, '$script'); if not ok then io.stderr:write(tostring(err) .. '\\n'); vim.cmd('cquit 1') end" \
+      +qa || status=$?
+    rm -rf -- "$orgmode_test_directory"
+    printf '\n'
+    if [ "$status" -ne 0 ]; then return "$status"; fi
+    return
+  fi
+
   nvim --headless -n -i NONE \
     --cmd "let g:workspace_security_test_trusted = v:true | let g:workspace_session_test_directory = tempname()" \
     "+lua local ok, err = pcall(dofile, '$script'); if not ok then io.stderr:write(tostring(err) .. '\\n'); vim.cmd('cquit 1') end" \

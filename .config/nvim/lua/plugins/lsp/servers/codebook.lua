@@ -32,9 +32,7 @@ local function normalize(path)
 end
 
 local function org_root()
-  local configured = vim.env.ORG_DIRECTORY
-  local root = configured and configured ~= "" and configured or "~/org"
-  return normalize(root)
+  return require("core.workspace_security").personal_root()
 end
 
 local function is_within(path, root)

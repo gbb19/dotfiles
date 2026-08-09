@@ -11,62 +11,47 @@ function M.setup()
   installed = true
 
   local Capture = require("orgmode.capture")
+  local Agenda = require("orgmode.agenda")
   local Input = require("orgmode.ui.input")
   local utils = require("orgmode.utils")
   local Promise = require("orgmode.utils.promise")
   local OrgMappings = require("orgmode.org.mappings")
 
+  local function with_refreshed_files(files, callback)
+    local ok, promise = pcall(files.load, files, true)
+    if not ok or not promise or type(promise.next) ~= "function" then
+      if not ok then utils.echo_warning("Could not refresh Org files: " .. tostring(promise)) end
+      return callback()
+    end
+    return promise:next(callback, function(err)
+      utils.echo_warning("Could not refresh Org files: " .. tostring(err))
+      return callback()
+    end)
+  end
+
+  local original_get_destination = Capture.get_destination
   Capture.get_destination = function(self)
-    -- A project file may have been created after Orgmode initialized. Refresh
-    -- the configured glob before building the completion list so it becomes a
-    -- valid refile destination immediately, without requiring a restart.
-    pcall(self.files.load_sync, self.files, true, 20000)
-    local valid_destinations = self:_get_autocompletion_files()
-
-    return Input.open("Enter destination: ", "", function(arg_lead)
-      return self:autocomplete_refile(arg_lead, valid_destinations)
-    end):next(function(destination)
-      if type(destination) ~= "string" or vim.trim(destination) == "" then
-        utils.echo_info("Refiling canceled")
-        return false
+    local bufnr = vim.api.nvim_get_current_buf()
+    return with_refreshed_files(self.files, function()
+      if not vim.api.nvim_buf_is_valid(bufnr) or vim.api.nvim_get_current_buf() ~= bufnr then
+        utils.echo_warning("Org action canceled because the active buffer changed")
+        return Promise.resolve(false)
+      end
+      -- The pinned implementation handles nil cancellation but not an empty
+      -- vim.ui.input result. Normalize only this call without copying the
+      -- plugin's complete destination parser into the config.
+      local original_open = Input.open
+      Input.open = function(...)
+        return original_open(...):next(function(value)
+          if type(value) == "string" and vim.trim(value) == "" then return nil end
+          return value
+        end)
       end
 
-      local path = destination:match("^.*%.org/?")
-      if not path then
-        utils.echo_error("Refiling canceled: choose a destination.org")
-        return false
-      end
-      if not vim.endswith(path, "/") then path = path .. "/" end
-
-      if not valid_destinations[path] then
-        utils.echo_error(
-          ('"%s" is not a file specified in the "org_agenda_files" setting. Refiling canceled.'):format(path)
-        )
-        return false
-      end
-
-      local destination_file = valid_destinations[path]
-      local headline_title = destination:sub(#path + 1)
-      if vim.trim(headline_title) == "" then
-        return { file = destination_file }
-      end
-
-      local headlines = vim.tbl_filter(function(item)
-        local pattern = "^" .. vim.pesc(headline_title:lower()) .. "$"
-        return item:get_title():lower():match(pattern)
-      end, destination_file:get_opened_unfinished_headlines())
-
-      if not headlines[1] then
-        utils.echo_error(
-          ("'%s' is not a valid headline in '%s'. Refiling canceled."):format(
-            headline_title,
-            destination_file.filename
-          )
-        )
-        return false
-      end
-
-      return { file = destination_file, headline = headlines[1] }
+      local ok, result = pcall(original_get_destination, self)
+      Input.open = original_open
+      if not ok then error(result) end
+      return result
     end)
   end
 
@@ -85,7 +70,14 @@ function M.setup()
   local original_set_tags = OrgMappings.set_tags
   OrgMappings.set_tags = function(self, tags)
     if tags == nil then
-      pcall(self.files.load_sync, self.files, true, 20000)
+      local bufnr = vim.api.nvim_get_current_buf()
+      return with_refreshed_files(self.files, function()
+        if not vim.api.nvim_buf_is_valid(bufnr) or vim.api.nvim_get_current_buf() ~= bufnr then
+          utils.echo_warning("Org action canceled because the active buffer changed")
+          return Promise.resolve(false)
+        end
+        return original_set_tags(self)
+      end)
     end
     return original_set_tags(self, tags)
   end
@@ -94,23 +86,25 @@ function M.setup()
   -- configured personal notes inside the dedicated Org tab instead, reusing
   -- it when it already exists so agenda navigation never creates duplicates
   -- or leaks Org buffers into the project bufferline.
-  local original_goto_headline = utils.goto_headline
-  utils.goto_headline = function(headline)
+  local original_switch_to_item = Agenda.switch_to_item
+  Agenda.switch_to_item = function(self)
+    local headline = self:get_headline_at_cursor()
     local filename = headline and headline.file and headline.file.filename
     if type(filename) == "string" and filename ~= "" then
       -- workspace.lua is loaded by init.lua before Orgmode itself. Reading it
       -- from package.loaded avoids introducing a module dependency cycle.
       local workspace = package.loaded["plugins.orgmode.workspace"]
-      if not workspace then return original_goto_headline(headline) end
-      vim.cmd([[normal! m']])
-      local opened = workspace.open_file(filename)
-      if opened then
-        vim.fn.cursor({ headline:get_range().start_line, 1 })
-        vim.cmd([[normal! zv]])
-        return
+      if workspace then
+        vim.cmd([[normal! m']])
+        local opened = workspace.open_file(filename)
+        if opened then
+          vim.fn.cursor({ headline:get_range().start_line, 1 })
+          vim.cmd([[normal! zv]])
+          return
+        end
       end
     end
-    return original_goto_headline(headline)
+    return original_switch_to_item(self)
   end
 end
 

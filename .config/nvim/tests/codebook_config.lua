@@ -40,9 +40,7 @@ local scratch_root_called = false
 config.root_dir(scratch_buf, function() scratch_root_called = true end)
 check(scratch_root_called == false, "Codebook must reject virtual/scratch result buffers")
 
-local org_root = vim.fn.tempname()
-vim.fn.mkdir(org_root, "p")
-vim.env.ORG_DIRECTORY = org_root
+local org_root = vim.env.ORG_DIRECTORY
 local org_buf = vim.api.nvim_create_buf(false, false)
 vim.api.nvim_buf_set_name(org_buf, vim.fs.joinpath(org_root, "inbox.org"))
 vim.bo[org_buf].filetype = "org"

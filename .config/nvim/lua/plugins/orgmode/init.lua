@@ -6,9 +6,7 @@ local configured
 local templates = require("plugins.orgmode.templates")
 
 local function org_root()
-  local configured_root = vim.env.ORG_DIRECTORY
-  local root = configured_root and configured_root ~= "" and configured_root or "~/org"
-  return vim.fs.normalize(vim.fn.fnamemodify(root, ":p"))
+  return require("core.workspace_security").personal_root()
 end
 
 ---@return string
@@ -38,7 +36,6 @@ function M.setup()
     -- bodies when the user adds it manually.
     org_blank_before_new_entry = {
       heading = false,
-      plain_list_item = false,
     },
     mappings = {
       -- Make Insert-mode Enter follow Org's list/heading behavior. The
