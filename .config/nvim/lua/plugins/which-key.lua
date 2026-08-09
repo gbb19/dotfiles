@@ -21,6 +21,7 @@ if ok then
     { "<leader>g",  group = "Git" },
     { "<leader>go", group = "Git Diff Base" },
     { "<leader>k",  group = "Kulala / HTTP" },
+    { "<leader>o",  group = "Orgmode" },
     { "<leader>r",  group = "Database" },
     { "<leader>s",  group = "Session" },
     { "<leader>t",  group = "Tasks / Terminal" },

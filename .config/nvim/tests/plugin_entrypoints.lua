@@ -33,6 +33,7 @@ local modules = {
   "plugins.kulala.results",
   "plugins.kulala.schema",
   "plugins.kulala.statusline",
+  "plugins.orgmode.workspace",
   "plugins.diffview.actions",
   "plugins.diffview.review",
   "core.commands",

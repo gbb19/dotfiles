@@ -1,0 +1,50 @@
+# Orgmode
+
+This configuration uses `nvim-orgmode/orgmode` for Org files, agenda views,
+capture templates, and Org-aware completion.
+
+## Notes workspace
+
+The notes root is read from `ORG_DIRECTORY`; it defaults to `~/org`. The
+default capture file is `inbox.org`, so create the directory before using the
+Org mappings:
+
+```sh
+mkdir -p ~/org
+touch ~/org/inbox.org
+```
+
+The directory is treated as an explicitly admitted personal-notes root. Once
+admitted for the current Neovim process, Org buffers can stay in the current
+project tab without launching an isolated Neovim process. Arbitrary external
+paths remain protected by the normal workspace boundary.
+
+Mappings:
+
+- `<leader>oo` opens `inbox.org` in a new native tab whose bufferline is scoped
+  to the Org workspace, so it does not mix with project buffers.
+- `<leader>oa` opens the agenda in the current tab.
+- `<leader>oc` opens the capture prompt in the current tab.
+
+The configured personal notes root is admitted automatically for the current
+Neovim session when the active workspace is trusted. Safe Mode blocks these
+actions; arbitrary external roots remain trust-gated.
+
+Capture templates are available through the plugin's prompt:
+
+- `t` — TODO task in `inbox.org`.
+- `n` — note in `inbox.org`.
+
+Orgmode's own buffer mappings and `g?` help remain available inside Org
+buffers. The bundled Org Tree-sitter grammar is installed by Orgmode on first
+use. If parsing fails, run `:Org install_treesitter_grammar` and check
+`:checkhealth orgmode`.
+
+The experimental Org LSP is intentionally disabled for now. Blink completion
+uses Orgmode's native completion provider for tags, TODO keywords, properties,
+planning keywords, and links.
+
+Project headings use compact spacing by default (`org_blank_before_new_entry`
+sets `heading = false`). Insert-mode Enter also follows Org list/heading
+continuation behavior; `<leader><CR>` remains available for explicit
+context-aware insertion.

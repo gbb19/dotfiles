@@ -157,12 +157,28 @@ local function is_within(path, root)
     and not relative:match("^%.%.[/\\]")
 end
 
+-- The configured Org directory is an explicitly user-owned notes root. It
+-- can be admitted for the current process without allowing arbitrary paths
+-- outside the active workspace.
+local function configured_personal_root()
+  local configured = vim.env.ORG_DIRECTORY
+  local root = configured and configured ~= "" and configured or "~/org"
+  root = normalize(root)
+  local stat = vim.uv.fs_stat(root)
+  return stat and stat.type == "directory" and root or nil
+end
+
 local function is_internal_runtime_path(path)
   -- Neovim owns this private, process-scoped directory. Plugins use it for
   -- generated previews and result buffers that do not represent a workspace.
   -- `normalize()` resolves existing symlinks so a link escaping the runtime
   -- directory does not inherit this exception.
-  return is_within(path, normalize(vim.fn.stdpath("run")))
+  -- `tempname()` may point at a not-yet-created file through macOS's `/var`
+  -- symlink, so resolve both lexical paths before applying the boundary.
+  return is_within(
+    vim.fn.resolve(path),
+    vim.fn.resolve(vim.fn.stdpath("run"))
+  )
 end
 
 local function normalize_metadata_path(value, relative_to)
@@ -409,10 +425,25 @@ local function register_buffer_boundary()
         end
       end
       if testing then return end
-      if is_internal_runtime_path(fullpath) then return end
       local current_root = M.current_root()
+      if is_internal_runtime_path(fullpath) then
+        vim.b[args.buf].workspace_security_root = current_root
+        vim.b[args.buf].workspace_security_internal = true
+        return
+      end
       if M.is_git_editor_artifact(fullpath, current_root) then
         protect_git_editor_artifact(args.buf)
+        return
+      end
+      local personal_root = configured_personal_root()
+      if personal_root
+        and M.is_trusted(current_root)
+        and M.is_root_trusted(personal_root)
+        and is_within(fullpath, personal_root)
+      then
+        vim.b[args.buf].workspace_security_root = current_root
+        vim.b[args.buf].workspace_security_personal = true
+        vim.b[args.buf].workspace_security_personal_root = personal_root
         return
       end
       local target_root = M.workspace_for_path(fullpath, current_root)
@@ -432,6 +463,26 @@ local function register_buffer_boundary()
             open_nested_nvim(args.buf, source, fullpath, target_root)
           end,
         })
+      end
+    end,
+  })
+
+  vim.api.nvim_create_autocmd("BufEnter", {
+    group = vim.api.nvim_create_augroup("WorkspaceSecurityPersonal", { clear = true }),
+    callback = function(args)
+      if vim.b[args.buf].workspace_security_personal == true and M.is_trusted() then
+        -- Orgmode updates a destination file through a hidden, focusable=false
+        -- window. Keep that buffer owned by the personal notes workspace;
+        -- rebinding it to the project tab would make inbox.org leak into the
+        -- project's Bufferline after capture/refile.
+        if vim.b[args.buf].org_tmp_edit_window == true then
+          local personal_root = vim.b[args.buf].workspace_security_personal_root
+          if type(personal_root) == "string" and personal_root ~= "" then
+            vim.b[args.buf].workspace_security_root = personal_root
+          end
+          return
+        end
+        vim.b[args.buf].workspace_security_root = M.current_root()
       end
     end,
   })
@@ -528,6 +579,11 @@ end
 function M.current_root()
   local ok, tabs = pcall(require, "core.workspace_tabs")
   return ok and tabs.root() or M.root
+end
+
+---@return string|nil
+function M.personal_root()
+  return configured_personal_root()
 end
 
 ---@param root? string

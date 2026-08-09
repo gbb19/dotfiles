@@ -69,6 +69,8 @@ The suite currently covers:
   switching, `<leader>rk` cancellation, and `<leader>bd` result deletion.
 - Native LSP configuration, Mason server-name validity, SQL completion context,
   and cross-buffer completion-cache isolation.
+- Orgmode loader idempotency, workspace-safe entrypoint mappings, and Org
+  completion configuration.
 - Kulala options, HTTP-buffer keymaps, public/private environment inheritance,
   nearest-subdirectory overrides, real `.http` file detection,
   `kulala-core-lsp` attachment, per-source result history, active-pane

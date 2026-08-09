@@ -22,6 +22,12 @@ updating parsers:
 Parser installation is not compiler-free. The portability check must verify
 these tools instead of assuming that all plugins use prebuilt binaries.
 
+## Orgmode
+
+Orgmode builds its bundled Org Tree-sitter grammar on first use. A C compiler
+and the standard build tools must therefore be available. Repair or reinstall
+the grammar from Neovim with `:Org install_treesitter_grammar`.
+
 ## Search and UI
 
 - ripgrep (`rg`): Snacks grep and live-grep.
