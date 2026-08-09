@@ -581,11 +581,6 @@ function M.current_root()
   return ok and tabs.root() or M.root
 end
 
----@return string|nil
-function M.personal_root()
-  return configured_personal_root()
-end
-
 ---@param root? string
 ---@return boolean
 function M.is_trusted(root)
@@ -608,7 +603,7 @@ end
 
 ---Admit one exact workspace root into this already-trusted Neovim process.
 ---@param root string
----@param opts? { persist?: boolean }
+---@param opts? { persist?: boolean, once?: boolean }
 ---@return boolean
 ---@return string|nil
 function M.admit_root(root, opts)

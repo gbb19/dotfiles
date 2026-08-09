@@ -2,7 +2,6 @@
 
 local M = {}
 local setup_done = false
-local admission_pending = false
 local utils = require("core.notify")
 -- Native :tabnew appends the Org tab after any Diffview transient tabs. Keep
 -- track of Org tabs so their close event can skip a transient tab selected by
@@ -29,9 +28,10 @@ local function is_within(path, root)
     and not relative:match("^%.%.[/\\]")
 end
 
+---@param callback fun(root: string)
 local function admit_org_root(callback)
   local security = require("core.workspace_security")
-  local root = org_directory()
+  local root = normalize(org_directory())
 
   if vim.fn.isdirectory(root) ~= 1 then
     notify("orgmode_directory_missing", root)
@@ -41,41 +41,17 @@ local function admit_org_root(callback)
     notify("workspace_action_blocked", "Orgmode is blocked in Workspace Safe Mode")
     return
   end
-  if admission_pending then return end
 
-  local function continue_open()
-    if not security.is_root_trusted(root) then
-      local admitted, admission_error = security.admit_root(root, { once = true })
-      if not admitted then
-        notify("orgmode_workspace_admit_failed", tostring(admission_error))
-        return
-      end
+  -- Persistent trust makes a root eligible, but opening a workspace tab also
+  -- requires it to be admitted into this Neovim process.
+  if not security.is_trusted(root) then
+    local admitted, admission_error = security.admit_root(root, { once = true })
+    if not admitted then
+      notify("orgmode_workspace_admit_failed", tostring(admission_error))
+      return
     end
-    if callback then callback(root) end
   end
-
-  if security.is_root_trusted(root) then
-    continue_open()
-    return
-  end
-
-  -- ORG_DIRECTORY is an explicit user configuration and is already handled
-  -- as a personal notes root by workspace security. Once the active project
-  -- itself is trusted, admit this configured root for the current session
-  -- without adding another prompt to every Org entry point.
-  local personal_root = type(security.personal_root) == "function" and security.personal_root() or nil
-  if security.is_trusted() and personal_root == root then
-    continue_open()
-    return
-  end
-
-  admission_pending = true
-  vim.ui.select({ "Open Org workspace", "Cancel" }, {
-    prompt = "Trust configured Org directory for this Neovim process?",
-  }, function(choice)
-    admission_pending = false
-    if choice == "Open Org workspace" then continue_open() end
-  end)
+  callback(root)
 end
 
 local function ensure_then(callback, bufnr)
@@ -128,23 +104,35 @@ function M.open_file(path)
 
   local tabs = require("core.workspace_tabs")
   local security = require("core.workspace_security")
+  if not security.is_trusted(root) then return false, "target workspace is not trusted" end
+
+  local source = vim.api.nvim_get_current_tabpage()
   local target = tabs.find(root)
+  local created
   local ok, err = pcall(function()
     if target then
       vim.api.nvim_set_current_tabpage(target)
     else
       vim.cmd("tabnew")
       target = vim.api.nvim_get_current_tabpage()
+      created = target
     end
 
     -- Give the native tab its own workspace identity before opening the file.
     -- Bufferline then keeps Org buffers out of the project tab's buffer list.
     local changed, cwd_error = security.set_tab_dir(root, root)
     if not changed then error(cwd_error) end
-    vim.cmd("edit " .. vim.fn.fnameescape(path))
+    vim.cmd.edit(vim.fn.fnameescape(path))
     org_tabs[vim.api.nvim_tabpage_get_number(target)] = true
   end)
-  if not ok then return false, tostring(err) end
+  if not ok then
+    if created and vim.api.nvim_tabpage_is_valid(created) then
+      pcall(vim.api.nvim_set_current_tabpage, created)
+      pcall(vim.cmd, "tabclose!")
+    end
+    if vim.api.nvim_tabpage_is_valid(source) then pcall(vim.api.nvim_set_current_tabpage, source) end
+    return false, tostring(err)
+  end
   return true, nil
 end
 

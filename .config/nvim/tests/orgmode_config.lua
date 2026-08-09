@@ -58,10 +58,14 @@ vim.fn.mkdir(org_root, "p")
 vim.fn.writefile({}, vim.fs.joinpath(org_root, "inbox.org"))
 vim.env.ORG_DIRECTORY = org_root
 local security = require("core.workspace_security")
-security.admit_root(org_root, { once = true })
+check(
+  security.is_root_trusted(org_root) and not security.is_trusted(org_root),
+  "the Org regression fixture should be eligible for trust but not admitted yet"
+)
 local source_tab = vim.api.nvim_get_current_tabpage()
 local tabs_before = #vim.api.nvim_list_tabpages()
 require("plugins.orgmode.workspace").open()
+check(security.is_trusted(org_root), "opening Org should admit its eligible root into this process")
 check(#vim.api.nvim_list_tabpages() == tabs_before + 1, "opening Org should create one native tab")
 check(
   require("core.workspace_tabs").root() == vim.uv.fs_realpath(org_root),
