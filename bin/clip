@@ -1,7 +1,8 @@
 #!/usr/bin/env zsh
-local input=$(base64 -w 0)
-if [ -n "$TMUX" ]; then
-  printf "\033Ptmux;\033\033]52;c;%s\a\033\\" "$input"
-else
-  printf "\033]52;c;%s\a" "$input"
-fi
+
+local input
+input=$(base64 | tr -d '\r\n') || exit 1
+
+# Send raw OSC 52. tmux forwards it with set-clipboard on, while
+# Neovim's :terminal handles it directly.
+printf '\033]52;c;%s\a' "$input"
