@@ -499,6 +499,25 @@ check(
   "query header with variable definition should produce header context, not JSON variable context"
 )
 
+local header_completion_done, header_completion_items = false, nil
+graphql.cached_request(variables, 2, 40, function(items)
+  header_completion_items = items
+  header_completion_done = true
+end)
+check(
+  vim.wait(1000, function() return header_completion_done end),
+  "GraphQL variable-definition completion should finish"
+)
+local header_completion_labels = vim.tbl_map(function(item) return item.label end, header_completion_items or {})
+check(
+  vim.tbl_contains(header_completion_labels, "DailyMachineRefillFilter"),
+  "GraphQL variable-definition completion should include input object types"
+)
+check(
+  not vim.tbl_contains(header_completion_labels, "dailyFrequentFailureCauses"),
+  "GraphQL variable-definition completion must not return root selection fields"
+)
+
 local variable_lines_top, _, variable_context_top = graphql.build_probe(variables, 8, 2)
 check(type(variable_lines_top) == "table", "JSON variables top level position should produce probe")
 check(

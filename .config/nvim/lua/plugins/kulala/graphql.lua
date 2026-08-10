@@ -1117,8 +1117,17 @@ function M.cached_request(bufnr, row, col, callback)
       callback(nil)
       return
     end
-    callback(context.is_json_variable and cached_variable_items(context, bufnr)
-      or cached_selection_items(context, bufnr))
+    if context.is_json_variable then
+      callback(cached_variable_items(context, bufnr))
+    elseif context.is_header then
+      -- A variable definition such as `$input: ` needs named GraphQL types,
+      -- not fields from the operation's root selection. Returning root fields
+      -- here makes the async provider stop before kulala-core can enrich the
+      -- header with type names.
+      callback(cached_type_names(bufnr))
+    else
+      callback(cached_selection_items(context, bufnr))
+    end
   end
 
   if not context or not endpoint then
