@@ -41,7 +41,10 @@ local function open(source)
         require("plugins.snacks.resume").clear({ "files", "grep" })
         notify("git_commit_checked_out", vim.trim(commit):sub(1, 12))
         require("plugins.snacks.dashboard_git").refresh_if_visible()
-        vim.cmd.checktime()
+        -- A checked-out commit may delete the currently open file. Suppress
+        -- E211 from checktime so the next keypress is not trapped by a
+        -- file-change error prompt.
+        pcall(vim.cmd, "silent! checktime")
         local lualine_ok, lualine = pcall(require, "lualine")
         if lualine_ok then pcall(lualine.refresh) end
       end)

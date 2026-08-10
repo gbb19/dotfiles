@@ -27,7 +27,11 @@ vim.api.nvim_create_user_command("DiffviewResetBase", function()
 end, {})
 
 vim.keymap.set("n", "<leader>gD", function()
-  with_actions(function(module) module.open_command("DiffviewOpen") end)
+  -- Do not enumerate untracked directories here. Large generated folders
+  -- (for example package stores or seed data) can make the status scan look
+  -- like Neovim has frozen. Use an explicit path or `:DiffviewOpen -u` when
+  -- untracked files are intentionally needed.
+  with_actions(function(module) module.open_command("DiffviewOpen -uno") end)
 end, { desc = "Open Git Diffview" })
 
 vim.keymap.set("n", "<leader>gx", function()

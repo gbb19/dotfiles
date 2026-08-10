@@ -5,6 +5,13 @@ vim.pack.add({ "https://github.com/sindrets/diffview.nvim" })
 
 local diffview_ok, diffview = pcall(require, "diffview")
 if diffview_ok then
+  -- Diffview initializes its logger during require(). Keep the log inside the
+  -- config workspace because some managed environments deny writes to the
+  -- conventional stdpath("cache") even when the Neovim config is writable.
+  if DiffviewGlobal and DiffviewGlobal.logger then
+    DiffviewGlobal.logger.outfile = vim.fs.joinpath(vim.fn.stdpath("config"), "diffview.log")
+  end
+
   local utils = require("core.notify")
   local actions = require("diffview.actions")
   local review = require("plugins.diffview.review")
@@ -284,6 +291,7 @@ if diffview_ok then
 
     hooks = {
       view_opened = function(view)
+        require("plugins.diffview.actions").attach_progress(view)
         local tabs = require("core.workspace_tabs")
         if not tabs.is_transient(view.tabpage) then
           local lib_ok, lib = pcall(require, "diffview.lib")
