@@ -55,8 +55,8 @@ if ok then
   vim.keymap.set("n", "<leader>gs", function() gitsigns.stage_hunk() end, { desc = "Stage Hunk" })
   vim.keymap.set("n", "<leader>gR", function() gitsigns.reset_buffer() end, { desc = "Reset Buffer" })
   vim.keymap.set("n", "<leader>gb", function() gitsigns.blame_line({ full = true }) end, { desc = "Blame Line" })
-  vim.keymap.set("n", "<leader>gl", function() Snacks.picker.git_log_line() end, { desc = "Git Log (Current Line)" })
-  vim.keymap.set("n", "<leader>gL", function() Snacks.picker.git_log_file() end, { desc = "Git Log (Current File)" })
+  vim.keymap.set("n", "<leader>gl", function() require("plugins.snacks.git_log").open_line() end, { desc = "Git Log (Current Line)" })
+  vim.keymap.set("n", "<leader>gL", function() require("plugins.snacks.git_log").open_file() end, { desc = "Git Log (Current File)" })
   -- Toggle diff split and clean up native diff mode options automatically
   local function toggle_diff()
     if vim.wo.diff then

@@ -298,6 +298,46 @@ function M.create_async(name, base, root, callback)
   return true
 end
 
+---Detach HEAD at a commit from the current worktree.
+---@param commit string
+---@param root string
+---@param callback fun(ok: boolean, error?: string, commit?: string)
+---@return boolean started
+function M.checkout_commit_async(commit, root, callback)
+  commit = vim.trim(commit or "")
+  if commit == "" then return reject(callback, "select a commit first") end
+  if has_modified_buffers() then
+    return reject(callback, "save or discard modified buffers before checking out a commit")
+  end
+
+  git_async({ "status", "--porcelain", "--untracked-files=normal" }, root, function(status)
+    if status.code ~= 0 then
+      callback(false, result_error(status))
+      return
+    end
+    if vim.trim(status.stdout or "") ~= "" then
+      callback(false, "current worktree has uncommitted changes")
+      return
+    end
+
+    git_async({ "rev-parse", "--verify", commit .. "^{commit}" }, root, function(resolve)
+      if resolve.code ~= 0 then
+        callback(false, result_error(resolve))
+        return
+      end
+      local resolved = vim.trim(resolve.stdout or "")
+      git_async({ "switch", "--detach", resolved }, root, function(result)
+        if result.code ~= 0 then
+          callback(false, result_error(result))
+          return
+        end
+        callback(true, nil, resolved)
+      end)
+    end)
+  end)
+  return true
+end
+
 ---Rename a local branch, excluding branches attached to another worktree.
 ---@param branch CoreGitBranch
 ---@param name string
