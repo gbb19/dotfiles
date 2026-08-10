@@ -38,6 +38,7 @@ local modules = {
   "plugins.diffview.review",
   "core.commands",
   "core.autocmds",
+  "core.external",
   "core.files",
   "core.notify",
   "core.project_config",

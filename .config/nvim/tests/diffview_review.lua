@@ -226,6 +226,29 @@ check(diffview_tab ~= source_tab, "Diffview should retain its native child tab")
 check(workspace_tabs.is_transient(diffview_tab), "a real Diffview tab should be transient")
 check(workspace_tabs.parent(diffview_tab) == source_tab, "a real Diffview tab should retain its source")
 check(workspace_tabs.root(diffview_tab) == source_root, "a real Diffview tab should inherit its root")
+local diffview_actions_module = require("plugins.diffview.actions")
+check(diffview_actions_module.close(), "closing Diffview from its child tab should succeed")
+check(
+  vim.wait(1000, function() return not vim.api.nvim_tabpage_is_valid(diffview_tab) end, 20),
+  "closing Diffview should remove its transient child tab"
+)
+check(
+  vim.api.nvim_get_current_tabpage() == source_tab,
+  "closing Diffview should return focus to its source workspace tab"
+)
+
+diffview_actions_module.open_command("DiffviewOpen")
+local reopened_diffview_tab = vim.api.nvim_get_current_tabpage()
+vim.api.nvim_set_current_tabpage(source_tab)
+check(diffview_actions_module.close(), "closing Diffview from its parent tab should succeed")
+check(
+  vim.wait(1000, function() return not vim.api.nvim_tabpage_is_valid(reopened_diffview_tab) end, 20),
+  "closing from the parent should still remove its transient Diffview tab"
+)
+check(
+  vim.api.nvim_get_current_tabpage() == source_tab,
+  "closing from the parent should keep focus on the source workspace tab"
+)
 vim.cmd("tabnew")
 local survivor_tab = vim.api.nvim_get_current_tabpage()
 vim.api.nvim_set_current_tabpage(source_tab)

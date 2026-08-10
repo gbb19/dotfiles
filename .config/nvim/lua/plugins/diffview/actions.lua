@@ -55,13 +55,43 @@ function M.close()
     return
   end
 
+  local tabs = require("core.workspace_tabs")
+  local current = vim.api.nvim_get_current_tabpage()
+  local target
+  if tabs.is_transient(current) and tabs.kind(current) == "diffview" then
+    target = current
+  else
+    -- `<leader>gx` is global.  If it is pressed from the parent worktab,
+    -- close that worktab's child instead of leaving the user on the parent
+    -- while the Diffview tab remains alive.
+    local workspace = tabs.effective_workspace_tab(current)
+    target = workspace and find_tab(tabs.root(workspace)) or nil
+  end
+  if not target then return false end
+
+  local parent = tabs.parent(target) or tabs.effective_workspace_tab(target)
+  if current ~= target then vim.api.nvim_set_current_tabpage(target) end
+
   require("plugins.diffview")
   local ok, err = pcall(vim.cmd, "DiffviewClose")
   if not ok then
     utils.notify("diffview_action_failed", err)
-    return
+    if vim.api.nvim_tabpage_is_valid(current) then vim.api.nvim_set_current_tabpage(current) end
+    return false
   end
   branch_cache[cache_key()] = nil
+
+  -- Diffview owns the child tab and normally removes it synchronously.  The
+  -- scheduled focus makes the contract explicit and also handles versions
+  -- that finish tab cleanup on the next event-loop turn.
+  if parent and vim.api.nvim_tabpage_is_valid(parent) then
+    vim.schedule(function()
+      if vim.api.nvim_tabpage_is_valid(parent) then
+        vim.api.nvim_set_current_tabpage(parent)
+      end
+    end)
+  end
+  return true
 end
 
 function M.reset_base()

@@ -32,7 +32,16 @@ if oil_ok then
       ["`"] = "actions.cd",
       ["~"] = "actions.tcd",
       ["gs"] = "actions.change_sort",
-      ["gx"] = "actions.open_external",
+      ["gx"] = function()
+        local entry = oil.get_cursor_entry()
+        local dir = oil.get_current_dir()
+        if not entry or not dir then return end
+
+        local ok, err = require("core.external").open(dir .. entry.name)
+        if not ok then
+          vim.notify("Could not open externally: " .. tostring(err), vim.log.levels.ERROR)
+        end
+      end,
       ["g."] = "actions.toggle_hidden",
       ["g\\"] = "actions.toggle_trash",
     },
