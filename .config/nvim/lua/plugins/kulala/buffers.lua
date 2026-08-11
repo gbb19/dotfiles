@@ -227,10 +227,13 @@ function M.setup_buffer(bufnr)
     blink.show({ providers = providers })
   end
 
-  -- Some terminals encode Ctrl-Space as Ctrl-@. Define both spellings
-  -- buffer-locally so manual HTTP completion never depends on the global
-  -- preset or terminal normalization.
+  -- Some terminals encode Ctrl-Space as Ctrl-@, <C-Space>, or <C-space>.
+  -- Define all spellings buffer-locally so manual HTTP completion never depends
+  -- on the global preset or terminal normalization.
   vim.keymap.set("i", "<C-Space>", show_completion, vim.tbl_extend("force", opts, {
+    desc = "Kulala: Show Completion",
+  }))
+  vim.keymap.set("i", "<C-space>", show_completion, vim.tbl_extend("force", opts, {
     desc = "Kulala: Show Completion",
   }))
   vim.keymap.set("i", "<C-@>", show_completion, vim.tbl_extend("force", opts, {

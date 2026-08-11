@@ -130,8 +130,12 @@ local completion = require("plugins.lsp.completion")
 local blink_config = require("blink.cmp.config")
 check(
   type(blink_config.keymap["<C-@>"]) == "table"
-    and blink_config.keymap["<C-@>"][1] == "show",
-  "Blink should support Ctrl-@ as the terminal encoding of Ctrl-Space"
+    and blink_config.keymap["<C-@>"][1] == "show"
+    and type(blink_config.keymap["<C-space>"]) == "table"
+    and blink_config.keymap["<C-space>"][1] == "show"
+    and type(blink_config.keymap["<C-Space>"]) == "table"
+    and blink_config.keymap["<C-Space>"][1] == "show",
+  "Blink should support all terminal encodings of Ctrl-Space (<C-@>, <C-space>, <C-Space>)"
 )
 check(
   vim.deep_equal(blink_config.sources.per_filetype.org, { "orgmode", "buffer" }),
