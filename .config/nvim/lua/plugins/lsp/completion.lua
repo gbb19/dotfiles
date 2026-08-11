@@ -43,11 +43,7 @@ local function is_http_context(context)
 end
 
 local function should_auto_show_kulala(context, items)
-  if not is_http_context(context) then return false end
-  return vim.iter(items or {}):any(function(item)
-    return item.source_id == "kulala_graphql"
-      or (item.source_id == "lsp" and item.client_name == "kulala-core-lsp")
-  end)
+  return false
 end
 
 function M.detect_sql_context(bufnr, row, col, line)

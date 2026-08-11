@@ -165,16 +165,16 @@ check(
   "Kulala's HTTP LSP completion should bypass Blink's synchronous timeout"
 )
 check(
-  blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
+  not blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
     { source_id = "lsp", client_name = "kulala-core-lsp" },
   }),
-  "late Kulala LSP results should reopen the HTTP completion menu"
+  "HTTP completion should remain manual unless triggered with Ctrl-Space"
 )
 check(
-  blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
+  not blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
     { source_id = "kulala_graphql" },
   }),
-  "late Kulala GraphQL results should reopen the HTTP completion menu"
+  "Kulala GraphQL completion should remain manual unless triggered with Ctrl-Space"
 )
 check(
   not blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
