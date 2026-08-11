@@ -45,6 +45,42 @@ local function lsp_fallback(method)
   return false
 end
 
+local function jump_to_item(item)
+  require("core.layout").jump_to_normal_window()
+  vim.cmd("normal! m'")
+  vim.cmd("edit " .. vim.fn.fnameescape(item.filename))
+  vim.api.nvim_win_set_cursor(0, { item.lnum, math.max(0, (item.col or 1) - 1) })
+end
+
+local function show_results(items, title)
+  if #items == 1 then
+    jump_to_item(items[1])
+    return
+  end
+  local ok, snacks = pcall(require, "snacks")
+  if not ok or not snacks.picker then
+    search.quickfix(items, title)
+    return
+  end
+  local picker_items = {}
+  for _, item in ipairs(items) do
+    picker_items[#picker_items + 1] = {
+      text = item.text or "",
+      file = item.filename,
+      pos = { item.lnum, math.max(0, (item.col or 1) - 1) },
+    }
+  end
+  snacks.picker({
+    title = title or "GraphQL Search",
+    items = picker_items,
+    format = "file",
+    confirm = function(picker, picked)
+      picker:close()
+      if picked then jump_to_item({ filename = picked.file, lnum = picked.pos[1], col = picked.pos[2] + 1 }) end
+    end,
+  })
+end
+
 local function run_search(pattern, search_opts, title, fallback)
   search_opts = vim.tbl_extend("force", { bufnr = bufnr, pattern = pattern }, search_opts or {})
   search.search(search_opts, function(items, error)
@@ -64,7 +100,7 @@ local function run_search(pattern, search_opts, title, fallback)
       end
       return
     end
-    search.quickfix(items, title)
+    show_results(items, title)
   end)
 end
 
