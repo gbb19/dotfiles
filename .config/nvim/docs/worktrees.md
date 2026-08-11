@@ -32,7 +32,7 @@ checkout/create/rename operations and after focus, shell, or directory changes.
 |---|---|
 | `<CR>` | Attach the selected worktree to the current tab without restarting |
 | `<C-t>` | Open or focus the selected worktree in a tab-local `tcd` workspace |
-| `<C-a>` | Add menu: existing branch or new branch + worktree |
+| `<C-a>` | Fetch remotes, then add an existing/new branch worktree |
 | `<C-e>` | Remove a clean, inactive worktree; keep its branch |
 | `<C-o>` | Restart in the selected worktree and restore that directory's session once |
 | `<C-x>` | Maintenance menu: fetch remotes or preview prune |
@@ -212,7 +212,7 @@ management:
 
 | Key | Branch action |
 |---|---|
-| `<C-a>` | Create and checkout a branch from the selected local/remote base |
+| `<C-a>` | Fetch remotes, then create and checkout from the selected base |
 | `<C-e>` | Rename the selected local branch |
 | `<C-o>` | Recover a local branch from an archived deletion tag |
 | `<C-x>` | Delete an unattached local branch; archive before any forced deletion |
@@ -223,6 +223,9 @@ Creation validates the new ref name, rechecks loaded modified buffers and
 remote base creates a local tracking branch. Pressing `<CR>` on a remote-only
 branch does the same automatically, using the remote branch name without its
 remote prefix (for example, `origin/feature/api` becomes local `feature/api`).
+Both pickers run `git fetch --all --prune` before opening their `<C-a>` creation
+flow. If the branch picker already has its automatic opening fetch in flight,
+`<C-a>` waits for that request instead of starting a duplicate fetch.
 Rename excludes remote-tracking branches and branches attached to another
 worktree. Delete requires explicit confirmation and excludes
 current/attached/remote branches. It first uses `git branch -d`. If Git reports

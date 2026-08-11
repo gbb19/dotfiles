@@ -484,8 +484,10 @@ local ok, err = xpcall(function()
   local original_picker = Snacks.picker
   local original_branch_fetch = worktrees.fetch_async
   local picker_fetch_called = false
-  worktrees.fetch_async = function()
+  local picker_fetch_callback
+  worktrees.fetch_async = function(_, callback)
     picker_fetch_called = true
+    picker_fetch_callback = callback
     return {}
   end
   Snacks.picker = function(config)
@@ -494,7 +496,6 @@ local ok, err = xpcall(function()
   end
   local picker_opened, opened_picker = pcall(branch_picker.open)
   Snacks.picker = original_picker
-  worktrees.fetch_async = original_branch_fetch
   check(picker_opened, "Git branch picker should open: " .. tostring(opened_picker))
   check(opened_picker == fake_picker and picker_config ~= nil, "Git branch picker should return its picker")
   check(picker_fetch_called, "Git branch picker should fetch remote refs when it opens")
@@ -529,6 +530,20 @@ local ok, err = xpcall(function()
     picker_config.win.input.keys["<M-a>"] == nil,
     "Git branch picker should not require a custom Meta shortcut"
   )
+  local original_input = vim.ui.input
+  local create_prompt_opened = false
+  vim.ui.input = function() create_prompt_opened = true end
+  picker_config.actions.git_branch_create.action(fake_picker, {
+    branch = "main",
+    is_remote = false,
+    cwd = temp_root,
+  })
+  check(not create_prompt_opened, "branch creation should wait for the opening fetch")
+  check(type(picker_fetch_callback) == "function", "branch creation should reuse the in-flight fetch")
+  picker_fetch_callback(true, nil)
+  check(create_prompt_opened, "branch creation should continue after fetch succeeds")
+  vim.ui.input = original_input
+  worktrees.fetch_async = original_branch_fetch
   local function formatted_text(item)
     local chunks = picker_config.format(item)
     return table.concat(vim.tbl_map(function(chunk) return chunk[1] end, chunks))
@@ -600,6 +615,7 @@ local ok, err = xpcall(function()
   local fake_worktree_picker = {
     closed = false,
     list = { update = function() end },
+    close = function(self) self.closed = true end,
   }
   Snacks.picker = function(config)
     worktree_picker_config = config
@@ -647,6 +663,28 @@ local ok, err = xpcall(function()
       ("Worktree picker should not define custom Meta mapping %s"):format(key)
     )
   end
+  local original_worktree_fetch = worktrees.fetch_async
+  local original_context_async = worktrees.context_async
+  local original_select = vim.ui.select
+  local worktree_fetch_callback
+  local add_menu_opened = false
+  worktrees.fetch_async = function(_, callback)
+    worktree_fetch_callback = callback
+    return {}
+  end
+  worktrees.context_async = function(cwd, callback) callback(worktrees.context(cwd)) end
+  vim.ui.select = function() add_menu_opened = true end
+  worktree_picker_config.actions.worktree_add_menu.action(fake_worktree_picker)
+  check(not add_menu_opened, "worktree creation should fetch before opening its add menu")
+  check(type(worktree_fetch_callback) == "function", "worktree creation should start an automatic fetch")
+  worktree_fetch_callback(true, nil)
+  check(
+    vim.wait(1000, function() return add_menu_opened end, 20),
+    "worktree creation should open its add menu after refreshed Git context"
+  )
+  worktrees.fetch_async = original_worktree_fetch
+  worktrees.context_async = original_context_async
+  vim.ui.select = original_select
   local long_worktree = {
     path = vim.fs.joinpath(vim.fs.dirname(temp_root), "extremely-long-worktree-display-name"),
     branch = long_branch,

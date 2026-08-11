@@ -8,7 +8,7 @@ local dashboard_git = require("plugins.snacks.dashboard_git")
 
 local help_entries = {
   { key = "<CR>", desc = "Checkout branch or switch to its worktree" },
-  { key = "<C-a>", desc = "Create and checkout a new branch" },
+  { key = "<C-a>", desc = "Fetch, then create and checkout a new branch" },
   { key = "<C-e>", desc = "Rename the selected local branch" },
   { key = "<C-o>", desc = "Recover an archived local branch" },
   { key = "<C-r>", desc = "Fetch remotes and refresh status" },
@@ -41,6 +41,7 @@ function M.open(picker_opts)
   local refresh_generation = 0
   local operation_running = false
   local fetch_running = false
+  local fetch_waiters = {}
   local picker
 
   local function mark_loading()
@@ -83,21 +84,29 @@ function M.open(picker_opts)
     end)
   end
 
-  local function fetch_and_refresh()
+  local function fetch_and_refresh(callback)
+    if callback then fetch_waiters[#fetch_waiters + 1] = callback end
     if fetch_running then return end
     if not worktree_context then
       refresh_local()
+      local waiters = fetch_waiters
+      fetch_waiters = {}
+      for _, waiter in ipairs(waiters) do waiter(false) end
       return
     end
     fetch_running = true
     worktrees.fetch_async(worktree_context, function(ok, err)
       fetch_running = false
+      local waiters = fetch_waiters
+      fetch_waiters = {}
       if not picker or picker.closed then return end
       if not ok then
         notify("git_branch_fetch_failed", err)
+        for _, waiter in ipairs(waiters) do waiter(false) end
         return
       end
       refresh_local()
+      for _, waiter in ipairs(waiters) do waiter(true) end
     end)
   end
 
@@ -399,8 +408,12 @@ function M.open(picker_opts)
       end,
       actions = {
         git_branch_create = {
-          desc = "Branch · Create and checkout from selection",
-          action = function(_, item) create_branch(item) end,
+          desc = "Branch · Fetch, then create and checkout from selection",
+          action = function(_, item)
+            fetch_and_refresh(function(fetched)
+              if fetched and picker and not picker.closed then create_branch(item) end
+            end)
+          end,
         },
         git_branch_rename = {
           desc = "Branch · Rename selected local branch",
@@ -416,7 +429,7 @@ function M.open(picker_opts)
         },
         git_branches_refresh = {
           desc = "Branch · Fetch remotes and refresh status",
-          action = fetch_and_refresh,
+          action = function() fetch_and_refresh() end,
         },
         git_branch_keymaps = {
           desc = "Branch · Toggle contextual keymap help",
@@ -442,6 +455,7 @@ function M.open(picker_opts)
   local configured_on_close = config.on_close
   config.on_close = function(closed_picker)
     refresh_generation = refresh_generation + 1
+    fetch_waiters = {}
     cancel_status()
     git_help.close(closed_picker)
     if configured_on_close then configured_on_close(closed_picker) end

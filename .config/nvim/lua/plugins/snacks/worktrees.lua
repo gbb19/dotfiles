@@ -7,7 +7,7 @@ local git_help = require("plugins.snacks.git_help")
 local help_entries = {
   { key = "<CR>", desc = "Attach to the selected worktree in the current tab" },
   { key = "<C-t>", desc = "Open or focus the worktree in a tcd tab" },
-  { key = "<C-a>", desc = "Add an existing or new branch worktree" },
+  { key = "<C-a>", desc = "Fetch, then add an existing or new branch worktree" },
   { key = "<C-e>", desc = "Remove a clean inactive worktree" },
   { key = "<C-o>", desc = "Restart and restore the worktree session" },
   { key = "<C-r>", desc = "Refresh worktrees and status" },
@@ -463,6 +463,7 @@ function M.open()
   end
 
   local cancel_status = function() end
+  local add_fetch_running = false
   local picker
   for _, worktree in ipairs(context.worktrees) do worktree.status_loading = true end
 
@@ -509,6 +510,43 @@ function M.open()
           return
         end
         vim.schedule(choice.run)
+      end)
+    end)
+  end
+
+  local function fetch_before_add(active_picker)
+    if add_fetch_running then return end
+    add_fetch_running = true
+    local handle = start_progress("Fetching remotes before adding a worktree...")
+    if not handle then notify("git_worktree_fetching") end
+    core.fetch_async(context, function(ok, fetch_error)
+      if not ok then
+        add_fetch_running = false
+        finish_progress(handle, "Fetch failed")
+        notify("git_worktree_fetch_failed", fetch_error)
+        return
+      end
+      if not active_picker or active_picker.closed then
+        add_fetch_running = false
+        finish_progress(handle, "Remote branches refreshed")
+        return
+      end
+
+      core.context_async(context.cwd, function(refreshed, refresh_error)
+        add_fetch_running = false
+        if not active_picker or active_picker.closed then
+          finish_progress(handle, "Remote branches refreshed")
+          return
+        end
+        if not refreshed then
+          finish_progress(handle, "Refresh failed")
+          notify("git_worktree_fetch_failed", refresh_error)
+          return
+        end
+        context = refreshed
+        finish_progress(handle, "Remote branches refreshed")
+        if not handle then notify("git_worktree_fetched") end
+        add_menu(active_picker)
       end)
     end)
   end
@@ -607,8 +645,8 @@ function M.open()
     end,
     actions = {
       worktree_add_menu = {
-        desc = "Worktree · Add from existing or new branch",
-        action = function(active_picker) add_menu(active_picker) end,
+        desc = "Worktree · Fetch, then add from existing or new branch",
+        action = function(active_picker) fetch_before_add(active_picker) end,
       },
       worktree_maintenance_menu = {
         desc = "Worktree · Fetch remotes or preview prune",
