@@ -4,7 +4,7 @@ local states = {}
 
 local function current_state(cwd)
   cwd = vim.fs.normalize(cwd or vim.fn.getcwd())
-  states[cwd] = states[cwd] or { label = "", generation = 0 }
+  states[cwd] = states[cwd] or { label = "", branch = "", generation = 0 }
   return states[cwd], cwd
 end
 
@@ -40,10 +40,17 @@ function M.status()
   return current_state().label
 end
 
+---Return the cached branch for the active tab-local cwd.
+---@return string
+function M.branch()
+  return current_state().branch
+end
+
 ---Resolve worktree state asynchronously and refresh lualine when it changes.
 function M.refresh()
   if require("core.workspace_security").is_safe() then
-    current_state().label = ""
+    local state = current_state()
+    state.label, state.branch = "", ""
     return
   end
   local state, cwd = current_state()
@@ -61,16 +68,37 @@ function M.refresh()
   }, { cwd = cwd, text = true }, vim.schedule_wrap(function(result)
     if current_generation ~= state.generation then return end
 
-    local next_label = ""
+    local next_label, next_branch = "", ""
     if result.code == 0 then
       local lines = vim.split(vim.trim(result.stdout or ""), "\n", { plain = true })
-      if #lines >= 3 then next_label = M.format(lines[1], lines[2], lines[3]) end
+      if #lines >= 3 then
+        next_label = M.format(lines[1], lines[2], lines[3])
+        next_branch = lines[3]
+      end
     end
 
-    if next_label == state.label then return end
-    state.label = next_label
-    local ok, lualine = pcall(require, "lualine")
-    if ok then pcall(lualine.refresh) end
+    local function apply(branch)
+      if current_generation ~= state.generation then return end
+      if next_label == state.label and branch == state.branch then return end
+      state.label, state.branch = next_label, branch
+      local ok, lualine = pcall(require, "lualine")
+      if ok then pcall(lualine.refresh) end
+    end
+
+    if next_branch ~= "HEAD" then
+      apply(next_branch)
+      return
+    end
+
+    -- Match lualine's detached-HEAD behavior without relying on its global,
+    -- buffer-keyed branch cache.
+    vim.system(
+      { "git", "rev-parse", "--short", "HEAD" },
+      { cwd = cwd, text = true },
+      vim.schedule_wrap(function(head)
+        apply(head.code == 0 and vim.trim(head.stdout or "") or "HEAD")
+      end)
+    )
   end))
 end
 

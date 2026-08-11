@@ -110,7 +110,7 @@ local worktree_component = vim.iter(lualine_config.sections.lualine_b):find(func
   return type(component) == "table" and component[1] == worktree_statusline.status
 end)
 local branch_component = vim.iter(lualine_config.sections.lualine_b):find(function(component)
-  return type(component) == "table" and component[1] == "branch"
+  return type(component) == "table" and component[1] == worktree_statusline.branch
 end)
 check(
   worktree_component and branch_component and worktree_component.color == branch_component.color,
@@ -430,6 +430,10 @@ local ok, err = xpcall(function()
     "lualine should refresh to the linked worktree name after cwd changes"
   )
   check(
+    vim.wait(3000, function() return worktree_statusline.branch() == "feature/picker" end, 20),
+    "lualine should resolve the linked worktree branch from its tab-local cwd"
+  )
+  check(
     require("lualine").statusline(true):find("󰉋 picker01", 1, true) ~= nil,
     "linked worktree should render as a distinct folder component"
   )
@@ -437,6 +441,10 @@ local ok, err = xpcall(function()
   check(
     vim.wait(3000, function() return worktree_statusline.status() == "" end, 20),
     "returning to primary should remove the redundant worktree component"
+  )
+  check(
+    vim.wait(3000, function() return worktree_statusline.branch() == "main" end, 20),
+    "returning to primary should restore its branch in lualine"
   )
 
   -- Worktrees are now located at sibling level outside primary checkout directory

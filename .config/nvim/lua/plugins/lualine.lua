@@ -98,7 +98,7 @@ lualine.setup({
         cond = workspace_security.is_trusted,
       },
       {
-        "branch",
+        worktree_statusline.branch,
         icon = "",
         cond = workspace_security.is_trusted,
         fmt = function(branch) return worktree_statusline.compact_branch(branch) end,

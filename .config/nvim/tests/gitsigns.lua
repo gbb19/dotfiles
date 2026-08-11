@@ -19,6 +19,34 @@ local stale_entry = setmetatable({
 local stale_ok, stale_result = pcall(stale_entry.get_blame, stale_entry, 1, {})
 check(stale_ok and stale_result == nil, "missing checkout paths should produce no blame instead of asserting")
 
+local deleted_buf = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_delete(deleted_buf, { force = true })
+local deleted_entry = setmetatable({
+  bufnr = deleted_buf,
+  git_obj = { relpath = "tracked.lua" },
+  blame_valid = function() error("deleted entries should return before running blame") end,
+}, { __index = CacheEntry })
+local deleted_ok, deleted_result = pcall(deleted_entry.get_blame, deleted_entry, 1, {})
+check(
+  deleted_ok and deleted_result == nil,
+  "a blame callback queued before workspace attach should ignore its deleted buffer"
+)
+
+local racing_buf = vim.api.nvim_create_buf(false, true)
+local racing_entry = setmetatable({
+  bufnr = racing_buf,
+  git_obj = { relpath = "tracked.lua" },
+  blame_valid = function(self)
+    vim.api.nvim_buf_delete(self.bufnr, { force = true })
+    return vim.bo[self.bufnr].buftype == ""
+  end,
+}, { __index = CacheEntry })
+local racing_ok, racing_result = pcall(racing_entry.get_blame, racing_entry, 1, {})
+check(
+  racing_ok and racing_result == nil,
+  "a buffer deleted during an in-flight blame should be treated as stale"
+)
+
 local transitioning_entry = setmetatable({
   git_obj = { relpath = "tracked.lua" },
   blame_valid = function(self)
