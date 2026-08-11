@@ -22,13 +22,25 @@ local function lsp_supports(method)
   return false
 end
 
+local snacks_picker_map = {
+  definition = "lsp_definitions",
+  references = "lsp_references",
+}
+
 local function lsp_fallback(method)
-  if lsp_supports(method) then
-    if method == "hover" then
-      return pcall(function() vim.lsp.buf.hover({ border = "rounded" }) end)
-    elseif type(vim.lsp.buf[method]) == "function" then
-      return pcall(function() vim.lsp.buf[method]() end)
+  if not lsp_supports(method) then return false end
+  if method == "hover" then
+    return pcall(function() vim.lsp.buf.hover({ border = "rounded" }) end)
+  end
+  local picker_name = snacks_picker_map[method]
+  if picker_name then
+    local ok, snacks = pcall(require, "snacks")
+    if ok and snacks.picker and type(snacks.picker[picker_name]) == "function" then
+      return pcall(snacks.picker[picker_name])
     end
+  end
+  if type(vim.lsp.buf[method]) == "function" then
+    return pcall(function() vim.lsp.buf[method]() end)
   end
   return false
 end
