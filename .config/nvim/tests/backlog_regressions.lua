@@ -794,6 +794,29 @@ vim.fn.delete(search_root, "rf")
 local project = require("core.project")
 check(project.get_linters == nil and project.should_enable_lsp == nil, "unused project helpers should be removed")
 
+local gql_buf = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_buf_set_name(gql_buf, "/tmp/test_fallback.graphql")
+vim.api.nvim_buf_set_lines(gql_buf, 0, -1, false, { "type Query { unknownField: UnknownType }" })
+vim.api.nvim_set_current_buf(gql_buf)
+vim.bo[gql_buf].filetype = "graphql"
+
+local notified_key = nil
+local orig_notify = require("core.notify").notify
+require("core.notify").notify = function(key, custom_err, opts)
+  notified_key = key
+end
+
+local gd_map = vim.iter(vim.api.nvim_buf_get_keymap(gql_buf, "n")):find(function(map) return map.lhs == "gd" end)
+check(gd_map ~= nil, "graphql ftplugin should define gd mapping")
+
+vim.api.nvim_win_set_cursor(0, { 1, 20 })
+gd_map.callback()
+
+check(vim.wait(1000, function() return notified_key == "no_source_def" end, 20), "GraphQL gd fallback without LSP should notify no_source_def gracefully")
+require("core.notify").notify = orig_notify
+vim.api.nvim_buf_delete(gql_buf, { force = true })
+
+
 if #failures > 0 then
   io.stderr:write(("Backlog regression test failed (%d/%d):\n- %s\n"):format(
     #failures,

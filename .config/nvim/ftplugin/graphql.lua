@@ -1,23 +1,55 @@
 -- GraphQL navigation with one argv-based asynchronous search implementation.
 
 local search = require("core.graphql_search")
+local notify = require("core.notify")
 local bufnr = vim.api.nvim_get_current_buf()
 local opts = { buffer = bufnr, silent = true }
 
+local lsp_method_map = {
+  definition = "textDocument/definition",
+  references = "textDocument/references",
+  hover = "textDocument/hover",
+}
+
+local function lsp_supports(method)
+  local lsp_method = lsp_method_map[method] or method
+  local clients = vim.lsp.get_clients({ bufnr = bufnr })
+  for _, client in ipairs(clients) do
+    if client.supports_method(lsp_method, bufnr) then
+      return true
+    end
+  end
+  return false
+end
+
 local function lsp_fallback(method)
-  local ok = pcall(function() vim.lsp.buf[method]() end)
-  return ok
+  if lsp_supports(method) then
+    if method == "hover" then
+      return pcall(function() vim.lsp.buf.hover({ border = "rounded" }) end)
+    elseif type(vim.lsp.buf[method]) == "function" then
+      return pcall(function() vim.lsp.buf[method]() end)
+    end
+  end
+  return false
 end
 
 local function run_search(pattern, search_opts, title, fallback)
   search_opts = vim.tbl_extend("force", { bufnr = bufnr }, search_opts or {})
   search.search(search_opts, function(items, error)
     if error then
-      if fallback then fallback() else lsp_fallback("references") end
+      if fallback then
+        fallback()
+      elseif not lsp_fallback("references") then
+        notify.notify("no_source_def")
+      end
       return
     end
     if not items or #items == 0 then
-      if fallback then fallback() end
+      if fallback then
+        fallback()
+      elseif not lsp_fallback("references") then
+        notify.notify("no_source_def")
+      end
       return
     end
     search.quickfix(items, title)
@@ -31,7 +63,11 @@ vim.keymap.set("n", "gd", function()
     search.definition_pattern(cword),
     { glob = "*.graphql" },
     "GraphQL Definition: " .. cword,
-    function() lsp_fallback("definition") end
+    function()
+      if not lsp_fallback("definition") then
+        notify.notify("no_source_def")
+      end
+    end
   )
 end, vim.tbl_extend("force", opts, { desc = "Go to GraphQL Definition" }))
 
@@ -42,7 +78,11 @@ vim.keymap.set("n", "gr", function()
     search.reference_pattern(cword),
     { literal = true, word = true, glob = "*.graphql" },
     "GraphQL References: " .. cword,
-    function() lsp_fallback("references") end
+    function()
+      if not lsp_fallback("references") then
+        notify.notify("no_source_def")
+      end
+    end
   )
 end, vim.tbl_extend("force", opts, { desc = "Find GraphQL References" }))
 
@@ -62,7 +102,7 @@ vim.keymap.set("n", "K", function()
       return
     end
     if error or not items or not items[1] then
-      pcall(function() vim.lsp.buf.hover({ border = "rounded" }) end)
+      lsp_fallback("hover")
       return
     end
     local item = items[1]
@@ -74,12 +114,12 @@ vim.keymap.set("n", "K", function()
         return
       end
       if not content then
-        pcall(function() vim.lsp.buf.hover({ border = "rounded" }) end)
+        lsp_fallback("hover")
         return
       end
       local lines = search.extract_block(content, item.lnum)
       if #lines == 0 then
-        pcall(function() vim.lsp.buf.hover({ border = "rounded" }) end)
+        lsp_fallback("hover")
         return
       end
       vim.lsp.util.open_floating_preview(lines, "graphql", { border = "rounded" })
