@@ -46,7 +46,7 @@ local function lsp_fallback(method)
 end
 
 local function run_search(pattern, search_opts, title, fallback)
-  search_opts = vim.tbl_extend("force", { bufnr = bufnr }, search_opts or {})
+  search_opts = vim.tbl_extend("force", { bufnr = bufnr, pattern = pattern }, search_opts or {})
   search.search(search_opts, function(items, error)
     if error then
       if fallback then
