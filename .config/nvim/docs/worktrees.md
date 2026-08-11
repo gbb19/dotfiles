@@ -30,7 +30,7 @@ checkout/create/rename operations and after focus, shell, or directory changes.
 
 | Key | Action |
 |---|---|
-| `<CR>` | Restart Neovim in the selected worktree |
+| `<CR>` | Attach the selected worktree to the current tab without restarting |
 | `<C-t>` | Open or focus the selected worktree in a tab-local `tcd` workspace |
 | `<C-a>` | Add menu: existing branch or new branch + worktree |
 | `<C-e>` | Remove a clean, inactive worktree; keep its branch |
@@ -38,10 +38,16 @@ checkout/create/rename operations and after focus, shell, or directory changes.
 | `<C-x>` | Maintenance menu: fetch remotes or preview prune |
 | `<C-r>` | Refresh the worktree list and async status |
 
+`<CR>` keeps the current Neovim process and attaches the selected worktree to
+the current tab. The existing workspace is saved first, clean buffers are
+released, and the tab receives the target's canonical workspace root and `tcd`.
+Modified buffers, active terminal commands, pending Overseer tasks, and open
+transient child views block the attach. If the target is already open in another
+workspace tab, Neovim focuses that tab instead of creating a duplicate.
+
 `<C-t>` keeps the current Neovim process and opens the selected worktree in a
-native tab. The tab receives its own canonical workspace root and `tcd`, while
-the process-global cwd remains owned by the launch workspace. Selecting an
-already-open worktree focuses its existing tab instead of creating a duplicate.
+separate native tab. That tab receives its own canonical workspace root and
+`tcd`, while the process-global cwd remains owned by the launch workspace.
 The relative subdirectory preservation used by restart-based jumps also applies
 to worktree tabs. Use `]t` and `[t` to move to the next and previous native tab.
 When more than one tab is open, Bufferline shows named indicators such as
@@ -96,10 +102,11 @@ Transient plugin tabs are omitted from save-all and cannot be restored over a
 workspace tab accidentally.
 
 Linked worktrees retain independent trust identities. An unknown target asks
-for explicit process-only or persistent trust before its tab is created; Safe
-Mode never admits a worktree tab. Target project-local `.nvim.lua`, `.nvimrc`,
-or `.exrc` files are not executed inside the existing process. Use `<CR>` or
-`<C-o>` when the target must start with its own complete project configuration.
+for explicit process-only or persistent trust before it is attached or its tab
+is created; Safe Mode never admits a worktree tab. Target project-local
+`.nvim.lua`, `.nvimrc`, or `.exrc` files are not executed inside the existing
+process. Use `<C-o>` when the target must start with its own complete project
+configuration.
 
 Bufferline, the buffer picker, alternate-buffer navigation, and cached
 file/grep picker state are scoped to the active worktree tab. LSP and Gitsigns
@@ -111,12 +118,12 @@ another worktree tab as the replacement.
 
 The same workspace-session implementation owns both the launch workspace and
 auxiliary tabs. Each canonical root gets an independent JSON snapshot; exiting
-Neovim saves every trusted workspace tab, while opening a new worktree tab first
-saves the source workspace. Closing a tab wipes its unmodified hidden worktree
-buffers; modified buffers remain protected by the close guard. Restart-based
-`<CR>`/`<C-o>` actions still require an isolated workspace first, save the source
-root before cwd changes, and restore only into the restarted process's current
-tab when explicitly requested.
+Neovim saves every trusted workspace tab, while attaching or opening a new
+worktree tab first saves the source workspace. Closing or reattaching a tab
+wipes its unmodified hidden worktree buffers; modified buffers remain protected
+by the close guard. Restart-based `<C-o>` actions still require an isolated
+workspace first, save the source root before cwd changes, and restore only into
+the restarted process's current tab when explicitly requested.
 
 Creation, removal, fetch, prune, and per-worktree status run their Git pipelines
 asynchronously. Neovim remains responsive while Git validates refs, checks out
@@ -276,8 +283,10 @@ or child process.
 
 ### Next
 
-- [x] Open or focus a trusted worktree in a tab-local `tcd` workspace with
-  `<C-t>` while isolating buffers, picker state, and workspace-session ownership.
+- [x] Attach a trusted worktree to the current tab with `<CR>` without
+  restarting, while isolating buffers, picker state, and workspace-session ownership.
+- [x] Open or focus a trusted worktree in a separate tab-local `tcd` workspace
+  with `<C-t>`.
 - [x] Show dirty/ahead/behind status asynchronously in the picker.
 - [x] Add an explicit fetch action before creating from a remote branch.
 - [x] Add safe `git worktree prune` support with a preview.

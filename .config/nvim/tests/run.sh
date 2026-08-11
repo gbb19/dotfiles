@@ -38,6 +38,7 @@ for script in \
   tests/dashboard_git.lua \
   tests/worktrees.lua \
   tests/worktree_tabs.lua \
+  tests/worktree_attach.lua \
   tests/workspace_lsp.lua \
   tests/workspace_primary_dormancy.lua \
   tests/workspace_transient_tabs.lua \

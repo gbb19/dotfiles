@@ -5,7 +5,7 @@ local creating = {}
 local git_help = require("plugins.snacks.git_help")
 
 local help_entries = {
-  { key = "<CR>", desc = "Restart Neovim in the selected worktree" },
+  { key = "<CR>", desc = "Attach to the selected worktree in the current tab" },
   { key = "<C-t>", desc = "Open or focus the worktree in a tcd tab" },
   { key = "<C-a>", desc = "Add an existing or new branch worktree" },
   { key = "<C-e>", desc = "Remove a clean inactive worktree" },
@@ -66,7 +66,7 @@ local function jump(worktree, context, opts)
   if not ok then notify("git_worktree_jump_failed", err) end
 end
 
-local function open_tab(worktree, context)
+local function use_worktree(worktree, context, action, action_label)
   if not worktree then return end
   local core = require("core.git.worktrees")
   core.context_async(context.cwd, function(refreshed, refresh_error)
@@ -97,7 +97,7 @@ local function open_tab(worktree, context)
         notify("git_worktree_jump_failed", trust_error)
         return
       end
-      local opened, open_error = require("core.workspace_tabs").open(root, target)
+      local opened, open_error = action(root, target)
       if not opened then notify("git_worktree_jump_failed", open_error) end
     end
 
@@ -107,16 +107,28 @@ local function open_tab(worktree, context)
     end
 
     vim.ui.select({
-      { label = "Trust once & open tab", opts = { once = true } },
-      { label = "Always trust & open tab", opts = { persist = true } },
+      { label = "Trust once & " .. action_label, opts = { once = true } },
+      { label = "Always trust & " .. action_label, opts = { persist = true } },
       { label = "Cancel" },
     }, {
-      prompt = "Trust worktree before opening? · " .. vim.fn.fnamemodify(root, ":~"),
+      prompt = "Trust worktree before " .. action_label .. "? · " .. vim.fn.fnamemodify(root, ":~"),
       format_item = function(choice) return choice.label end,
     }, function(choice)
       if choice and choice.opts then admit_and_open(choice.opts) end
     end)
   end)
+end
+
+local function open_tab(worktree, context)
+  use_worktree(worktree, context, function(root, target)
+    return require("core.workspace_tabs").open(root, target)
+  end, "opening a separate tab")
+end
+
+local function attach_tab(worktree, context)
+  use_worktree(worktree, context, function(root, target)
+    return require("core.workspace_tabs").attach(root, target)
+  end, "attaching to the current tab")
 end
 
 local function with_worktree_name(context, callback)
@@ -590,7 +602,7 @@ function M.open()
     confirm = function(picker, item)
       picker:close()
       vim.schedule(function()
-        jump(item and item.worktree, context)
+        attach_tab(item and item.worktree, context)
       end)
     end,
     actions = {

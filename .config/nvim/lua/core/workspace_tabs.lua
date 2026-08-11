@@ -445,6 +445,20 @@ local function cleanup_closed_workspace_lsps()
   end
 end
 
+local function open_workspace_dashboard(placeholder, win)
+  -- Bufferline is normally file-lazy. Worktree tabs can be opened directly
+  -- from the dashboard, so load it here and restore the shared tabline.
+  pcall(require, "plugins.bufferline")
+  vim.o.showtabline = 2
+  local snacks_ok, snacks = pcall(require, "snacks")
+  if snacks_ok and snacks.dashboard and type(snacks.dashboard.open) == "function" then
+    -- A manual dashboard defaults to a floating window with a backdrop.
+    -- Reuse this tab's normal placeholder window instead so opening a file
+    -- cannot leave the placeholder exposed as a one-line split underneath.
+    snacks.dashboard.open({ buf = placeholder, win = win })
+  end
+end
+
 ---@param root string
 ---@param cwd string
 ---@param opts? { dashboard?: boolean }
@@ -479,21 +493,11 @@ function M.open(root, cwd, opts)
     local placeholder = vim.api.nvim_get_current_buf()
     vim.b[placeholder].workspace_security_root = root
     vim.b[placeholder].workspace_tab_placeholder = true
-    -- Bufferline is normally file-lazy. Worktree tabs can be opened directly
-    -- from the dashboard, so load it here and restore the shared tabline.
-    pcall(require, "plugins.bufferline")
-    vim.o.showtabline = 2
     if not set_tab_dir then error("workspace tab security is not initialized") end
     local changed_cwd, cwd_error = set_tab_dir(cwd, root)
     if not changed_cwd then error(cwd_error) end
     if not opts or opts.dashboard ~= false then
-      local snacks_ok, snacks = pcall(require, "snacks")
-      if snacks_ok and snacks.dashboard and type(snacks.dashboard.open) == "function" then
-        -- A manual dashboard defaults to a floating window with a backdrop.
-        -- Reuse this tab's normal placeholder window instead so opening a file
-        -- cannot leave the placeholder exposed as a one-line split underneath.
-        snacks.dashboard.open({ buf = placeholder, win = vim.api.nvim_get_current_win() })
-      end
+      open_workspace_dashboard(placeholder, vim.api.nvim_get_current_win())
     end
   end, debug.traceback)
   if not ok then
@@ -506,6 +510,103 @@ function M.open(root, cwd, opts)
   end
   changed()
   return true, nil, created
+end
+
+---Attach a trusted worktree to the current workspace tab without restarting.
+---@param root string
+---@param cwd string
+---@param opts? { dashboard?: boolean }
+---@return boolean
+---@return string|nil
+---@return integer|nil
+function M.attach(root, cwd, opts)
+  root, cwd = normalize(root), normalize(cwd)
+  if vim.fn.isdirectory(root) ~= 1 or vim.fn.isdirectory(cwd) ~= 1 then
+    return false, "target worktree directory does not exist", nil
+  end
+  if not set_tab_dir then return false, "workspace tab security is not initialized", nil end
+
+  local current = vim.api.nvim_get_current_tabpage()
+  if M.is_transient(current) then
+    return false, "cannot attach a worktree from a transient plugin view", nil
+  end
+
+  local existing = M.find(root)
+  if existing and existing ~= current then
+    vim.api.nvim_set_current_tabpage(existing)
+    local ok, err = set_tab_dir(cwd, root)
+    if not ok then return false, err, nil end
+    changed()
+    return true, nil, existing
+  end
+
+  if existing == current then
+    local ok, err = set_tab_dir(cwd, root)
+    if not ok then return false, err, nil end
+    changed()
+    return true, nil, current
+  end
+
+  local safe, safety_error = require("core.workspace_tab_close").guard(M, current, { quiet = true })
+  if not safe then return false, safety_error, nil end
+
+  -- Save the source root before changing the tab's workspace identity. This
+  -- is the same persistence boundary used when opening a separate tab.
+  local saved, save_error = require("core.workspace_session").save({ quiet = true })
+  if not saved then return false, tostring(save_error), nil end
+
+  local children_closed, child_error = M.close_transient_children(current)
+  if not children_closed then return false, child_error, nil end
+
+  local normal_windows = vim.tbl_filter(function(win)
+    return vim.api.nvim_win_get_config(win).relative == ""
+  end, vim.api.nvim_tabpage_list_wins(current))
+  local anchor = vim.api.nvim_get_current_win()
+  if vim.api.nvim_win_get_config(anchor).relative ~= "" then anchor = normal_windows[1] end
+  if not anchor then return false, "the current tab has no normal window", nil end
+
+  local old_root = M.root(current)
+  local old_cwd = M.cwd(current) or vim.fn.getcwd()
+  local old_buf = vim.api.nvim_win_get_buf(anchor)
+  local placeholder = vim.api.nvim_create_buf(true, false)
+  vim.b[placeholder].workspace_security_root = root
+  vim.b[placeholder].workspace_tab_placeholder = true
+
+  local ok, err = xpcall(function()
+    -- Replace the visible source buffer before registering the target root so
+    -- BufEnter cannot classify the placeholder as belonging to the old root.
+    vim.api.nvim_set_current_win(anchor)
+    vim.api.nvim_win_set_buf(anchor, placeholder)
+
+    local changed_cwd, cwd_error = set_tab_dir(cwd, root)
+    if not changed_cwd then error(cwd_error) end
+
+    for _, win in ipairs(normal_windows) do
+      if win ~= anchor and vim.api.nvim_win_is_valid(win) then
+        vim.api.nvim_win_close(win, true)
+      end
+    end
+    if not opts or opts.dashboard ~= false then open_workspace_dashboard(placeholder, anchor) end
+  end, debug.traceback)
+
+  if not ok then
+    if vim.api.nvim_win_is_valid(anchor) then
+      pcall(vim.api.nvim_set_current_win, anchor)
+      pcall(vim.api.nvim_win_set_buf, anchor, old_buf)
+    end
+    pcall(set_tab_dir, old_cwd, old_root)
+    if vim.api.nvim_buf_is_valid(placeholder) then pcall(vim.api.nvim_buf_delete, placeholder, { force = true }) end
+    return false, tostring(err), nil
+  end
+
+  cleanup_orphan_buffers()
+  if old_root and old_root ~= root then
+    pcall(require("core.workspace_lsp").stop_orphaned, old_root, {
+      root_active = function(candidate) return M.find(candidate) ~= nil end,
+    })
+  end
+  changed()
+  return true, nil, current
 end
 
 ---@param opts? { security?: table }
