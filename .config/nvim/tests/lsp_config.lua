@@ -83,6 +83,29 @@ for _, server in ipairs(languages.lsp_servers) do
   check(vim.lsp.config[server] ~= nil, "LSP server config missing: " .. server)
 end
 
+local vtsls_settings = require("plugins.lsp.servers.vtsls").settings
+for _, language in ipairs({ "typescript", "javascript" }) do
+  local hints = vtsls_settings[language].inlayHints
+  check(hints.parameterNames.enabled == "all", language .. " should show all parameter name hints")
+  check(
+    hints.parameterNames.suppressWhenArgumentMatchesName == false,
+    language .. " should show parameter hints when argument and parameter names match"
+  )
+  check(hints.parameterTypes.enabled == true, language .. " should show parameter type hints")
+  check(hints.variableTypes.enabled == true, language .. " should show variable type hints")
+  check(
+    hints.variableTypes.suppressWhenTypeMatchesName == false,
+    language .. " should show variable hints when variable and type names match"
+  )
+  check(hints.propertyDeclarationTypes.enabled == true, language .. " should show property type hints")
+  check(hints.functionLikeReturnTypes.enabled == true, language .. " should show function return type hints")
+end
+check(vtsls_settings.typescript.inlayHints.enumMemberValues.enabled == true, "TypeScript should show enum value hints")
+check(
+  vtsls_settings.javascript.inlayHints.enumMemberValues == nil,
+  "JavaScript should not configure unsupported enum member hints"
+)
+
 local diff_buf = vim.api.nvim_create_buf(false, false)
 vim.api.nvim_buf_set_name(diff_buf, "diffview:///project/revision/src/app.tsx")
 check(vim.bo[diff_buf].buftype == "", "Diffview regression fixture must look like a writable index buffer")

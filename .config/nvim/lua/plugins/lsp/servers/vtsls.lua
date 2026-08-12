@@ -5,9 +5,9 @@ M.settings = {
   typescript = {
     updateImportsOnFileMove = { enabled = "always" },
     inlayHints = {
-      parameterNames             = { enabled = "literals" }, -- show param names for non-obvious literals
+      parameterNames             = { enabled = "all", suppressWhenArgumentMatchesName = false },
       parameterTypes             = { enabled = true },
-      variableTypes              = { enabled = true },
+      variableTypes              = { enabled = true, suppressWhenTypeMatchesName = false },
       propertyDeclarationTypes   = { enabled = true },
       functionLikeReturnTypes    = { enabled = true },
       enumMemberValues           = { enabled = true },
@@ -27,12 +27,11 @@ M.settings = {
   javascript = {
     updateImportsOnFileMove = { enabled = "always" },
     inlayHints = {
-      parameterNames             = { enabled = "literals" },
+      parameterNames             = { enabled = "all", suppressWhenArgumentMatchesName = false },
       parameterTypes             = { enabled = true },
-      variableTypes              = { enabled = true },
+      variableTypes              = { enabled = true, suppressWhenTypeMatchesName = false },
       propertyDeclarationTypes   = { enabled = true },
       functionLikeReturnTypes    = { enabled = true },
-      enumMemberValues           = { enabled = true },
     },
     preferences = {
       -- Exclude compiled dist/bundle files from auto-import suggestions
