@@ -138,14 +138,6 @@ check(
   "Blink should support all terminal encodings of Ctrl-Space (<C-@>, <C-space>, <C-Space>)"
 )
 check(
-  vim.deep_equal(blink_config.sources.per_filetype.org, { "orgmode", "buffer" }),
-  "Org completion should retain workspace-scoped word completion"
-)
-check(
-  vim.deep_equal(blink_config.sources.providers.orgmode.fallbacks, { "buffer" }),
-  "Org word completion should run only when the structural Org provider has no results"
-)
-check(
   vim.tbl_contains(blink_config.sources.per_filetype.http, "kulala_graphql"),
   "HTTP completion should include the context-correct Kulala GraphQL source"
 )

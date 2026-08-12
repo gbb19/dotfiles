@@ -174,9 +174,6 @@ function M.setup(blink)
     sources = {
       default = { "lazydev", "lsp", "path", "snippets", "buffer" },
       per_filetype = {
-        -- Prefer structural Org completion, then fall back to words from Org
-        -- files admitted by the workspace/filetype-scoped buffer provider.
-        org = { "orgmode", "buffer" },
         sql = { "sql_columns", "sql_tables", "sql_keywords", "snippets", "buffer" },
         http = { "kulala_graphql", inherit_defaults = true },
         rest = { "kulala_graphql", inherit_defaults = true },
@@ -197,11 +194,6 @@ function M.setup(blink)
           module = "plugins.kulala.completion",
           score_offset = 120,
           async = true,
-        },
-        orgmode = {
-          name = "Orgmode",
-          module = "orgmode.org.autocompletion.blink",
-          fallbacks = { "buffer" },
         },
         lazydev = {
           name = "LazyDev",

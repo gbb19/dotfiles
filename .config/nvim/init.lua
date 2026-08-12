@@ -32,10 +32,6 @@ if workspace_security.is_trusted() then require("plugins.treesitter") end
 -- Register HTTP file detection and the on-demand Kulala loader before
 -- BufReadPre so its LSP hooks exist by the time FileType fires.
 require("plugins.kulala.loader").setup()
--- Orgmode is loaded on demand by its file/action triggers.  The workspace
--- wrapper itself is lightweight and can register those triggers at startup.
-require("plugins.orgmode.workspace").setup()
-
 -- Lazy load file-buffer tooling on first file buffer read/create
 local file_tooling_loaded = false
 vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile" }, {

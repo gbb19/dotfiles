@@ -70,9 +70,6 @@ The suite currently covers:
 - Native LSP configuration, Mason server-name validity, SQL completion context,
   cross-buffer completion-cache isolation, and workspace/filetype-scoped
   buffer-word completion.
-- Orgmode loader idempotency and cached-call authorization, workspace-safe
-  entrypoint mappings, stable notes-root and tab lifecycles, clipboard export
-  scopes, and Org completion configuration.
 - Kulala options, HTTP-buffer keymaps, public/private environment inheritance,
   nearest-subdirectory overrides, real `.http` file detection,
   `kulala-core-lsp` attachment, per-source result history, active-pane
