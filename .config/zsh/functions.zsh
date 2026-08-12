@@ -1052,7 +1052,6 @@ dev-up() {
   local codex_state
   local agy_state
   local dotfiles
-  local org_dir
   local container_id
   local user_name
   local remote_user
@@ -1071,7 +1070,6 @@ dev-up() {
 
   codex_state="$HOME/.local/share/devcontainer-codex"
   agy_state="$HOME/.local/share/devcontainer-agy"
-  org_dir="$HOME/org"
   dotfiles="${DOTFILES_DIR:-$HOME/Repos/github.com/gbb19/dotfiles}"
 
   if [[ ! -d "$dotfiles/.git" &&
@@ -1097,8 +1095,6 @@ dev-up() {
     --mount "type=bind,source=$agy_state,target=/agy-home"
   )
 
-  # Match the container home used by Neovim's default ORG_DIRECTORY (~/org).
-  # Keep this limited to the notes directory instead of exposing the host home.
   remote_user="vscode"
   devcfg=""
 
@@ -1114,23 +1110,6 @@ dev-up() {
     if [[ -n "$parsed_user" && "$parsed_user" != "null" ]]; then
       remote_user="$parsed_user"
     fi
-  fi
-
-  if [[ -d "$org_dir" ]]; then
-    org_dir="$(cd "$org_dir" && pwd -P)" || return
-
-    local target_org
-    if [[ "$remote_user" == "root" ]]; then
-      target_org="/root/org"
-    else
-      target_org="/home/$remote_user/org"
-    fi
-
-    mount_args+=(
-      --mount "type=bind,source=$org_dir,target=$target_org"
-    )
-  else
-    echo "Warning: Org directory '$org_dir' does not exist; skipping its mount." >&2
   fi
 
   if [[ -d "$HOME/.ssh" ]]; then
