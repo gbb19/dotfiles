@@ -136,10 +136,11 @@ if diffview_ok then
     is_updating = false
   end
 
-  local function select_review_file(view, file)
+  local function select_review_file(view, file, focus)
     if not file then return end
     review.remember(view, file)
-    view:set_file(file, true, true)
+    if focus == nil then focus = true end
+    view:set_file(file, focus, true)
   end
 
   local function toggle_viewed()
@@ -150,6 +151,7 @@ if diffview_ok then
 
     local file = view:infer_cur_file()
     if not file then return end
+    local keep_panel_focus = view.panel and view.panel:is_focused() or false
 
     review.toggle(view, file, function(reviewed, error)
       if error then
@@ -158,7 +160,7 @@ if diffview_ok then
       end
       update_review_extmarks(view)
       if reviewed then
-        select_review_file(view, review.next_unreviewed(view, file))
+        select_review_file(view, review.next_unreviewed(view, file), not keep_panel_focus)
       else
         review.remember(view, file)
       end

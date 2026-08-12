@@ -15,8 +15,9 @@ current branch, and the comparison passed to `:DiffviewOpen`, such as
 | Either | `<M-r>` | Resume the last file, falling back to the first unreviewed file |
 
 The file panel shows a check mark beside reviewed entries and a
-`Review <reviewed>/<total>` counter. Marking a file advances to the next
-unreviewed entry instead of cycling through files that are already complete.
+`Review <reviewed>/<total>` counter. Marking a file advances to and highlights
+the next unreviewed entry while keeping focus in the file panel, instead of
+cycling through files that are already complete.
 
 Diffview keeps its upstream native-tab lifecycle, but the tab is registered as
 a transient child of the workspace that opened it. Bufferline therefore shows

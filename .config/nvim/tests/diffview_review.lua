@@ -190,6 +190,38 @@ check(has_mapping("file_panel", "v", "Toggle file reviewed status"), "file panel
 check(has_mapping("file_panel", "<M-u>", "Select unreviewed file"), "file panel should expose unreviewed navigation")
 check(has_mapping("file_panel", "<M-r>", "Resume code review"), "file panel should expose review resume")
 
+local panel_toggle = find_mapping("file_panel", "v", "Toggle file reviewed status")
+local diffview_lib = require("diffview.lib")
+local original_get_current_view = diffview_lib.get_current_view
+local original_toggle = review.toggle
+local original_next_unreviewed = review.next_unreviewed
+local selected_file
+local selected_focus
+local selected_highlight
+local current_file = { path = "current.lua" }
+local next_file = { path = "next.lua" }
+diffview_lib.get_current_view = function()
+  return {
+    panel = { is_focused = function() return true end },
+    infer_cur_file = function() return current_file end,
+    set_file = function(_, file, focus, highlight)
+      selected_file = file
+      selected_focus = focus
+      selected_highlight = highlight
+    end,
+  }
+end
+review.toggle = function(_, _, callback) callback(true) end
+review.next_unreviewed = function() return next_file end
+local panel_toggle_ok, panel_toggle_error = pcall(panel_toggle[3])
+diffview_lib.get_current_view = original_get_current_view
+review.toggle = original_toggle
+review.next_unreviewed = original_next_unreviewed
+check(panel_toggle_ok, "file panel review toggle should succeed: " .. tostring(panel_toggle_error))
+check(selected_file == next_file, "file panel review toggle should advance to the next unreviewed file")
+check(selected_focus == false, "file panel review toggle should keep focus in the panel")
+check(selected_highlight == true, "file panel review toggle should highlight the next unreviewed file")
+
 local view_gf = find_mapping("view", "gf", "Open file for editing (pre-diffview window)")
 local diffview_actions = require("diffview.actions")
 local notify = require("core.notify")
