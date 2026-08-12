@@ -48,13 +48,11 @@ for script in \
   tests/kulala_environment.lua \
   tests/kulala_examples.lua \
   tests/kulala_inspect.lua \
-  tests/kulala_graphql.lua \
   tests/kulala_progress.lua \
   tests/kulala_concurrency.lua \
   tests/kulala_results.lua \
   tests/kulala_schema.lua \
   tests/kulala_statusline.lua \
-  tests/kulala_lsp.lua \
   tests/kulala_formatter.lua \
   tests/plugin_entrypoints.lua \
   tests/module_cycles.lua

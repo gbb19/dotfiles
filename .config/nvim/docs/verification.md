@@ -70,31 +70,15 @@ The suite currently covers:
 - Native LSP configuration, Mason server-name validity, SQL completion context,
   cross-buffer completion-cache isolation, and workspace/filetype-scoped
   buffer-word completion.
-- Kulala options, HTTP-buffer keymaps, public/private environment inheritance,
-  nearest-subdirectory overrides, real `.http` file detection,
-  `kulala-core-lsp` attachment, per-source result history, active-pane
-  synchronization, async HTTP/GraphQL completion that reopens only for late
-  Kulala results and safely ignores edit application after a source buffer is
-  deleted, terminal-safe buffer-local manual completion, proactive
-  result-to-editor navigation routing, API fallback
-  protection, no-result pane removal, single-result-pane restoration across
-  `A → B(no result) → A`, filetype-first navigation routing when `winfixbuf` is
-  transiently unset, exact source-editor reuse when that pane is accidentally
-  fixed, restored-pane lock/ownership protection, cycle popup, schema explorer,
-  nested GraphQL selection completion correction, safe completion-backed field
-  documentation, bounded resolved-request inspect lifecycle,
-  repo-local named-example persistence, delayed queue-to-context binding, header
-  exclusion, JSON/text replacement, overwrite cancellation, read-only full
-  viewing, and concurrent example ownership,
-  concurrent Fidget handles, progress-timeout/late-response ownership,
-  out-of-order completion matching, cross-buffer request-source ownership,
-  inactive-source upstream UI suppression, project-root environment isolation,
-  nested-buffer selection sharing, source-buffer activation, immediate inlay
-  hints with post-environment refresh, and
-  active-environment lualine rendering with stale-selection validation and
-  non-production-first fallback. A loopback mock HTTP server also forces B to
-  complete before A and checks that environment headers, payloads, and source
-  ownership remain isolated.
+- Kulala options, HTTP-buffer keymaps, upstream adapter compatibility,
+  public/private environment inheritance, nearest-subdirectory overrides,
+  per-source result history, active-pane synchronization, proactive
+  result-to-editor navigation, API fallback protection, result-pane lifecycle,
+  schema explorer behavior, bounded resolved-request inspection, repo-local
+  named examples, concurrent request ownership and progress handles,
+  active-environment statusline rendering, and formatting arbitration. A
+  loopback mock HTTP server also verifies out-of-order completion and request
+  ownership isolation.
 - Plugin entrypoints and the full Lua module graph.
 
 The tests use the plugins installed in Neovim's data directory. They are useful

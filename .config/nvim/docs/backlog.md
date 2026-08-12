@@ -392,18 +392,6 @@ Acceptance criteria:
 - Keep this item open until no production caller requires the compatibility
   facade, or document the small stable API that intentionally remains.
 
-## Completed during the audit
-
-### KULALA-TEST-001 — Hermetic GraphQL schema fixture
-
-Status: done
-
-`tests/kulala_graphql.lua` now creates and uses a temporary SQLite schema fixture
-instead of depending on the user's live Kulala database. The temporary data
-directory is restored and removed after the test. The fixture suite covers
-endpoint isolation, same-second cache refresh, and completion context with 70
-GraphQL assertions.
-
 ## Verified with no backlog action
 
 - The full test suite and `git diff --check` pass after the Kulala fixture fix.
