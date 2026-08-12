@@ -72,4 +72,28 @@ check(
   "unrelated blame failures should retain their original error"
 )
 
+local blame_preview = require("plugins.gitsigns.blame_preview")
+check(blame_preview.install(), "blame-preview constraints should install")
+check(blame_preview.install(), "blame-preview constraint installation should be idempotent")
+
+local preview_buf = vim.api.nvim_create_buf(false, true)
+local preview_win = vim.api.nvim_open_win(preview_buf, false, {
+  relative = "editor",
+  row = 1,
+  col = 1,
+  width = 60,
+  height = 2,
+  style = "minimal",
+})
+vim.w[preview_win].gitsigns_preview = "blame"
+check(
+  blame_preview._test.constrain(preview_win, 30),
+  "line-blame popup should be recognized and constrained"
+)
+check(vim.api.nvim_win_get_width(preview_win) == 30, "line-blame popup should respect its maximum width")
+check(vim.wo[preview_win].wrap, "line-blame popup should wrap long lines")
+check(vim.wo[preview_win].linebreak, "line-blame popup should wrap at word boundaries")
+check(vim.wo[preview_win].breakindent, "wrapped blame lines should retain indentation")
+vim.api.nvim_win_close(preview_win, true)
+
 print(("Gitsigns tests passed: %d assertions"):format(assertions))

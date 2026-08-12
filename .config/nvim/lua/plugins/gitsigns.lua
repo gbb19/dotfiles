@@ -9,6 +9,7 @@ vim.pack.add({
 local ok, gitsigns = pcall(require, "gitsigns")
 if ok then
   require("plugins.gitsigns.stale_blame").install()
+  require("plugins.gitsigns.blame_preview").install()
 
   gitsigns.setup({
     signs = {
