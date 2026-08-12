@@ -291,7 +291,7 @@ if diffview_ok then
 
     hooks = {
       view_opened = function(view)
-        require("plugins.diffview.actions").attach_progress(view)
+        require("plugins.diffview.progress").attach(view)
         local tabs = require("core.workspace_tabs")
         if not tabs.is_transient(view.tabpage) then
           local lib_ok, lib = pcall(require, "diffview.lib")

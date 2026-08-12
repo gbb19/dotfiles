@@ -3,80 +3,10 @@ local utils = require("core.notify")
 local git_branches = require("core.git.branches")
 local git_repo = require("core.git.repo")
 local git_feature = require("core.git.feature")
+local progress = require("plugins.diffview.progress")
 
 local branch_cache = {}
 local preview_timer
-local pending_progress
-
-local function report_progress(record, message)
-  if not record or not record.handle then return end
-  pcall(function() record.handle:report({ message = message }) end)
-end
-
-local function finish_progress(record, message)
-  if not record or record.done then return end
-  record.done = true
-  if pending_progress == record then pending_progress = nil end
-  if record.timer then pcall(vim.fn.timer_stop, record.timer) end
-  if record.handle then
-    pcall(function()
-      record.handle:report({ message = message })
-      record.handle:finish()
-    end)
-  end
-end
-
-local function start_progress()
-  if pending_progress then return pending_progress end
-
-  pcall(require, "plugins.fidget")
-  local ok, progress = pcall(require, "fidget.progress")
-  if not ok or not progress.handle or type(progress.handle.create) ~= "function" then return nil end
-
-  local created, handle = pcall(progress.handle.create, {
-    title = "Diffview",
-    message = "Preparing Git diff...",
-    lsp_client = { name = "Diffview" },
-  })
-  if not created then return nil end
-
-  local record = { handle = handle, done = false }
-  pending_progress = record
-  record.timer = vim.fn.timer_start(30000, function()
-    vim.schedule(function() finish_progress(record, "Still loading") end)
-  end)
-  vim.schedule(function() pcall(vim.cmd, "redraw") end)
-  return pending_progress
-end
-
----Attach the progress lifecycle to the Diffview that is opening.
----@param view table
-function M.attach_progress(view)
-  local record = pending_progress
-  if not record then return end
-  pending_progress = nil
-  record.view = view
-  report_progress(record, "Reading changed files...")
-
-  if view.emitter and type(view.emitter.once) == "function" then
-    view.emitter:once("files_updated", function(_, files)
-      local count
-      if files and type(files.len) == "function" then
-        local ok, value = pcall(files.len, files)
-        if ok then count = value end
-      end
-      vim.schedule(function()
-        finish_progress(record, count and ("Ready · %d files"):format(count) or "Ready")
-      end)
-    end)
-    view.emitter:once("view_closed", function()
-      vim.schedule(function() finish_progress(record, "Closed") end)
-    end)
-  else
-    finish_progress(record, "Ready")
-  end
-
-end
 
 local function cache_key()
   return (git_repo.root() or vim.fn.getcwd())
@@ -109,13 +39,13 @@ function M.open_command(command)
     vim.api.nvim_set_current_tabpage(tabpage)
     return
   end
-  local progress = command:match("^DiffviewOpen") and start_progress() or nil
+  local progress_record = command:match("^DiffviewOpen") and progress.start() or nil
   require("plugins.diffview")
   local ok, err = pcall(function()
     tabs.with_transient("diffview", function() vim.cmd(command) end)
   end)
   if not ok then
-    finish_progress(progress, "Failed to open")
+    progress.finish(progress_record, "Failed to open")
     error(err, 0)
   end
 end
