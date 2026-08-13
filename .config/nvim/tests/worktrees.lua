@@ -498,7 +498,7 @@ local ok, err = xpcall(function()
   Snacks.picker = original_picker
   check(picker_opened, "Git branch picker should open: " .. tostring(opened_picker))
   check(opened_picker == fake_picker and picker_config ~= nil, "Git branch picker should return its picker")
-  check(picker_fetch_called, "Git branch picker should fetch remote refs when it opens")
+  check(not picker_fetch_called, "Git branch picker should open from local refs without fetching")
   check(picker_config.title == "Git Branches  [?] keymaps", "Git branch picker should keep its title compact")
   check(
     picker_config.win.input.keys["?"][1] == "git_branch_keymaps"
@@ -538,8 +538,8 @@ local ok, err = xpcall(function()
     is_remote = false,
     cwd = temp_root,
   })
-  check(not create_prompt_opened, "branch creation should wait for the opening fetch")
-  check(type(picker_fetch_callback) == "function", "branch creation should reuse the in-flight fetch")
+  check(not create_prompt_opened, "branch creation should wait for its remote fetch")
+  check(type(picker_fetch_callback) == "function", "branch creation should fetch before opening its prompt")
   picker_fetch_callback(true, nil)
   check(create_prompt_opened, "branch creation should continue after fetch succeeds")
   vim.ui.input = original_input

@@ -462,7 +462,6 @@ function M.open(picker_opts)
   end
   picker = Snacks.picker(config)
   scan_status()
-  fetch_and_refresh()
   return picker
 end
 

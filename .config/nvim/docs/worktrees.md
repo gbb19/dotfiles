@@ -195,10 +195,10 @@ The `<leader>gc` branch picker marks attached branches with `[primary]` or
 `[WT]`, followed by an asynchronously resolved `[clean]` or `[dirty]` state.
 Only attached branches receive a worktree state; an unattached local branch or
 remote-tracking branch has no working directory to classify. Existing upstream
-divergence remains visible as `↑ahead` and `↓behind`. The picker fetches and
-prunes remote refs asynchronously when it opens. Press `<C-r>` to fetch again
-and refresh the branch list plus all attached worktree states while the picker
-stays open.
+divergence remains visible as `↑ahead` and `↓behind`. The picker opens from
+local refs without contacting remotes. Press `<C-r>` to fetch and prune remote
+refs, then refresh the branch list plus all attached worktree states while the
+picker stays open.
 `<leader>gc` and `<leader>gw` both display the full branch label. In `<leader>gw`,
 the branch leads the row, followed by the linked-worktree name and status.
 Branch metadata follows in `<leader>gc`; linked-worktree name and status follow
@@ -224,8 +224,7 @@ remote base creates a local tracking branch. Pressing `<CR>` on a remote-only
 branch does the same automatically, using the remote branch name without its
 remote prefix (for example, `origin/feature/api` becomes local `feature/api`).
 Both pickers run `git fetch --all --prune` before opening their `<C-a>` creation
-flow. If the branch picker already has its automatic opening fetch in flight,
-`<C-a>` waits for that request instead of starting a duplicate fetch.
+flow so branch and worktree creation still use current remote refs.
 Rename excludes remote-tracking branches and branches attached to another
 worktree. Delete requires explicit confirmation and excludes
 current/attached/remote branches. It first uses `git branch -d`. If Git reports
