@@ -135,7 +135,7 @@ local function on_attach(ev)
     }))
   elseif client.name ~= "graphql" and ft ~= "sql" and ft ~= "database_result" then
     vim.keymap.set("n", "K", function()
-      vim.lsp.buf.hover({ border = "rounded" })
+      require("core.hover").lsp({ border = "rounded" })
     end, vim.tbl_extend("force", opts, { desc = "Hover Documentation" }))
   end
   vim.keymap.set("n", "<leader>cr", vim.lsp.buf.rename, vim.tbl_extend("force", opts, { desc = "Rename Symbol" }))

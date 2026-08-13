@@ -2,7 +2,7 @@
 
 local M = {}
 local installed = false
-local MAX_WIDTH = 80
+local hover = require("core.hover")
 
 ---@param winid integer
 ---@param max_width? integer
@@ -11,8 +11,7 @@ local function constrain(winid, max_width)
   if not vim.api.nvim_win_is_valid(winid) then return false end
   if vim.w[winid].gitsigns_preview ~= "blame" then return false end
 
-  local available_width = math.max(1, vim.o.columns - 4)
-  local width_limit = math.min(max_width or MAX_WIDTH, available_width)
+  local width_limit = hover.width_limit(max_width)
   local width = vim.api.nvim_win_get_width(winid)
   if width > width_limit then vim.api.nvim_win_set_width(winid, width_limit) end
 

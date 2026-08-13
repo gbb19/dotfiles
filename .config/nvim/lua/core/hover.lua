@@ -2,6 +2,7 @@
 
 local M = {}
 local registered = {}
+local MAX_WIDTH = 80
 
 local function valid_win(win)
   return type(win) == "number" and vim.api.nvim_win_is_valid(win)
@@ -15,6 +16,39 @@ end
 
 local function current_tab_contains(win)
   return valid_win(win) and vim.api.nvim_win_get_tabpage(win) == vim.api.nvim_get_current_tabpage()
+end
+
+---@param max_width? integer
+---@return integer
+function M.width_limit(max_width)
+  return math.min(max_width or MAX_WIDTH, math.max(1, vim.o.columns - 4))
+end
+
+---@param opts? vim.lsp.util.open_floating_preview.Opts
+---@return vim.lsp.util.open_floating_preview.Opts
+function M.options(opts)
+  return vim.tbl_extend("force", {
+    max_width = M.width_limit(),
+    max_height = math.max(1, vim.o.lines - vim.o.cmdheight - 4),
+    wrap = true,
+  }, opts or {})
+end
+
+---@param win integer
+---@param max_width? integer
+---@return boolean constrained
+function M.constrain(win, max_width)
+  if not valid_win(win) then return false end
+  if not registered[win] and win_var(win, "textDocument/hover") == nil then return false end
+
+  local width_limit = M.width_limit(max_width)
+  if vim.api.nvim_win_get_width(win) > width_limit then
+    vim.api.nvim_win_set_width(win, width_limit)
+  end
+  vim.wo[win].wrap = true
+  vim.wo[win].linebreak = true
+  vim.wo[win].breakindent = true
+  return true
 end
 
 local function close_registered(win)
@@ -71,7 +105,14 @@ function M.register(win, opts)
     source_buf = source_buf,
     close = opts.close,
   }
+  M.constrain(win)
   return win
+end
+
+---Open the native LSP hover with the shared responsive sizing policy.
+---@param opts? vim.lsp.buf.hover.Opts
+function M.lsp(opts)
+  vim.lsp.buf.hover(M.options(opts))
 end
 
 ---Open and register an LSP-style hover preview.
@@ -83,7 +124,7 @@ end
 function M.open_floating_preview(contents, syntax, opts)
   local source_win = vim.api.nvim_get_current_win()
   local source_buf = vim.api.nvim_get_current_buf()
-  opts = vim.tbl_extend("force", { focus_id = "textDocument/hover" }, opts or {})
+  opts = M.options(vim.tbl_extend("force", { focus_id = "textDocument/hover" }, opts or {}))
   local float_buf, float_win = vim.lsp.util.open_floating_preview(contents, syntax, opts)
   M.register(float_win, { source_win = source_win, source_buf = source_buf })
   return float_buf, float_win
@@ -126,12 +167,23 @@ function M.close(win)
   return closed
 end
 
+local lifecycle_group = vim.api.nvim_create_augroup("UserHoverLifecycle", { clear = true })
 vim.api.nvim_create_autocmd("WinClosed", {
-  group = vim.api.nvim_create_augroup("UserHoverLifecycle", { clear = true }),
+  group = lifecycle_group,
   callback = function(args)
     registered[tonumber(args.match)] = nil
   end,
   desc = "Forget closed hover windows",
+})
+
+vim.api.nvim_create_autocmd({ "WinNew", "WinScrolled", "VimResized" }, {
+  group = lifecycle_group,
+  callback = function()
+    vim.schedule(function()
+      for _, win in ipairs(vim.api.nvim_list_wins()) do M.constrain(win) end
+    end)
+  end,
+  desc = "Keep hover windows responsive and wrapped",
 })
 
 M._test = {

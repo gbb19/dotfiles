@@ -32,6 +32,15 @@ check(esc and esc.desc == "Close Hover / Clear Search Highlight", "Esc should de
 local hover = require("core.hover")
 local source_win = vim.api.nvim_get_current_win()
 local source_buf = vim.api.nvim_get_current_buf()
+local responsive_opts = hover.options()
+check(
+  responsive_opts.max_width == math.min(80, math.max(1, vim.o.columns - 4)),
+  "K hover should share the blame popup's responsive 80-column cap"
+)
+check(
+  responsive_opts.max_height == math.max(1, vim.o.lines - vim.o.cmdheight - 4),
+  "K hover should cap its dynamic height at the available editor space"
+)
 
 local unrelated_buf, unrelated_win = open_float(false)
 esc.callback()
@@ -49,6 +58,16 @@ hover.register(custom_win, {
 esc.callback()
 check(cleanup_called, "Esc should run registered hover cleanup")
 check(not vim.api.nvim_win_is_valid(custom_win), "Esc should close a registered hover from its source")
+
+local _, wrapped_win = open_float(false)
+hover.register(wrapped_win, { source_win = source_win, source_buf = source_buf })
+check(hover.constrain(wrapped_win, 12), "registered K hover should support responsive constraints")
+check(vim.api.nvim_win_get_width(wrapped_win) == 12, "K hover width should shrink to its responsive cap")
+check(
+  vim.wo[wrapped_win].wrap and vim.wo[wrapped_win].linebreak and vim.wo[wrapped_win].breakindent,
+  "K hover should wrap at word boundaries like the blame popup"
+)
+hover.close(wrapped_win)
 
 local _, native_win = open_float(false)
 vim.api.nvim_win_set_var(native_win, "textDocument/hover", source_buf)

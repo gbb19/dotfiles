@@ -30,7 +30,7 @@ local snacks_picker_map = {
 local function lsp_fallback(method)
   if not lsp_supports(method) then return false end
   if method == "hover" then
-    return pcall(function() vim.lsp.buf.hover({ border = "rounded" }) end)
+    return pcall(function() require("core.hover").lsp({ border = "rounded" }) end)
   end
   local picker_name = snacks_picker_map[method]
   if picker_name then
