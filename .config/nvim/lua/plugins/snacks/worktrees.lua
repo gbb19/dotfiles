@@ -44,6 +44,19 @@ local function finish_progress(handle, message)
   end)
 end
 
+local function start_picker_progress(picker, message)
+  local win = picker and picker.list and picker.list.win and picker.list.win.win
+  if not win or not vim.api.nvim_win_is_valid(win) then return nil end
+  local ok, spinner = pcall(require, "snacks.picker.util.spinner")
+  if not ok or type(spinner.loading) ~= "function" then return nil end
+  local created, progress = pcall(spinner.loading, message, { win = win })
+  return created and progress or nil
+end
+
+local function stop_picker_progress(progress)
+  if progress then pcall(progress.stop, progress) end
+end
+
 local function branch_label(item)
   if item.branch then return item.branch end
   return item.head and ("detached@" .. item.head:sub(1, 8)) or "detached"
@@ -517,35 +530,33 @@ function M.open()
   local function fetch_before_add(active_picker)
     if add_fetch_running then return end
     add_fetch_running = true
-    local handle = start_progress("Fetching remotes before adding a worktree...")
-    if not handle then notify("git_worktree_fetching") end
+    local progress = start_picker_progress(active_picker, "Fetching remotes...")
     core.fetch_async(context, function(ok, fetch_error)
       if not ok then
         add_fetch_running = false
-        finish_progress(handle, "Fetch failed")
+        stop_picker_progress(progress)
         notify("git_worktree_fetch_failed", fetch_error)
         return
       end
       if not active_picker or active_picker.closed then
         add_fetch_running = false
-        finish_progress(handle, "Remote branches refreshed")
+        stop_picker_progress(progress)
         return
       end
 
       core.context_async(context.cwd, function(refreshed, refresh_error)
         add_fetch_running = false
         if not active_picker or active_picker.closed then
-          finish_progress(handle, "Remote branches refreshed")
+          stop_picker_progress(progress)
           return
         end
         if not refreshed then
-          finish_progress(handle, "Refresh failed")
+          stop_picker_progress(progress)
           notify("git_worktree_fetch_failed", refresh_error)
           return
         end
         context = refreshed
-        finish_progress(handle, "Remote branches refreshed")
-        if not handle then notify("git_worktree_fetched") end
+        stop_picker_progress(progress)
         add_menu(active_picker)
       end)
     end)

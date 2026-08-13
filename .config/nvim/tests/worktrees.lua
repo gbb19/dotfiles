@@ -477,6 +477,7 @@ local ok, err = xpcall(function()
   local fake_picker = {
     closed = false,
     list = {
+      win = { win = vim.api.nvim_get_current_win() },
       update = function() list_updates = list_updates + 1 end,
     },
     refresh = function() end,
@@ -532,6 +533,15 @@ local ok, err = xpcall(function()
   )
   local original_input = vim.ui.input
   local create_prompt_opened = false
+  local original_picker_spinner = package.loaded["snacks.picker.util.spinner"]
+  local fetch_progress
+  package.loaded["snacks.picker.util.spinner"] = {
+    loading = function(message, options)
+      fetch_progress = { message = message, options = options, stopped = false }
+      function fetch_progress:stop() self.stopped = true end
+      return fetch_progress
+    end,
+  }
   vim.ui.input = function() create_prompt_opened = true end
   picker_config.actions.git_branch_create.action(fake_picker, {
     branch = "main",
@@ -540,8 +550,17 @@ local ok, err = xpcall(function()
   })
   check(not create_prompt_opened, "branch creation should wait for its remote fetch")
   check(type(picker_fetch_callback) == "function", "branch creation should fetch before opening its prompt")
+  check(
+    fetch_progress and fetch_progress.message == "Fetching all remotes...",
+    "branch fetch should show progress above its picker"
+  )
   picker_fetch_callback(true, nil)
   check(create_prompt_opened, "branch creation should continue after fetch succeeds")
+  check(
+    fetch_progress.stopped,
+    "successful branch fetch should stop its picker progress"
+  )
+  package.loaded["snacks.picker.util.spinner"] = original_picker_spinner
   vim.ui.input = original_input
   worktrees.fetch_async = original_branch_fetch
   local function formatted_text(item)
@@ -614,7 +633,10 @@ local ok, err = xpcall(function()
   local worktree_picker_config
   local fake_worktree_picker = {
     closed = false,
-    list = { update = function() end },
+    list = {
+      win = { win = vim.api.nvim_get_current_win() },
+      update = function() end,
+    },
     close = function(self) self.closed = true end,
   }
   Snacks.picker = function(config)

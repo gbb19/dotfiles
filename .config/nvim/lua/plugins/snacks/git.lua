@@ -20,6 +20,22 @@ local function notify(key, detail)
   require("core.notify").notify(key, detail, { title = "Git Branches" })
 end
 
+local function start_picker_progress(active_picker, message)
+  local win = active_picker
+    and active_picker.list
+    and active_picker.list.win
+    and active_picker.list.win.win
+  if not win or not vim.api.nvim_win_is_valid(win) then return nil end
+  local ok, spinner = pcall(require, "snacks.picker.util.spinner")
+  if not ok or type(spinner.loading) ~= "function" then return nil end
+  local created, progress = pcall(spinner.loading, message, { win = win })
+  return created and progress or nil
+end
+
+local function stop_picker_progress(progress)
+  if progress then pcall(progress.stop, progress) end
+end
+
 local function worktree_status(worktree)
   if worktree.status_loading then return "checking", "Comment" end
   if worktree.status_error then return "status?", "DiagnosticWarn" end
@@ -95,10 +111,12 @@ function M.open(picker_opts)
       return
     end
     fetch_running = true
+    local progress = start_picker_progress(picker, "Fetching all remotes...")
     worktrees.fetch_async(worktree_context, function(ok, err)
       fetch_running = false
       local waiters = fetch_waiters
       fetch_waiters = {}
+      stop_picker_progress(progress)
       if not picker or picker.closed then return end
       if not ok then
         notify("git_branch_fetch_failed", err)
