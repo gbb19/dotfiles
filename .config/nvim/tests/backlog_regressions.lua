@@ -641,7 +641,10 @@ check(not (first_hover_win and vim.api.nvim_win_is_valid(first_hover_win)), "clo
 hover_module.show_table_detail()
 local second_hover_request = hover_test.current_request(hover_toggle_buf)
 check(second_hover_request and second_hover_request.float_win and vim.api.nvim_win_is_valid(second_hover_request.float_win), "table hover should show again after toggle-close")
-if second_hover_request then hover_test.close_request(second_hover_request) end
+local second_hover_win = second_hover_request and second_hover_request.float_win
+check(require("core.hover").close(), "shared hover close should recognize a table-detail float")
+check(hover_test.current_request(hover_toggle_buf) == nil, "shared hover close should clear table request state")
+check(not (second_hover_win and vim.api.nvim_win_is_valid(second_hover_win)), "shared hover close should close the table float")
 vim.api.nvim_buf_delete(hover_toggle_buf, { force = true })
 
 local hover_scroll_buf = vim.api.nvim_create_buf(false, true)

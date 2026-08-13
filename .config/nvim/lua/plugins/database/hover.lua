@@ -203,6 +203,11 @@ function M.show_table_detail()
     request.float_win = win
     request.float_buf = float_buf
     vim.b[bufnr].table_detail_win = win
+    require("core.hover").register(win, {
+      source_win = request.win,
+      source_buf = request.buf,
+      close = function() close_request(request) end,
+    })
   end)
 end
 

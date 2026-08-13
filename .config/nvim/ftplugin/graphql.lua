@@ -170,7 +170,7 @@ vim.keymap.set("n", "K", function()
         lsp_fallback("hover")
         return
       end
-      vim.lsp.util.open_floating_preview(lines, "graphql", { border = "rounded" })
+      require("core.hover").open_floating_preview(lines, "graphql", { border = "rounded" })
     end)
   end)
 end, vim.tbl_extend("force", opts, { desc = "GraphQL Hover Definition" }))

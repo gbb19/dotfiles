@@ -1,5 +1,8 @@
--- Clear search highlights on pressing Esc in normal mode
-vim.keymap.set("n", "<Esc>", "<cmd>nohlsearch<CR>", { desc = "Clear search highlight" })
+-- Close documentation popups first, while retaining Esc's search cleanup.
+vim.keymap.set("n", "<Esc>", function()
+  require("core.hover").close()
+  vim.cmd("nohlsearch")
+end, { desc = "Close Hover / Clear Search Highlight" })
 
 -- :Q / :Qa — quit all tabs at once (avoids cycling through tabs opened by gf etc.)
 vim.api.nvim_create_user_command("Q", "qa", { bang = true, desc = "Quit all" })

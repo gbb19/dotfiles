@@ -216,7 +216,7 @@ if diffview_ok then
     local name = item and (item.basename or (item.path and vim.fs.basename(item.path)))
     if not name or name == "" then return end
 
-    vim.lsp.util.open_floating_preview({ name }, "text", {
+    require("core.hover").open_floating_preview({ name }, "text", {
       border = "rounded",
       close_events = { "CursorMoved", "CursorMovedI", "BufHidden", "InsertCharPre" },
       focusable = false,

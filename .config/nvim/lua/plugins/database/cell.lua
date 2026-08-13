@@ -85,7 +85,7 @@ function M.show_cell_detail()
     end
   end
 
-  local title = " Cell Detail (y: copy, q: close) "
+  local title = " Cell Detail (y: copy, q/<Esc>: close) "
   local title_w = vim.fn.strdisplaywidth(title)
   width = math.max(25, title_w + 2, width)
   width = math.min(width, max_w)
@@ -115,15 +115,13 @@ function M.show_cell_detail()
     title_pos = "center",
   })
 
+  local hover = require("core.hover")
+  hover.register(win, { source_win = parent_win, source_buf = bufnr })
+
   -- Keymaps for the cell detail window
   local map_opts = { buffer = float_buf, silent = true }
   vim.keymap.set("n", "q", function()
-    if vim.api.nvim_win_is_valid(win) then
-      vim.api.nvim_win_close(win, true)
-    end
-    if vim.api.nvim_win_is_valid(parent_win) then
-      vim.api.nvim_set_current_win(parent_win)
-    end
+    hover.close(win)
   end, map_opts)
 
   vim.keymap.set("n", "y", function()

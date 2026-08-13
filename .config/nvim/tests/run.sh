@@ -17,6 +17,7 @@ printf '\n'
 
 for script in \
   tests/characterization.lua \
+  tests/hover.lua \
   tests/backlog_regressions.lua \
   tests/workspace_security.lua \
   tests/project_config.lua \

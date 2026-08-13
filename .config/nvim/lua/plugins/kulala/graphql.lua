@@ -1445,7 +1445,7 @@ function M.hover()
 
   local hover_lines = schema_hover_lines(bufnr, row, col)
   if hover_lines and #hover_lines > 0 then
-    vim.lsp.util.open_floating_preview(hover_lines, "markdown", {
+    require("core.hover").open_floating_preview(hover_lines, "markdown", {
       border = "rounded",
       close_events = { "CursorMoved", "CursorMovedI", "BufHidden", "InsertCharPre" },
       focusable = false,
@@ -1480,7 +1480,7 @@ function M.hover()
       lines[#lines + 1] = ""
       lines[#lines + 1] = "_No schema documentation provided._"
     end
-    vim.lsp.util.open_floating_preview(lines, "markdown", {
+    require("core.hover").open_floating_preview(lines, "markdown", {
       border = "rounded",
       close_events = { "CursorMoved", "CursorMovedI", "BufHidden", "InsertCharPre" },
       focusable = false,
