@@ -296,7 +296,10 @@ function M.refresh(view)
   session.eligible = {}
   for bufnr in pairs(session.buffers) do clear_buffer(session, bufnr) end
 
-  run_git(session, { "merge-base", session.base_ref, "HEAD" }, function(result)
+  local resolve_args = session.base_mode == "revision"
+      and { "rev-parse", "--verify", session.base_ref .. "^{commit}" }
+    or { "merge-base", session.base_ref, "HEAD" }
+  run_git(session, resolve_args, function(result)
     if not session_active(session, generation) then return end
     local base = result.code == 0 and vim.trim(result.stdout or "") or ""
     if base == "" then
@@ -329,6 +332,7 @@ function M.start(view, opts)
     view = view,
     root = root,
     base_ref = opts.base,
+    base_mode = opts.base_mode or "merge-base",
     base = nil,
     namespace = vim.api.nvim_create_namespace("diffview_branch_review_" .. next_session_id),
     generation = 0,

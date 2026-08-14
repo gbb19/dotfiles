@@ -213,7 +213,8 @@ function M.open_line_feature_diff()
     utils.notify("buffer_no_name")
     return
   end
-  if not git_repo.root() then
+  local root = git_repo.root()
+  if not root then
     utils.notify("git_not_repo")
     return
   end
@@ -224,7 +225,14 @@ function M.open_line_feature_diff()
     return
   end
   utils.notify(result.kind == "merge" and "git_open_merge" or "git_open_commit", result.detail)
-  M.open_command("DiffviewOpen " .. result.commit .. "^!")
+  local view = M.open_command("DiffviewOpen " .. result.commit .. "^!")
+  if view then
+    require("plugins.diffview.review_highlights").start(view, {
+      root = root,
+      base = result.commit .. "^",
+      base_mode = "revision",
+    })
+  end
 end
 
 M._find_tab = find_tab

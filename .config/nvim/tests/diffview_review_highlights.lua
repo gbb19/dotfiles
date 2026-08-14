@@ -77,6 +77,7 @@ run({ "mv", "rename-old.txt", "rename-new.txt" }, repo)
 write(vim.fs.joinpath(repo, "rename-new.txt"), { "keep one", "rename changed", "keep two" })
 run({ "add", "." }, repo)
 run({ "commit", "-q", "-m", "feature changes" }, repo)
+local feature_commit = run({ "rev-parse", "HEAD" }, repo)
 write(vim.fs.joinpath(repo, "untracked.txt"), { "untracked" })
 write(vim.fs.joinpath(repo, "ignored.txt"), { "ignored" })
 
@@ -164,6 +165,31 @@ snacks.picker = original_picker
 check(opened_command == "DiffviewOpen main...", "<leader>gov action should preserve the three-dot comparison")
 check(highlights._test.session(activation_view) ~= nil, "<leader>gov action should start highlights for its Diffview view")
 check(highlights.stop(activation_view), "the action-wired highlight session should be stoppable")
+
+local line_view = make_view()
+opened_command = nil
+actions.open_command = function(command)
+  opened_command = command
+  return line_view
+end
+vim.cmd.lcd(repo)
+vim.api.nvim_set_current_buf(review_buf)
+vim.api.nvim_win_set_cursor(0, { 2, 0 })
+actions.open_line_feature_diff()
+vim.cmd.lcd(original_cwd)
+actions.open_command = original_open_command
+local line_session = highlights._test.session(line_view)
+check(opened_command == "DiffviewOpen " .. feature_commit .. "^!", "<leader>gm action should preserve the single-commit comparison")
+check(
+  line_session and line_session.base_ref == feature_commit .. "^" and line_session.base_mode == "revision",
+  "<leader>gm should highlight from the selected commit's exact parent"
+)
+local feature_parent = run({ "rev-parse", feature_commit .. "^" }, repo)
+check(vim.wait(3000, function()
+  local active = highlights._test.session(line_view)
+  return active and active.base == feature_parent
+end, 10), "<leader>gm should resolve the exact first-parent commit")
+check(highlights.stop(line_view), "the <leader>gm highlight session should be stoppable")
 
 local stale_view = make_view()
 check(highlights.start(stale_view, { root = repo, base = "main" }), "a replacement session should start")

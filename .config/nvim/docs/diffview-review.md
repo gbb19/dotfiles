@@ -19,12 +19,14 @@ The file panel shows a check mark beside reviewed entries and a
 the next unreviewed entry while keeping focus in the file panel, instead of
 cycling through files that are already complete.
 
-Opening a branch review with `<leader>gov` also starts a temporary highlight
-session in the source workspace. Files opened with `gf`, a picker, or normal
-buffer navigation are compared with the same merge base as Diffview. Added and
-appended lines use `DiffAdd`, changed lines use `DiffChange`/`DiffText`, and
-removed source lines appear as read-only `DiffDelete` virtual lines above the
-corresponding location.
+Opening a branch review with `<leader>gov` or a current-line feature/merge
+review with `<leader>gm` also starts a temporary highlight session in the
+source workspace. Files opened with `gf`, a picker, or normal buffer navigation
+are compared from the same left endpoint as Diffview: the selected branch's
+merge base for `<leader>gov`, or the selected commit's first parent for
+`<leader>gm`. Added and appended lines use `DiffAdd`, changed lines use
+`DiffChange`/`DiffText`, and removed source lines appear as read-only
+`DiffDelete` virtual lines above the corresponding location.
 
 The highlight session follows unsaved buffer edits and refreshes when Diffview
 reports updated files. Closing the view with `<leader>gx`, `:DiffviewClose`, or
