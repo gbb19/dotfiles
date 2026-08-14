@@ -1,4 +1,5 @@
 local highlights = require("plugins.diffview.review_highlights")
+local diff = require("core.diff")
 
 local assertions = 0
 local failures = {}
@@ -54,6 +55,27 @@ local function make_view()
   function emitter:on(event, callback) self[event] = callback end
   return { emitter = emitter }
 end
+
+local configured_diffopts = vim.opt.diffopt:get()
+check(vim.tbl_contains(configured_diffopts, "algorithm:histogram"), "native diff should use histogram alignment")
+check(vim.tbl_contains(configured_diffopts, "linematch:60"), "native diff should line-match review hunks up to 60 lines")
+check(not vim.tbl_contains(configured_diffopts, "linematch:40"), "the inherited linematch value should not remain active")
+check(vim.tbl_contains(configured_diffopts, "indent-heuristic"), "native diff should retain the indent heuristic")
+
+local alignment_base, alignment_current = {}, { "inserted line" }
+for index = 1, 20 do
+  alignment_base[#alignment_base + 1] = ("item %02d old"):format(index)
+  alignment_current[#alignment_current + 1] = ("item %02d new"):format(index)
+end
+local aligned_hunks = vim.diff(
+  table.concat(alignment_base, "\n"),
+  table.concat(alignment_current, "\n"),
+  diff.indices_options()
+)
+check(
+  vim.deep_equal(aligned_hunks[1], { 0, 0, 1, 1 }),
+  "shared diff alignment should isolate a leading addition from nearby changed lines"
+)
 
 local temp_root = ("/tmp/nvim-diffview-highlights-%d-%d"):format(vim.fn.getpid(), vim.uv.hrtime())
 local repo = vim.fs.joinpath(temp_root, "repo")

@@ -161,11 +161,11 @@ local function render(session, bufnr, base_lines)
   local current_lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
   if #current_lines > MAX_FILE_LINES or #base_lines > MAX_FILE_LINES or vim.bo[bufnr].binary then return end
 
-  local hunks = vim.diff(table.concat(base_lines, "\n"), table.concat(current_lines, "\n"), {
-    result_type = "indices",
-    algorithm = "histogram",
-    linematch = 60,
-  })
+  local hunks = vim.diff(
+    table.concat(base_lines, "\n"),
+    table.concat(current_lines, "\n"),
+    require("core.diff").indices_options()
+  )
 
   for _, hunk in ipairs(hunks) do
     local old_start, old_count, new_start, new_count = unpack(hunk)

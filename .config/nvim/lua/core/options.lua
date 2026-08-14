@@ -12,6 +12,10 @@ vim.opt.shiftwidth = 4
 vim.opt.expandtab = true
 vim.opt.smartindent = true
 
+-- Use the same line alignment in native diff windows, Diffview, Gitsigns,
+-- and the temporary source-buffer review highlights.
+require("core.diff").setup()
+
 -- Search settings
 vim.opt.ignorecase = true
 vim.opt.smartcase = true
