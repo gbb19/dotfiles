@@ -313,6 +313,7 @@ if diffview_ok then
         if review.supports(view) then review.refresh(view) end
       end,
       view_closed = function(view)
+        require("plugins.diffview.review_highlights").stop(view)
         if review.supports(view) then
           review.remember(view, view:infer_cur_file())
           review.detach(view)

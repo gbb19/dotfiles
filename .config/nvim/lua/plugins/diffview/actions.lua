@@ -32,12 +32,17 @@ local function find_tab(root)
   end
 end
 
+local function current_view()
+  local ok, lib = pcall(require, "diffview.lib")
+  return ok and lib.get_current_view() or nil
+end
+
 function M.open_command(command)
   local tabs = require("core.workspace_tabs")
   local tabpage = find_tab(tabs.root())
   if tabpage then
     vim.api.nvim_set_current_tabpage(tabpage)
-    return
+    return current_view()
   end
   local progress_record = command:match("^DiffviewOpen") and progress.start() or nil
   require("plugins.diffview")
@@ -48,6 +53,7 @@ function M.open_command(command)
     progress.finish(progress_record, "Failed to open")
     error(err, 0)
   end
+  return current_view()
 end
 
 function M.close()
@@ -183,9 +189,13 @@ local function resolve_base(callback)
 end
 
 function M.open_branch_diff()
+  local root = git_repo.root()
   resolve_base(function(base)
     utils.notify("diffview_open_diff", base)
-    M.open_command("DiffviewOpen " .. base .. "...")
+    local view = M.open_command("DiffviewOpen " .. base .. "...")
+    if view and root then
+      require("plugins.diffview.review_highlights").start(view, { root = root, base = base })
+    end
   end)
 end
 

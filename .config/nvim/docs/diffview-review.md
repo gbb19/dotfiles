@@ -19,6 +19,19 @@ The file panel shows a check mark beside reviewed entries and a
 the next unreviewed entry while keeping focus in the file panel, instead of
 cycling through files that are already complete.
 
+Opening a branch review with `<leader>gov` also starts a temporary highlight
+session in the source workspace. Files opened with `gf`, a picker, or normal
+buffer navigation are compared with the same merge base as Diffview. Added and
+appended lines use `DiffAdd`, changed lines use `DiffChange`/`DiffText`, and
+removed source lines appear as read-only `DiffDelete` virtual lines above the
+corresponding location.
+
+The highlight session follows unsaved buffer edits and refreshes when Diffview
+reports updated files. Closing the view with `<leader>gx`, `:DiffviewClose`, or
+its normal tab lifecycle removes every highlight and virtual line belonging to
+that review. Sessions are scoped by canonical worktree root, so reviews in
+other workspace tabs remain independent.
+
 Diffview keeps its upstream native-tab lifecycle, but the tab is registered as
 a transient child of the workspace that opened it. Bufferline therefore shows
 only the parent workspace indicator, `[t`/`]t` skip the Diffview tab, and editor
@@ -62,6 +75,11 @@ The directory is mode `0700` and state files are mode `0600`. Updates use a
 per-review lock and atomic replacement so concurrent Neovim processes do not
 silently overwrite each other. Git commands use argument arrays and run only
 inside a trusted workspace.
+
+Branch-review highlights use a separate extmark namespace and never change the
+Gitsigns comparison base. Existing stage/reset hunk mappings therefore keep
+their normal working-tree semantics during review. Binary, ignored, special,
+and files over the configured 40,000-line Gitsigns limit are left undecorated.
 
 The state deliberately contains repository/branch/comparison identifiers and
 relative file paths, but no file contents or diff patches.

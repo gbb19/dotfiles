@@ -32,6 +32,7 @@ for script in \
   tests/workspace_transient_tabs.lua \
   tests/workspace_session.lua \
   tests/gitsigns.lua \
+  tests/diffview_review_highlights.lua \
   tests/diffview_review.lua \
   tests/overseer_workspace.lua \
   tests/dap_config.lua \

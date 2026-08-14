@@ -82,6 +82,7 @@ M.messages = {
   diffview_open_diff             = { "Diffing against", levels.INFO },
   diffview_open_history          = { "File history against", levels.INFO },
   diffview_review_complete       = { "All changed files are reviewed", levels.INFO },
+  diffview_review_highlight_failed = { "Branch review highlights failed", levels.ERROR },
   file_path_copied               = { "Copied relative file path", levels.INFO },
   git_uncommitted                = { "Line has uncommitted changes", levels.WARN },
   git_not_repo                   = { "Not in a git repository", levels.ERROR },
