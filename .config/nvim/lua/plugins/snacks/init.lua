@@ -34,6 +34,7 @@ end
 local picker_resume = require("plugins.snacks.resume")
 local dashboard_git = require("plugins.snacks.dashboard_git")
 local picker_format = require("plugins.snacks.format")
+local picker_layout = require("plugins.snacks.layout")
 snacks.setup({
   bigfile = { enabled = true },
   dashboard = {
@@ -72,12 +73,7 @@ snacks.setup({
   input = { enabled = true },
   picker = {
     enabled = true, ui_select = true,
-    layout = {
-      cycle = true,
-      preset = function()
-        return vim.o.columns >= 120 and "wide_default" or "wide_vertical"
-      end,
-    },
+    layout = picker_layout.wide(),
     layouts = {
       wide_default = {
         layout = {

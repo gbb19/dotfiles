@@ -13,6 +13,38 @@ if not ok then
 end
 
 local attach = require("plugins.lsp.attach")
+local lsp_picker = require("plugins.lsp.picker")
+local picker_format = require("plugins.snacks.format")
+local picker_calls = {}
+local picker_methods = {
+  definitions = "lsp_definitions",
+  references = "lsp_references",
+  implementations = "lsp_implementations",
+  qflist = "qflist",
+}
+local original_picker_methods = {}
+for wrapper, method in pairs(picker_methods) do
+  original_picker_methods[method] = Snacks.picker[method]
+  Snacks.picker[method] = function(opts)
+    picker_calls[wrapper] = opts
+  end
+  lsp_picker[wrapper]()
+end
+for _, method in pairs(picker_methods) do Snacks.picker[method] = original_picker_methods[method] end
+
+local original_columns = vim.o.columns
+vim.o.columns = 160
+for name, opts in pairs(picker_calls) do
+  check(opts.format == picker_format.fixed_location_file, name .. " should use the shared location formatter")
+  check(opts.layout.preset() == "wide_default", name .. " should use the wide horizontal picker layout")
+end
+vim.o.columns = 100
+check(
+  picker_calls.definitions.layout.preset() == "wide_vertical",
+  "LSP location pickers should use the shared narrow-screen vertical layout"
+)
+vim.o.columns = original_columns
+
 local original_inlay_enable = vim.lsp.inlay_hint.enable
 local original_defer_fn = vim.defer_fn
 local enable_calls = {}

@@ -1,5 +1,6 @@
 local M = {}
 local document_highlight_guarded = false
+local location_picker = require("plugins.lsp.picker")
 
 ---@param handler lsp.Handler
 ---@return lsp.Handler
@@ -99,7 +100,7 @@ function M.type_definition()
             items = items,
             context = options.context,
           })
-          vim.schedule(function() Snacks.picker.qflist() end)
+          vim.schedule(location_picker.qflist)
         end
       end
     end,
@@ -114,19 +115,28 @@ local function on_attach(ev)
   M.enable_inlay_hints(client, ev.buf)
 
   if client.name ~= "graphql" then
-    vim.keymap.set("n", "gd", function()
-      Snacks.picker.lsp_definitions()
-    end, vim.tbl_extend("force", opts, { desc = "Go to Definition" }))
+    vim.keymap.set(
+      "n",
+      "gd",
+      location_picker.definitions,
+      vim.tbl_extend("force", opts, { desc = "Go to Definition" })
+    )
   end
   vim.keymap.set("n", "gy", M.type_definition, vim.tbl_extend("force", opts, { desc = "Go to Type Definition" }))
   if client.name ~= "graphql" then
-    vim.keymap.set("n", "gr", function()
-      Snacks.picker.lsp_references()
-    end, vim.tbl_extend("force", opts, { desc = "Go to References" }))
+    vim.keymap.set(
+      "n",
+      "gr",
+      location_picker.references,
+      vim.tbl_extend("force", opts, { desc = "Go to References" })
+    )
   end
-  vim.keymap.set("n", "gi", function()
-    Snacks.picker.lsp_implementations()
-  end, vim.tbl_extend("force", opts, { desc = "Go to Implementation" }))
+  vim.keymap.set(
+    "n",
+    "gi",
+    location_picker.implementations,
+    vim.tbl_extend("force", opts, { desc = "Go to Implementation" })
+  )
 
   local ft = vim.bo[ev.buf].filetype
   if client.name == "kulala-core-lsp" then
