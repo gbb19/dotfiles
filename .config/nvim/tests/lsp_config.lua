@@ -45,6 +45,39 @@ check(
 )
 vim.o.columns = original_columns
 
+local original_file_format = Snacks.picker.format.file
+Snacks.picker.format.file = function()
+  return {
+    { "", resolve = function() return { { "src/example.lua" } } end },
+    { ":4:9 " },
+    { col = 7, end_col = 12, hl_group = "@keyword.lua", priority = 100 },
+    { "  local target = value" },
+    { " " },
+  }
+end
+local formatted_location = picker_format.fixed_location_file({
+  line = "  local target = value",
+  pos = { 4, 8 },
+  end_pos = { 4, 14 },
+}, {})
+Snacks.picker.format.file = original_file_format
+formatted_location = Snacks.picker.highlight.resolve(formatted_location, 160)
+local formatted_text, formatted_marks = Snacks.picker.highlight.to_text(formatted_location)
+local range_mark = vim.iter(formatted_marks):find(function(part)
+  return part.hl_group == "SnacksPickerMatch"
+end)
+local syntax_mark = vim.iter(formatted_marks):find(function(part)
+  return part.hl_group == "@keyword.lua"
+end)
+check(
+  range_mark and formatted_text:sub(range_mark.col + 1, range_mark.end_col) == "target",
+  "LSP picker rows should highlight only the source range"
+)
+check(
+  syntax_mark and formatted_text:sub(syntax_mark.col + 1, syntax_mark.end_col) == "local",
+  "resolving the picker path should preserve syntax-highlight offsets"
+)
+
 local original_inlay_enable = vim.lsp.inlay_hint.enable
 local original_defer_fn = vim.defer_fn
 local enable_calls = {}
