@@ -3,6 +3,7 @@ local tabs = require("core.workspace_tabs")
 local session = require("core.workspace_session")
 local pins = require("plugins.bufferline.pins")
 local assertions = 0
+local is_windows = vim.fn.has("win32") == 1
 
 local function check(condition, message)
   assertions = assertions + 1
@@ -102,7 +103,14 @@ local ok, err = xpcall(function()
   local state_path = session._state_path(target_root)
   local state_stat = vim.uv.fs_stat(state_path)
   check(state_stat and state_stat.type == "file", "save should create one hashed state file")
-  check(state_stat.mode % 512 == 384, "the state file should be private (0600)")
+  if is_windows then
+    check(
+      vim.fs.dirname(state_path) == vim.fs.normalize(state_directory),
+      "Windows state should remain below the user-scoped session directory"
+    )
+  else
+    check(state_stat.mode % 512 == 384, "the state file should be private (0600)")
+  end
   local encoded = table.concat(vim.fn.readfile(state_path, "b"), "\n")
   local decoded = vim.json.decode(encoded)
   check(decoded.version == 3 and decoded.root == target_root, "state should bind its schema to the canonical root")
@@ -185,7 +193,15 @@ local ok, err = xpcall(function()
   local editor_buf = vim.api.nvim_get_current_buf()
   local terminal_buf = vim.api.nvim_create_buf(true, false)
   vim.api.nvim_set_current_buf(terminal_buf)
-  local terminal_job = vim.fn.termopen({ vim.o.shell, "-c", "sleep 10 & wait" }, { cwd = target_root })
+  local terminal_command
+  if is_windows then
+    local powershell = vim.fn.executable("pwsh") == 1 and "pwsh" or "powershell"
+    terminal_command = { powershell, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "Start-Sleep 10" }
+  else
+    terminal_command = { vim.o.shell, "-c", "sleep 10 & wait" }
+  end
+  local terminal_job = vim.fn.termopen(terminal_command, { cwd = target_root })
+  check(terminal_job > 0, "the active-terminal fixture should start")
   vim.b[terminal_buf].snacks_terminal = { cwd = target_root }
   local active_restore, active_error = session.restore({ quiet = true })
   check(not active_restore and active_error:find("terminal", 1, true), "restore should refuse an active worktree terminal command")
@@ -201,6 +217,14 @@ local ok, err = xpcall(function()
   vim.fn.writefile({ vim.json.encode(tampered) }, state_path, "b")
   local wrong_root = session.restore({ quiet = true })
   check(not wrong_root and #normal_windows(target_tab) == window_count, "a mismatched root should fail before UI mutation")
+
+  if is_windows then
+    tampered = vim.deepcopy(valid_state)
+    tampered.root = target_root:lower()
+    vim.fn.writefile({ vim.json.encode(tampered) }, state_path, "b")
+    local case_restored, case_error = session.restore({ quiet = true })
+    check(case_restored, "Windows root identity should be case-insensitive: " .. tostring(case_error))
+  end
 
   tampered = vim.deepcopy(valid_state)
   first_leaf(tampered.layout).path = "../outside.lua"
@@ -227,15 +251,19 @@ local ok, err = xpcall(function()
   local orphan_pin = session.restore({ quiet = true })
   check(not orphan_pin, "a pin outside the saved buffer list should fail before UI mutation")
 
-  local outside = vim.fs.joinpath(temp_root, "outside.lua")
-  vim.fn.writefile({ "return 'outside'" }, outside)
-  local link = vim.fs.joinpath(target_root, "escape.lua")
-  check(vim.uv.fs_symlink(outside, link) ~= nil, "the escape-path fixture should create a symlink")
+  local outside = vim.fs.joinpath(temp_root, "outside")
+  vim.fn.mkdir(outside, "p")
+  vim.fn.writefile({ "return 'outside'" }, vim.fs.joinpath(outside, "escape.lua"))
+  local link = vim.fs.joinpath(target_root, "escape")
+  check(
+    vim.uv.fs_symlink(outside, link, { dir = true, junction = is_windows }) ~= nil,
+    "the escape-path fixture should create a directory link"
+  )
   tampered = vim.deepcopy(valid_state)
-  first_leaf(tampered.layout).path = "escape.lua"
+  first_leaf(tampered.layout).path = "escape/escape.lua"
   vim.fn.writefile({ vim.json.encode(tampered) }, state_path, "b")
   local escaped = session.restore({ quiet = true })
-  check(not escaped and #normal_windows(target_tab) == window_count, "a symlink escaping the root should be rejected")
+  check(not escaped and #normal_windows(target_tab) == window_count, "a link escaping the root should be rejected")
 
   local legacy = vim.deepcopy(valid_state)
   legacy.version = 2

@@ -6,6 +6,18 @@ local function check(condition, message)
   if not condition then failures[#failures + 1] = message end
 end
 
+local lsp_path = require("plugins.lsp.path")
+check(
+  lsp_path.prepend("C:\\nvim-data\\mason\\bin", "C:\\Windows\\System32", "\\")
+    == "C:\\nvim-data\\mason\\bin;C:\\Windows\\System32",
+  "Mason should use the Windows PATH separator"
+)
+check(
+  lsp_path.prepend("/tmp/nvim/mason/bin", "/usr/bin", "/") == "/tmp/nvim/mason/bin:/usr/bin",
+  "Mason should retain the POSIX PATH separator"
+)
+check(lsp_path.prepend("/only", "", "/") == "/only", "Mason should not append a separator to an empty PATH")
+
 local ok, error_message = pcall(require, "plugins.lsp")
 if not ok then
   io.stderr:write("LSP configuration failed to load: " .. tostring(error_message) .. "\n")

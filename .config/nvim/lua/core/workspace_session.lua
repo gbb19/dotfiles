@@ -17,9 +17,26 @@ local function normalize(path)
   return vim.uv.fs_realpath(absolute) or absolute
 end
 
+local function path_key(path, is_windows)
+  if is_windows then return path:gsub("\\", "/"):lower() end
+  return path
+end
+
+local function paths_equal(left, right, is_windows)
+  if type(left) ~= "string" or type(right) ~= "string" then return false end
+  return path_key(left, is_windows) == path_key(right, is_windows)
+end
+
+local function normalized_path_within(path, root, is_windows)
+  path, root = path_key(path, is_windows), path_key(root, is_windows)
+  if path == root then return true end
+  local suffix = root:sub(-1) == "/" and "" or "/"
+  return vim.startswith(path, root .. suffix)
+end
+
 local function path_within(path, root)
   path, root = normalize(path), normalize(root)
-  return path == root or vim.startswith(path, root .. "/")
+  return normalized_path_within(path, root, vim.fn.has("win32") == 1)
 end
 
 local function notify(key, detail)
@@ -248,17 +265,20 @@ local function read_state(path)
   return decoded, nil
 end
 
-local function safe_relative(value)
+local function safe_relative(value, is_windows)
+  if is_windows == nil then is_windows = vim.fn.has("win32") == 1 end
   return type(value) == "string"
     and value ~= ""
     and value:sub(1, 1) ~= "/"
-    and not value:match("^%a:[/\\]")
+    and value:sub(1, 1) ~= "\\"
+    and not value:match("^%a:")
     and not value:match("^[/\\][/\\]")
     and value ~= ".."
     and not value:match("^%.%.[/\\]")
     and not value:match("[/\\]%.%.[/\\]")
     and not value:match("[/\\]%.%.$")
     and not value:find("\0", 1, true)
+    and (not is_windows or not value:find(":", 1, true))
 end
 
 local function resolve_file(root, relative)
@@ -328,7 +348,10 @@ local function validate_buffers(buffers, root)
 end
 
 local function validate_state(state, root)
-  if (state.version ~= 1 and state.version ~= 2 and state.version ~= state_version) or state.root ~= root then
+  local is_windows = vim.fn.has("win32") == 1
+  if (state.version ~= 1 and state.version ~= 2 and state.version ~= state_version)
+    or not paths_equal(state.root, root, is_windows)
+  then
     return nil, "workspace session belongs to a different root"
   end
   local cwd_relative = state.cwd == "." and "." or state.cwd
@@ -538,5 +561,10 @@ function M.setup(opts)
 end
 
 M._state_path = state_path
+M._test = {
+  normalized_path_within = normalized_path_within,
+  paths_equal = paths_equal,
+  safe_relative = safe_relative,
+}
 
 return M

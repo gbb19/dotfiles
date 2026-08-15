@@ -2,6 +2,23 @@
 
 local M = {}
 
+local function source_config(is_windows, executable)
+  if not is_windows then return {} end
+  if executable("fd") == 1 or executable("fdfind") == 1 then return { cmd = "fd" } end
+
+  -- Snacks' final auto-detected fallback is a POSIX `find` invocation. Native
+  -- Windows also provides find.exe, but it is a text-search utility and cannot
+  -- accept those arguments. Force the rg source even when it is missing so the
+  -- picker reports the actual dependency instead of executing find.exe.
+  return { cmd = "rg" }
+end
+
+--- Return platform-aware options for the Snacks files source.
+--- @return table
+function M.source_config()
+  return source_config(vim.fn.has("win32") == 1, vim.fn.executable)
+end
+
 --- Register file-related Snacks picker mappings.
 --- @param opts { ensure_unfixed_window: function, picker_resume: table }
 function M.setup(opts)
@@ -32,5 +49,7 @@ function M.setup(opts)
     Snacks.picker.colorschemes()
   end, { desc = "Select Colorscheme / Themes" })
 end
+
+M._test = { source_config = source_config }
 
 return M

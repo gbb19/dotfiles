@@ -711,6 +711,34 @@ vim.fn.jobinfo = original_jobinfo
 vim.fn.jobpid = original_jobpid
 vim.system = original_system
 
+local terminal_test = close_guard._test
+check(
+  terminal_test.windows_snapshot_state('{"Name":"pwsh.exe","ChildCount":0}') == "idle-shell",
+  "Windows inspection should classify an idle PowerShell process"
+)
+check(
+  terminal_test.windows_snapshot_state('{"Name":"cmd.exe","ChildCount":2}') == "active-child",
+  "Windows inspection should classify a shell with child processes as active"
+)
+check(
+  terminal_test.windows_snapshot_state('{"Name":"node.exe","ChildCount":0}') == "active-child",
+  "Windows inspection should classify a non-shell terminal process as active"
+)
+check(
+  terminal_test.windows_snapshot_state("not-json") == "inspection-unavailable",
+  "Windows inspection should fail closed on malformed CIM output"
+)
+vim.fn.executable = function(command) return command == "powershell" and 1 or 0 end
+local windows_command = terminal_test.windows_process_command(4242)
+vim.fn.executable = original_executable
+check(
+  windows_command
+    and windows_command[1] == "powershell"
+    and windows_command[#windows_command]:find("ProcessId = 4242", 1, true) ~= nil
+    and windows_command[#windows_command]:find("ParentProcessId = 4242", 1, true) ~= nil,
+  "Windows inspection should query the exact terminal PID and its direct children through PowerShell"
+)
+
 -- KULALA-001/PERF-001: endpoint identity is derived from the active request,
 -- not from an all-host schema merge.
 local endpoint_buf = vim.api.nvim_create_buf(false, true)

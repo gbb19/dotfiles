@@ -13,6 +13,21 @@ git diff --check
 nvim --headless -n -i NONE '+lua print("startup-ok")' +qa
 ```
 
+On native Windows, run the focused cross-platform suite and smoke test from
+PowerShell:
+
+```powershell
+pwsh -NoProfile -File .\tests\run.ps1
+git diff --check
+nvim --headless -n -i NONE "+lua print('startup-ok')" +qa
+```
+
+The PowerShell runner covers workspace session save/restore and junction
+containment, Windows-specific finder selection, Mason `PATH` composition,
+terminal shell/CIM inspection, shell-free Git merge resolution, LSP
+configuration, plugin entrypoints, and module cycles. It does not yet run every
+POSIX-oriented fixture from `tests/run.sh`.
+
 The suite currently covers:
 
 - `tests/backlog_regressions.lua` covers transactional file rename rollback,

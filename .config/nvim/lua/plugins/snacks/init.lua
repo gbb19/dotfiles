@@ -33,6 +33,7 @@ end
 
 local picker_resume = require("plugins.snacks.resume")
 local dashboard_git = require("plugins.snacks.dashboard_git")
+local picker_files = require("plugins.snacks.files")
 local picker_format = require("plugins.snacks.format")
 local picker_layout = require("plugins.snacks.layout")
 snacks.setup({
@@ -108,6 +109,7 @@ snacks.setup({
       },
     },
     sources = {
+      files = picker_files.source_config(),
       grep = { format = picker_format.fixed_grep_file },
     },
     win = { input = { keys = {

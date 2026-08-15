@@ -22,6 +22,7 @@ local modules = {
   "plugins.snacks.keymaps",
   "plugins.snacks.layout",
   "plugins.lsp",
+  "plugins.lsp.path",
   "plugins.lsp.picker",
   "plugins.lsp.completion",
   "plugins.lsp.mason",

@@ -5,7 +5,7 @@ local languages = require("languages")
 local utils = require("core.notify")
 local lsp_root = require("plugins.lsp.root")
 
-vim.env.PATH = vim.fn.stdpath("data") .. "/mason/bin:" .. vim.env.PATH
+vim.env.PATH = require("plugins.lsp.path").with_mason_bin(vim.env.PATH)
 
 vim.pack.add({
   "https://github.com/neovim/nvim-lspconfig",

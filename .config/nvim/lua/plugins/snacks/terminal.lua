@@ -3,13 +3,16 @@
 local M = {}
 local ensure_unfixed_window = nil
 
----Prefer zsh when it is installed, otherwise preserve Neovim's configured shell.
+---Prefer zsh on Unix when installed; preserve Neovim's configured shell on Windows.
 ---@param exepath? fun(name: string): string
 ---@param configured_shell? string
+---@param is_windows? boolean
 ---@return string|string[]
-function M.resolve_shell(exepath, configured_shell)
+function M.resolve_shell(exepath, configured_shell, is_windows)
   exepath = exepath or vim.fn.exepath
   configured_shell = configured_shell or vim.o.shell
+  if is_windows == nil then is_windows = vim.fn.has("win32") == 1 end
+  if is_windows then return configured_shell end
   local zsh = exepath("zsh")
   if zsh and zsh ~= "" then return { zsh } end
   return configured_shell

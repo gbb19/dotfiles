@@ -19,6 +19,24 @@ local function succeeds(command)
   return vim.v.shell_error == 0
 end
 
+local function system_lines(command)
+  local output = vim.fn.system(command)
+  if vim.v.shell_error ~= 0 then return nil end
+  return vim.split(output, "\n", { plain = true, trimempty = true })
+end
+
+local function last_common_ancestry_commit(ancestry, first_parent)
+  if not ancestry or not first_parent then return nil end
+  local on_first_parent = {}
+  for _, hash in ipairs(first_parent) do on_first_parent[hash] = true end
+
+  local merge_commit
+  for _, hash in ipairs(ancestry) do
+    if on_first_parent[hash] then merge_commit = hash end
+  end
+  return merge_commit
+end
+
 function M.resolve_line_commit(file, line)
   local blame = vim.fn.system({
     "git",
@@ -55,8 +73,8 @@ function M.resolve_line_commit(file, line)
     }
   end
 
-  local first_parent = vim.fn.system({ "git", "rev-list", "--first-parent", target })
-  if vim.v.shell_error == 0 and first_parent:find(commit, 1, true) then
+  local target_first_parent = vim.fn.system({ "git", "rev-list", "--first-parent", target })
+  if vim.v.shell_error == 0 and target_first_parent:find(commit, 1, true) then
     return {
       commit = commit,
       kind = "commit",
@@ -64,16 +82,12 @@ function M.resolve_line_commit(file, line)
     }
   end
 
-  local branch = vim.fn.shellescape(target)
-  local command = string.format(
-    "(git rev-list %s..%s --ancestry-path 2>/dev/null | cat -n; git rev-list %s..%s --first-parent 2>/dev/null | cat -n) | sort -k2 -s | uniq -f1 -d | sort -n | tail -1 | cut -f2",
-    commit,
-    branch,
-    commit,
-    branch
+  local range = commit .. ".." .. target
+  local merge_commit = last_common_ancestry_commit(
+    system_lines({ "git", "rev-list", range, "--ancestry-path" }),
+    system_lines({ "git", "rev-list", range, "--first-parent" })
   )
-  local merge_commit = vim.trim(vim.fn.system(command))
-  if merge_commit ~= "" then
+  if merge_commit then
     return {
       commit = merge_commit,
       kind = "merge",
@@ -87,5 +101,7 @@ function M.resolve_line_commit(file, line)
     detail = string.format("%s (fallback)", commit:sub(1, 8)),
   }
 end
+
+M._test = { last_common_ancestry_commit = last_common_ancestry_commit }
 
 return M

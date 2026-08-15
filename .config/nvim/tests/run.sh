@@ -21,6 +21,8 @@ for script in \
   tests/backlog_regressions.lua \
   tests/workspace_security.lua \
   tests/project_config.lua \
+  tests/windows.lua \
+  tests/snacks_files.lua \
   tests/snacks_resume.lua \
   tests/snacks_terminal.lua \
   tests/dashboard_git.lua \
@@ -32,6 +34,7 @@ for script in \
   tests/workspace_transient_tabs.lua \
   tests/workspace_session.lua \
   tests/gitsigns.lua \
+  tests/git_feature.lua \
   tests/diffview_review_highlights.lua \
   tests/diffview_review.lua \
   tests/overseer_workspace.lua \

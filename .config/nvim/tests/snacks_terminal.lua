@@ -22,6 +22,11 @@ check(
   terminal.resolve_shell(function() return "" end, "/bin/sh") == "/bin/sh",
   "workspace terminal should fall back to Neovim's configured shell"
 )
+check(
+  terminal.resolve_shell(function() return "C:\\Program Files\\Git\\bin\\zsh.exe" end, "pwsh.exe", true)
+    == "pwsh.exe",
+  "native Windows should preserve its configured shell even when Git exposes zsh"
+)
 
 local terminal_buf = vim.api.nvim_create_buf(true, false)
 vim.api.nvim_set_current_buf(terminal_buf)

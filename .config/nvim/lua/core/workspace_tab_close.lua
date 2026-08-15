@@ -53,11 +53,64 @@ local function terminal_cwd(bufnr)
   return vim.api.nvim_buf_get_name(bufnr):match("^term://(.-)//%d+:")
 end
 
-local function process_inspection(command)
+local shell_names = {
+  zsh = true, bash = true, sh = true, fish = true, csh = true, tcsh = true,
+  dash = true, ksh = true, mksh = true, nu = true, elvish = true, xonsh = true,
+  pwsh = true, powershell = true, cmd = true, wsl = true, command = true,
+}
+
+local function process_inspection(command, timeout)
   if vim.fn.executable(command[1]) ~= 1 then return nil, "inspection-unavailable" end
-  local ok, result = pcall(function() return vim.system(command, { text = true }):wait(100) end)
+  local ok, result = pcall(function() return vim.system(command, { text = true }):wait(timeout or 100) end)
   if not ok or not result then return nil, "inspection-unavailable" end
   return result
+end
+
+local function process_name_state(name)
+  if type(name) ~= "string" or name == "" then return nil, "inspection-unavailable" end
+  name = vim.fs.basename(vim.trim(name)):lower():gsub("%.exe$", "")
+  return shell_names[name] == true, shell_names[name] and "shell" or "active-child"
+end
+
+local function windows_snapshot_state(output)
+  if type(output) ~= "string" or output == "" then return "inspection-unavailable" end
+  local ok, snapshot = pcall(vim.json.decode, output)
+  if not ok or type(snapshot) ~= "table" then return "inspection-unavailable" end
+
+  local shell = process_name_state(snapshot.Name)
+  if shell == nil then return "inspection-unavailable" end
+  if not shell then return "active-child" end
+
+  local child_count = tonumber(snapshot.ChildCount)
+  if not child_count or child_count < 0 then return "inspection-unavailable" end
+  return child_count > 0 and "active-child" or "idle-shell"
+end
+
+local function windows_process_command(pid)
+  local powershell
+  for _, command in ipairs({ "pwsh", "powershell" }) do
+    if vim.fn.executable(command) == 1 then
+      powershell = command
+      break
+    end
+  end
+  if not powershell then return nil end
+
+  local script = table.concat({
+    ("$process = Get-CimInstance Win32_Process -Filter 'ProcessId = %d'"):format(pid),
+    "if ($null -eq $process) { exit 3 }",
+    ("$children = @(Get-CimInstance Win32_Process -Filter 'ParentProcessId = %d')"):format(pid),
+    "[pscustomobject]@{ Name = $process.Name; ChildCount = $children.Count } | ConvertTo-Json -Compress",
+  }, "; ")
+  return { powershell, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script }
+end
+
+local function windows_process_state(pid)
+  local command = windows_process_command(pid)
+  if not command then return "inspection-unavailable" end
+  local result = process_inspection(command, 1500)
+  if not result or result.code ~= 0 then return "inspection-unavailable" end
+  return windows_snapshot_state(result.stdout)
 end
 
 local function is_shell_process(pid)
@@ -65,13 +118,7 @@ local function is_shell_process(pid)
   if not result or result.code ~= 0 or type(result.stdout) ~= "string" then
     return nil, "inspection-unavailable"
   end
-  local name = vim.fs.basename(vim.trim(result.stdout)):lower():gsub("%.exe$", "")
-  local shells = {
-    zsh = true, bash = true, sh = true, fish = true, csh = true, tcsh = true,
-    dash = true, ksh = true, mksh = true, nu = true, elvish = true, xonsh = true,
-    pwsh = true, powershell = true, cmd = true, wsl = true, command = true,
-  }
-  return shells[name] == true, shells[name] and "shell" or "active-child"
+  return process_name_state(result.stdout)
 end
 
 local function has_active_child_process(job)
@@ -94,6 +141,8 @@ local function has_active_child_process(job)
   if not ok or type(pid) ~= "number" or pid <= 0 then
     return "inspection-unavailable"
   end
+
+  if vim.fn.has("win32") == 1 then return windows_process_state(pid) end
 
   local shell, shell_state = is_shell_process(pid)
   if shell == nil then return shell_state end
@@ -178,7 +227,7 @@ function M.guard(tabs, tabpage, opts)
 
   local terminals, unavailable = running_terminals(tabs, root, tabpage)
   if unavailable > 0 then
-    local detail = ("Could not inspect %d terminal process%s; install ps/pgrep or close with :q!"):format(
+    local detail = ("Could not inspect %d terminal process%s; close the terminal or use :q!"):format(
       unavailable,
       unavailable == 1 and "" or "es"
     )
@@ -207,6 +256,11 @@ end
 M.inspect_terminal_job = function(job)
   return has_active_child_process(job)
 end
+
+M._test = {
+  windows_process_command = windows_process_command,
+  windows_snapshot_state = windows_snapshot_state,
+}
 
 local function parse_quit_command(command)
   local first_word = vim.trim(command):match("^(%S+)")
