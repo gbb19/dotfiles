@@ -1,0 +1,384 @@
+local failures = {}
+local assertions = 0
+
+local function check(condition, message)
+  assertions = assertions + 1
+  if not condition then failures[#failures + 1] = message end
+end
+
+local lsp_path = require("plugins.lsp.path")
+check(
+  lsp_path.prepend("C:\\nvim-data\\mason\\bin", "C:\\Windows\\System32", "\\")
+    == "C:\\nvim-data\\mason\\bin;C:\\Windows\\System32",
+  "Mason should use the Windows PATH separator"
+)
+check(
+  lsp_path.prepend("/tmp/nvim/mason/bin", "/usr/bin", "/") == "/tmp/nvim/mason/bin:/usr/bin",
+  "Mason should retain the POSIX PATH separator"
+)
+check(lsp_path.prepend("/only", "", "/") == "/only", "Mason should not append a separator to an empty PATH")
+
+local ok, error_message = pcall(require, "plugins.lsp")
+if not ok then
+  io.stderr:write("LSP configuration failed to load: " .. tostring(error_message) .. "\n")
+  vim.cmd("cquit 1")
+end
+
+local attach = require("plugins.lsp.attach")
+local lsp_picker = require("plugins.lsp.picker")
+local picker_format = require("plugins.snacks.format")
+local picker_calls = {}
+local picker_methods = {
+  definitions = "lsp_definitions",
+  references = "lsp_references",
+  implementations = "lsp_implementations",
+  qflist = "qflist",
+}
+local original_picker_methods = {}
+for wrapper, method in pairs(picker_methods) do
+  original_picker_methods[method] = Snacks.picker[method]
+  Snacks.picker[method] = function(opts)
+    picker_calls[wrapper] = opts
+  end
+  lsp_picker[wrapper]()
+end
+for _, method in pairs(picker_methods) do Snacks.picker[method] = original_picker_methods[method] end
+
+local original_columns = vim.o.columns
+vim.o.columns = 160
+for name, opts in pairs(picker_calls) do
+  check(opts.format == picker_format.fixed_location_file, name .. " should use the shared location formatter")
+  check(opts.layout.preset() == "wide_default", name .. " should use the wide horizontal picker layout")
+end
+vim.o.columns = 100
+check(
+  picker_calls.definitions.layout.preset() == "wide_vertical",
+  "LSP location pickers should use the shared narrow-screen vertical layout"
+)
+vim.o.columns = original_columns
+
+local original_file_format = Snacks.picker.format.file
+Snacks.picker.format.file = function()
+  return {
+    { "", resolve = function() return { { "src/example.lua" } } end },
+    { ":4:9 " },
+    { col = 7, end_col = 12, hl_group = "@keyword.lua", priority = 100 },
+    { "  local target = value" },
+    { " " },
+  }
+end
+local formatted_location = picker_format.fixed_location_file({
+  line = "  local target = value",
+  pos = { 4, 8 },
+  end_pos = { 4, 14 },
+}, {})
+Snacks.picker.format.file = original_file_format
+formatted_location = Snacks.picker.highlight.resolve(formatted_location, 160)
+local formatted_text, formatted_marks = Snacks.picker.highlight.to_text(formatted_location)
+local range_mark = vim.iter(formatted_marks):find(function(part)
+  return part.hl_group == "SnacksPickerMatch"
+end)
+local syntax_mark = vim.iter(formatted_marks):find(function(part)
+  return part.hl_group == "@keyword.lua"
+end)
+check(
+  range_mark and formatted_text:sub(range_mark.col + 1, range_mark.end_col) == "target",
+  "LSP picker rows should highlight only the source range"
+)
+check(
+  syntax_mark and formatted_text:sub(syntax_mark.col + 1, syntax_mark.end_col) == "local",
+  "resolving the picker path should preserve syntax-highlight offsets"
+)
+
+local original_inlay_enable = vim.lsp.inlay_hint.enable
+local original_defer_fn = vim.defer_fn
+local enable_calls = {}
+vim.defer_fn = function(callback) callback() end
+vim.lsp.inlay_hint.enable = function(enabled, filter)
+  enable_calls[#enable_calls + 1] = { enabled = enabled, bufnr = filter.bufnr }
+end
+
+local current_buf = vim.api.nvim_get_current_buf()
+attach.enable_inlay_hints({ name = "kulala-core-lsp" }, current_buf)
+check(
+  #enable_calls >= 1 and enable_calls[1].enabled and enable_calls[1].bufnr == current_buf,
+  "Kulala should enable inlay hints immediately without blocking LSP attachment"
+)
+check(#enable_calls == 2, "Kulala should retry inlay hints without touching environment state")
+
+attach.enable_inlay_hints({ name = "lua_ls" }, current_buf)
+check(
+  #enable_calls == 3 and enable_calls[3].enabled and enable_calls[3].bufnr == current_buf,
+  "non-Kulala LSP inlay hints should remain immediate"
+)
+
+local guarded_calls = 0
+local guarded_handler = attach.valid_buffer_handler(function()
+  guarded_calls = guarded_calls + 1
+  return "handled"
+end)
+local deleted_buf = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_delete(deleted_buf, { force = true })
+local invalid_result = guarded_handler(nil, {}, { bufnr = deleted_buf }, {})
+check(invalid_result == nil and guarded_calls == 0, "late LSP responses should ignore deleted buffers")
+local original_get_client_by_id = vim.lsp.get_client_by_id
+vim.lsp.get_client_by_id = function() return { offset_encoding = "utf-8" } end
+local global_handler_ok = pcall(
+  vim.lsp.handlers["textDocument/documentHighlight"],
+  nil,
+  { { range = { start = { line = 0, character = 0 }, ["end"] = { line = 0, character = 1 } } } },
+  { bufnr = deleted_buf, client_id = 1 },
+  {}
+)
+vim.lsp.get_client_by_id = original_get_client_by_id
+check(global_handler_ok, "the installed documentHighlight handler should drop responses for deleted buffers")
+local valid_result = guarded_handler(nil, {}, { bufnr = current_buf }, {})
+check(valid_result == "handled" and guarded_calls == 1, "valid LSP responses should still reach their handler")
+
+vim.lsp.inlay_hint.enable = original_inlay_enable
+vim.defer_fn = original_defer_fn
+
+local function keymap(lhs)
+  for _, map in ipairs(vim.api.nvim_get_keymap("n")) do
+    if map.lhs == lhs then return map end
+  end
+end
+
+for lhs, description in pairs({
+  ["[d"] = "Go to Previous Diagnostic",
+  ["]d"] = "Go to Next Diagnostic",
+  ["[e"] = "Go to Previous Error",
+  ["]e"] = "Go to Next Error",
+  [" cy"] = "Copy / Yank Diagnostic Message",
+}) do
+  local map = keymap(lhs)
+  check(map and map.desc == description, "LSP diagnostic keymap changed: " .. lhs)
+end
+
+local languages = require("languages")
+for _, server in ipairs(languages.lsp_servers) do
+  check(vim.lsp.config[server] ~= nil, "LSP server config missing: " .. server)
+end
+
+local vtsls_settings = require("plugins.lsp.servers.vtsls").settings
+for _, language in ipairs({ "typescript", "javascript" }) do
+  local hints = vtsls_settings[language].inlayHints
+  check(hints.parameterNames.enabled == "all", language .. " should show all parameter name hints")
+  check(
+    hints.parameterNames.suppressWhenArgumentMatchesName == false,
+    language .. " should show parameter hints when argument and parameter names match"
+  )
+  check(hints.parameterTypes.enabled == true, language .. " should show parameter type hints")
+  check(hints.variableTypes.enabled == true, language .. " should show variable type hints")
+  check(
+    hints.variableTypes.suppressWhenTypeMatchesName == false,
+    language .. " should show variable hints when variable and type names match"
+  )
+  check(hints.propertyDeclarationTypes.enabled == true, language .. " should show property type hints")
+  check(hints.functionLikeReturnTypes.enabled == true, language .. " should show function return type hints")
+end
+check(vtsls_settings.typescript.inlayHints.enumMemberValues.enabled == true, "TypeScript should show enum value hints")
+check(
+  vtsls_settings.javascript.inlayHints.enumMemberValues == nil,
+  "JavaScript should not configure unsupported enum member hints"
+)
+
+local diff_buf = vim.api.nvim_create_buf(false, false)
+vim.api.nvim_buf_set_name(diff_buf, "diffview:///project/revision/src/app.tsx")
+check(vim.bo[diff_buf].buftype == "", "Diffview regression fixture must look like a writable index buffer")
+for _, server in ipairs(languages.lsp_servers) do
+  local root_called = false
+  vim.lsp.config[server].root_dir(diff_buf, function() root_called = true end)
+  check(not root_called, "LSP root guard must ignore Diffview buffers: " .. server)
+end
+vim.api.nvim_buf_delete(diff_buf, { force = true })
+
+local real_buf = vim.api.nvim_create_buf(false, false)
+local real_file = vim.fn.getcwd() .. "/init.lua"
+vim.api.nvim_buf_set_name(real_buf, real_file)
+local delegated_buf
+local delegated_root
+require("plugins.lsp.root").guard({
+  root_dir = function(bufnr, on_dir)
+    delegated_buf = bufnr
+    on_dir("/project")
+  end,
+})(real_buf, function(root) delegated_root = root end)
+check(delegated_buf == real_buf, "LSP root guard should delegate real files to the server resolver")
+check(delegated_root == "/project", "LSP root guard should preserve the resolved root for real files")
+vim.b[real_buf].workspace_security_quarantined = true
+delegated_buf = nil
+delegated_root = nil
+require("plugins.lsp.root").guard({
+  root_dir = function(bufnr, on_dir)
+    delegated_buf = bufnr
+    on_dir("/unsafe")
+  end,
+})(real_buf, function(root) delegated_root = root end)
+check(delegated_buf == nil and delegated_root == nil, "LSP root guard must reject quarantined buffers")
+vim.api.nvim_buf_delete(real_buf, { force = true })
+
+local mason_map = require("mason-lspconfig.mappings").get_mason_map()
+for _, server in ipairs(languages.mason_servers) do
+  check(
+    mason_map.lspconfig_to_package[server] ~= nil,
+    "Mason server must use an lspconfig name: " .. server
+  )
+end
+
+local completion = require("plugins.lsp.completion")
+local blink_config = require("blink.cmp.config")
+check(
+  type(blink_config.keymap["<C-@>"]) == "table"
+    and blink_config.keymap["<C-@>"][1] == "show"
+    and type(blink_config.keymap["<C-space>"]) == "table"
+    and blink_config.keymap["<C-space>"][1] == "show"
+    and type(blink_config.keymap["<C-Space>"]) == "table"
+    and blink_config.keymap["<C-Space>"][1] == "show",
+  "Blink should support all terminal encodings of Ctrl-Space (<C-@>, <C-space>, <C-Space>)"
+)
+check(
+  vim.tbl_contains(blink_config.sources.per_filetype.http, "kulala_graphql"),
+  "HTTP completion should include the context-correct Kulala GraphQL source"
+)
+check(
+  blink_config.sources.providers.kulala_graphql.module == "plugins.kulala.completion",
+  "Blink should load the local Kulala GraphQL completion provider"
+)
+check(
+  blink_config.sources.providers.kulala_graphql.async == true,
+  "Kulala GraphQL completion should be declared async"
+)
+local http_completion_buf = vim.api.nvim_create_buf(false, true)
+vim.bo[http_completion_buf].filetype = "http"
+vim.api.nvim_set_current_buf(http_completion_buf)
+check(
+  blink_config.sources.providers.lsp.async({ bufnr = http_completion_buf }),
+  "Kulala's HTTP LSP completion should bypass Blink's synchronous timeout"
+)
+check(
+  not blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
+    { source_id = "lsp", client_name = "kulala-core-lsp" },
+  }),
+  "HTTP completion should remain manual unless triggered with Ctrl-Space"
+)
+check(
+  not blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
+    { source_id = "kulala_graphql" },
+  }),
+  "Kulala GraphQL completion should remain manual unless triggered with Ctrl-Space"
+)
+check(
+  not blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
+    { source_id = "buffer" },
+  }),
+  "ordinary buffer words should not auto-open the HTTP completion menu"
+)
+local lua_completion_buf = vim.api.nvim_create_buf(false, true)
+vim.bo[lua_completion_buf].filetype = "lua"
+vim.api.nvim_set_current_buf(lua_completion_buf)
+check(
+  not blink_config.sources.providers.lsp.async({ bufnr = lua_completion_buf }),
+  "non-Kulala LSP completion should retain Blink's normal synchronous policy"
+)
+check(
+  not blink_config.completion.menu.auto_show({ bufnr = lua_completion_buf }, {
+    { source_id = "lsp", client_name = "lua_ls" },
+  }),
+  "completion should remain manual outside HTTP/REST buffers"
+)
+vim.api.nvim_buf_delete(http_completion_buf, { force = true })
+vim.api.nvim_buf_delete(lua_completion_buf, { force = true })
+
+local tabs = require("core.workspace_tabs")
+local completion_root = tabs.root()
+local completion_current = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_buf_set_name(completion_current, vim.fs.joinpath(completion_root, ".completion-current.lua"))
+vim.b[completion_current].workspace_security_root = completion_root
+vim.bo[completion_current].filetype = "lua"
+vim.api.nvim_set_current_buf(completion_current)
+
+local same_workspace = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_buf_set_name(same_workspace, vim.fs.joinpath(completion_root, ".completion-peer.lua"))
+vim.b[same_workspace].workspace_security_root = completion_root
+vim.bo[same_workspace].filetype = "lua"
+
+local other_filetype = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_buf_set_name(other_filetype, vim.fs.joinpath(completion_root, ".completion-peer.md"))
+vim.b[other_filetype].workspace_security_root = completion_root
+vim.bo[other_filetype].filetype = "markdown"
+
+local other_workspace = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_buf_set_name(other_workspace, vim.fs.joinpath(vim.fn.tempname(), "outside.lua"))
+vim.b[other_workspace].workspace_security_root = vim.fn.tempname()
+vim.bo[other_workspace].filetype = "lua"
+
+local diffview_buffer = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_buf_set_name(diffview_buffer, "diffview:///project/revision/source.lua")
+vim.b[diffview_buffer].workspace_security_root = completion_root
+vim.bo[diffview_buffer].filetype = "lua"
+
+local git_artifact = vim.api.nvim_create_buf(true, false)
+vim.api.nvim_buf_set_name(git_artifact, vim.fs.joinpath(completion_root, ".completion-git-artifact.lua"))
+vim.b[git_artifact].workspace_security_root = completion_root
+vim.b[git_artifact].workspace_security_git_editor_artifact = true
+vim.bo[git_artifact].filetype = "lua"
+
+local completion_bufnrs = completion.buffer_completion_bufnrs()
+check(vim.tbl_contains(completion_bufnrs, completion_current), "buffer completion should include the current file")
+check(vim.tbl_contains(completion_bufnrs, same_workspace), "buffer completion should include same-workspace peers")
+check(not vim.tbl_contains(completion_bufnrs, other_filetype), "buffer completion should reject other filetypes")
+check(not vim.tbl_contains(completion_bufnrs, other_workspace), "buffer completion should reject other workspaces")
+check(not vim.tbl_contains(completion_bufnrs, diffview_buffer), "buffer completion should reject Diffview buffers")
+check(not vim.tbl_contains(completion_bufnrs, git_artifact), "buffer completion should reject Git editor artifacts")
+
+for _, bufnr in ipairs({
+  completion_current,
+  same_workspace,
+  other_filetype,
+  other_workspace,
+  diffview_buffer,
+  git_artifact,
+}) do
+  vim.api.nvim_buf_delete(bufnr, { force = true })
+end
+local function sql_buffer(line)
+  local bufnr = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_set_current_buf(bufnr)
+  vim.bo[bufnr].filetype = "sql"
+  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { line })
+  vim.api.nvim_win_set_cursor(0, { 1, #line })
+  return bufnr
+end
+
+local select_buf = sql_buffer("SELECT foo")
+local select_tick = vim.b[select_buf].changedtick
+check(completion.get_sql_context_cached() == "column", "SELECT context should prioritize columns")
+
+local from_buf = sql_buffer("FROM users")
+check(
+  vim.b[from_buf].changedtick == select_tick,
+  "SQL cache regression fixture requires matching changedtick values"
+)
+check(
+  completion.get_sql_context_cached() == "table",
+  "SQL context cache leaked across buffers with matching cursor and changedtick"
+)
+check(
+  completion.detect_sql_context(from_buf, 1, #"users.", "users.") == "column",
+  "qualified SQL identifier should prioritize columns"
+)
+
+vim.api.nvim_buf_delete(select_buf, { force = true })
+vim.api.nvim_buf_delete(from_buf, { force = true })
+
+if #failures > 0 then
+  io.stderr:write(("LSP characterization failed (%d/%d):\n- %s\n"):format(
+    #failures,
+    assertions,
+    table.concat(failures, "\n- ")
+  ))
+  vim.cmd("cquit 1")
+end
+
+print(("LSP characterization passed: %d assertions"):format(assertions))
