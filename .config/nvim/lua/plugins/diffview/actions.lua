@@ -56,9 +56,103 @@ function M.open_command(command)
   return current_view()
 end
 
+local function changed_row(hunk, side)
+  local row = hunk[side .. "_row"]
+  local content = hunk[side .. "_content"]
+  local first_change = content and content[1]
+  if first_change then row = row + first_change[1] - 1 end
+  return math.max(row, 1)
+end
+
+local function normalize_line(line)
+  return vim.trim(line or ""):gsub("%s+", " ")
+end
+
+local function make_line_anchor(bufnr, row)
+  local first = math.max(row - 2, 1)
+  local last = math.min(row + 2, vim.api.nvim_buf_line_count(bufnr))
+  local lines = vim.api.nvim_buf_get_lines(bufnr, first - 1, last, false)
+  local anchor = {}
+  for index, line in ipairs(lines) do
+    anchor[first + index - 1 - row] = normalize_line(line)
+  end
+  return anchor
+end
+
+local function find_anchor_row(lines, anchor, fallback)
+  local target = anchor and anchor[0]
+  if not target or target == "" then return fallback end
+
+  local best_row, best_score, best_distance
+  for row, line in ipairs(lines) do
+    if normalize_line(line) == target then
+      local score = 100
+      for offset = -2, 2 do
+        local expected = anchor[offset]
+        local candidate = lines[row + offset]
+        if offset ~= 0 and expected and candidate and normalize_line(candidate) == expected then
+          score = score + 3 - math.abs(offset)
+        end
+      end
+
+      local distance = math.abs(row - fallback)
+      if not best_score or score > best_score or (score == best_score and distance < best_distance) then
+        best_row, best_score, best_distance = row, score, distance
+      end
+    end
+  end
+  return best_row or fallback
+end
+
+local function focus_line_history_hunk(view, file, anchor)
+  if not view.panel or not view.panel.cur_item or view.panel.cur_item[2] ~= file then return false end
+
+  local log_entry = view.panel.cur_item[1]
+  if not log_entry or type(log_entry.get_diff) ~= "function" or not file.path then return false end
+
+  local ok, diff = pcall(log_entry.get_diff, log_entry, file.path)
+  local hunk = ok and diff and diff.hunks and diff.hunks[1] or nil
+  local layout = view.cur_layout
+  if not hunk or not layout or not layout.a or not layout.b then return false end
+
+  local function set_cursor(win, fallback)
+    if not win.id or not vim.api.nvim_win_is_valid(win.id) then return false end
+    local bufnr = vim.api.nvim_win_get_buf(win.id)
+    local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+    local row = find_anchor_row(lines, anchor, math.min(fallback, #lines))
+    return pcall(vim.api.nvim_win_set_cursor, win.id, { row, 0 })
+  end
+
+  set_cursor(layout.a, changed_row(hunk, "old"))
+  set_cursor(layout.b, changed_row(hunk, "new"))
+
+  local main_win = type(layout.get_main_win) == "function" and layout:get_main_win() or layout.b
+  if not main_win or not main_win.id or not vim.api.nvim_win_is_valid(main_win.id) then return false end
+  vim.api.nvim_win_call(main_win.id, function() vim.cmd("normal! zvzz") end)
+  return true
+end
+
+local function attach_line_history_focus(view, anchor)
+  if not view or not view.emitter or type(view.emitter.on) ~= "function"
+    or view._dotfiles_line_history_focus
+  then
+    return
+  end
+
+  view._dotfiles_line_history_focus = true
+  view.emitter:on("file_open_post", function(_, file)
+    vim.schedule(function()
+      focus_line_history_hunk(view, file, anchor)
+    end)
+  end)
+end
+
 function M.open_line_history()
   local line = vim.api.nvim_win_get_cursor(0)[1]
-  return M.open_command(("%d,%dDiffviewFileHistory --first-parent"):format(line, line))
+  local anchor = make_line_anchor(vim.api.nvim_get_current_buf(), line)
+  local view = M.open_command(("%d,%dDiffviewFileHistory"):format(line, line))
+  attach_line_history_focus(view, anchor)
+  return view
 end
 
 function M.open_file_history()
@@ -253,5 +347,7 @@ function M.open_line_feature_diff()
 end
 
 M._find_tab = find_tab
+M._line_history_changed_row = changed_row
+M._line_history_find_anchor_row = find_anchor_row
 
 return M

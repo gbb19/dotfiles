@@ -201,7 +201,27 @@ end
 vim.api.nvim_set_current_buf(review_buf)
 vim.api.nvim_win_set_cursor(0, { 2, 0 })
 actions.open_line_history()
-check(opened_command == "2,2DiffviewFileHistory --first-parent", "<leader>gl should open first-parent history for the current line")
+check(opened_command == "2,2DiffviewFileHistory", "<leader>gl should open full history for the current line")
+check(
+  type(activation_view.emitter.file_open_post) == "function",
+  "<leader>gl should follow the traced patch hunk in Diffview"
+)
+check(
+  actions._line_history_changed_row({ old_row = 20, old_content = { { 3, { "changed" } } } }, "old") == 22,
+  "line-history focus should account for context before the first changed old line"
+)
+check(
+  actions._line_history_changed_row({ new_row = 0, new_content = {} }, "new") == 1,
+  "line-history focus should clamp empty-side hunk positions to a valid line"
+)
+check(
+  actions._line_history_find_anchor_row(
+    { "first changed line", "context", "  const reservedMaterials: IItemRequested[] = [];", "tail" },
+    { [-1] = "context", [0] = "const reservedMaterials: IItemRequested[] = [];", [1] = "tail" },
+    1
+  ) == 3,
+  "line-history focus should prefer the traced source line over the first changed line of a large hunk"
+)
 actions.open_file_history()
 check(opened_command == "DiffviewFileHistory --first-parent %", "<leader>gL should open first-parent history for the current file")
 actions.open_project_history()

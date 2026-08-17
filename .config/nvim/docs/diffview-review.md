@@ -38,6 +38,12 @@ both `<leader>gov` branch reviews and `<leader>gm` feature/merge reviews.
 Sessions are scoped by canonical worktree root, so reviews in other workspace
 tabs remain independent.
 
+`<leader>gl` opens Diffview's Git `-L` history for the cursor line. Focus stays
+in the history panel so commits can be traversed immediately with `j`/`k`, while
+the diff windows center the traced source line using normalized text and nearby
+context. The patch hunk position remains the fallback when that line's text
+changed. Historical line numbers may differ from the current working-tree line.
+
 Diffview keeps its upstream native-tab lifecycle, but the tab is registered as
 a transient child of the workspace that opened it. Bufferline therefore shows
 only the parent workspace indicator, `[t`/`]t` skip the Diffview tab, and editor
