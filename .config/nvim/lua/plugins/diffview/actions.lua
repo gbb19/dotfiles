@@ -311,7 +311,9 @@ local function resolve_base(state, context, callback)
       end)
       ctx.async:on("abort", function() cancel() end)
       ctx.async:suspend()
-      if ctx.async:aborted() or not action_active(state) or not branches or (ctx.picker and ctx.picker.closed) then
+      if ctx.async:aborted() then return end
+      local still_active = ctx.async:schedule(function() return action_active(state) end)
+      if ctx.async:aborted() or not still_active or not branches or (ctx.picker and ctx.picker.closed) then
         return
       end
       for _, item in ipairs(ctx.filter:filter(branches)) do

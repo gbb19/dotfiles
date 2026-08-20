@@ -83,8 +83,6 @@ local success_task, success_items, success_request = start_finder()
 check(#success_items == 0, "branch finder should not yield items before Git completes")
 vim.defer_fn(function()
   success_request.callback({ { branch = "main", text = "main", is_remote = false } })
-  picker_async.step()
-  picker_async.step()
 end, 10)
 check(
   vim.wait(1000, function() return #success_items == 1 end, 10),
