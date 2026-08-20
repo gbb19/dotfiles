@@ -53,11 +53,8 @@ function M.start(request)
 
   local config = require("plugins.kulala.upstream").config()
   local timeout = config.kulala_core and tonumber(config.kulala_core.timeout) or nil
-  local context = require("plugins.kulala.request_context").start(
-    request,
-    nil,
-    math.max((timeout or 0) + 300000, 600000)
-  )
+  local context =
+    require("plugins.kulala.request_context").start(request, nil, math.max((timeout or 0) + 300000, 600000))
   require("plugins.kulala.examples").bind(context, request)
   local record = {
     done = false,

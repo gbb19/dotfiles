@@ -2,9 +2,7 @@
 -- Tests for Kulala HTTP/GraphQL/JSON buffer formatter.
 
 local function check(condition, message)
-  if not condition then
-    error(message or "assertion failed", 2)
-  end
+  if not condition then error(message or "assertion failed", 2) end
 end
 
 local formatter = require("plugins.kulala.formatter")

@@ -9,9 +9,7 @@ M.root_dir = function(bufnr, on_dir)
   -- If oxlint is explicitly requested in project_lsp_servers, bypass config check and launch at project root
   if project.is_lsp_explicitly_enabled("oxlint") then
     local root = vim.fs.root(fname, { ".git", "package.json" })
-    if root then
-      on_dir(root)
-    end
+    if root then on_dir(root) end
     return
   end
 

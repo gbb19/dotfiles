@@ -5,8 +5,12 @@ local request_serial = 0
 local active_requests = {}
 
 local function get_identifier_under_cursor(bufnr, win)
-  local line = vim.api.nvim_buf_get_lines(bufnr, vim.api.nvim_win_get_cursor(win)[1] - 1,
-    vim.api.nvim_win_get_cursor(win)[1], false)[1] or ""
+  local line = vim.api.nvim_buf_get_lines(
+    bufnr,
+    vim.api.nvim_win_get_cursor(win)[1] - 1,
+    vim.api.nvim_win_get_cursor(win)[1],
+    false
+  )[1] or ""
   local column = vim.api.nvim_win_get_cursor(win)[2] + 1
   local before = line:sub(1, column):match("([%w_%.]*)$") or ""
   local after = line:sub(column + 1):match("^([%w_%.]*)") or ""
@@ -31,7 +35,9 @@ local function resolve_word_to_table(bufnr, word)
   if not word or word == "" then return nil end
 
   local parts = {}
-  for part in string.gmatch(word, "[^%.]+") do parts[#parts + 1] = part end
+  for part in string.gmatch(word, "[^%.]+") do
+    parts[#parts + 1] = part
+  end
 
   local shared = require("plugins.database.shared")
   if #parts == 1 then
@@ -66,11 +72,10 @@ local function close_request(request)
   local owns_active_slot = active_requests[request.buf] == request
   if owns_active_slot then
     active_requests[request.buf] = nil
-    if vim.api.nvim_buf_is_valid(request.buf) then
-      vim.b[request.buf].table_detail_request_id = nil
-    end
+    if vim.api.nvim_buf_is_valid(request.buf) then vim.b[request.buf].table_detail_request_id = nil end
   end
-  if vim.api.nvim_buf_is_valid(request.buf)
+  if
+    vim.api.nvim_buf_is_valid(request.buf)
     and (owns_active_slot or vim.b[request.buf].table_detail_win == request_win)
   then
     vim.b[request.buf].table_detail_win = nil
@@ -84,7 +89,8 @@ local function request_is_current(request)
   if vim.api.nvim_win_get_buf(request.win) ~= request.buf then return false end
   if not vim.deep_equal(vim.api.nvim_win_get_cursor(request.win), request.cursor) then return false end
   if connection_url(request.buf) ~= request.db_url then return false end
-  if vim.b[request.buf].db_profile ~= request.profile
+  if
+    vim.b[request.buf].db_profile ~= request.profile
     or vim.b[request.buf].db_service ~= request.service
     or vim.b[request.buf].db_file_path ~= request.db_file
   then
@@ -97,7 +103,7 @@ local function install_invalidation(request)
   request.group = vim.api.nvim_create_augroup("TableDetailHover_" .. request.id, { clear = true })
   vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI", "BufLeave", "InsertEnter", "BufWipeout" }, {
     group = request.group,
-    buffer = request.buf,
+    buf = request.buf,
     callback = function()
       if not request_is_current(request) then close_request(request) end
     end,
@@ -172,7 +178,9 @@ function M.show_table_detail()
 
     local display_lines = shared.rows_to_display_lines(rows)
     local width = 0
-    for _, line in ipairs(display_lines) do width = math.max(width, vim.fn.strdisplaywidth(line)) end
+    for _, line in ipairs(display_lines) do
+      width = math.max(width, vim.fn.strdisplaywidth(line))
+    end
 
     local title = " Schema: " .. resolved .. " "
     width = math.max(25, vim.fn.strdisplaywidth(title) + 2, width)

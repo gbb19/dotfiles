@@ -2,9 +2,7 @@
 
 local M = {}
 
-local function notify(key, detail)
-  require("core.notify").notify(key, detail, { title = "Kulala GraphQL" })
-end
+local function notify(key, detail) require("core.notify").notify(key, detail, { title = "Kulala GraphQL" }) end
 
 local function graphql_client(bufnr)
   for _, client in ipairs(vim.lsp.get_clients({ bufnr = bufnr })) do
@@ -64,9 +62,7 @@ function M.request_prefix(lines, cursor_line)
   for index, line in ipairs(prefix) do
     local url = line:match("^(%s*GRAPHQL%s+.-)%s*$") or line:match("^(%s*POST%s+.-)%s*$")
     if url then
-      if url:upper():match("^%s*POST%s") then
-        url = url:gsub("^%s*[Pp][Oo][Ss][Tt]%s+", "GRAPHQL ")
-      end
+      if url:upper():match("^%s*POST%s") then url = url:gsub("^%s*[Pp][Oo][Ss][Tt]%s+", "GRAPHQL ") end
       if not url:upper():match("HTTP/%d") then url = url .. " HTTP/1.1" end
       prefix[index] = url
     end
@@ -234,7 +230,9 @@ local function show_picker(items, source, explorer)
       cached.pending = cached.pending - 1
       if cached.pending > 0 then return end
       cached.ready = true
-      for _, pending_callback in ipairs(cached.callbacks) do pending_callback(cached) end
+      for _, pending_callback in ipairs(cached.callbacks) do
+        pending_callback(cached)
+      end
       cached.callbacks = {}
     end
 
@@ -262,7 +260,9 @@ local function show_picker(items, source, explorer)
       if explorer.closed or cached.ready then return end
       cached.pending = 0
       cached.ready = true
-      for _, pending_callback in ipairs(cached.callbacks) do pending_callback(cached) end
+      for _, pending_callback in ipairs(cached.callbacks) do
+        pending_callback(cached)
+      end
       cached.callbacks = {}
     end, 5000)
   end
@@ -288,9 +288,7 @@ local function show_picker(items, source, explorer)
       vim.b[ctx.buf].kulala_schema_preview_target = target
       render_preview(ctx.buf, item, { loading = true, arguments = {}, fields = {} })
       load_preview(item, function(details)
-        if vim.api.nvim_buf_is_valid(ctx.buf)
-          and vim.b[ctx.buf].kulala_schema_preview_target == target
-        then
+        if vim.api.nvim_buf_is_valid(ctx.buf) and vim.b[ctx.buf].kulala_schema_preview_target == target then
           render_preview(ctx.buf, item, details)
         end
       end)
@@ -331,22 +329,17 @@ function M.open()
 
   local original = vim.api.nvim_buf_get_lines(source.buf, 0, -1, false)
   local prefix = M.request_prefix(original, source.cursor[1])
-  if not prefix then
-    prefix = {
-      "### __KulalaSchemaExplorer",
-      "GRAPHQL {{URL}} HTTP/1.1",
-      "",
-    }
-  end
+  if not prefix then prefix = {
+    "### __KulalaSchemaExplorer",
+    "GRAPHQL {{URL}} HTTP/1.1",
+    "",
+  } end
 
   local scratch = vim.api.nvim_create_buf(false, true)
   vim.b[scratch].kulala_synthetic = true
   local source_path = vim.api.nvim_buf_get_name(source.buf)
   local source_dir = source_path ~= "" and vim.fs.dirname(source_path) or vim.fn.getcwd()
-  vim.api.nvim_buf_set_name(
-    scratch,
-    vim.fs.joinpath(source_dir, (".kulala-schema-explorer-%d.http"):format(scratch))
-  )
+  vim.api.nvim_buf_set_name(scratch, vim.fs.joinpath(source_dir, (".kulala-schema-explorer-%d.http"):format(scratch)))
   vim.bo[scratch].filetype = "http"
 
   local synthetic = vim.deepcopy(original)

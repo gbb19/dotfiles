@@ -12,7 +12,9 @@ local dependencies = {
   "kulala.ui.markdown",
 }
 local originals = {}
-for _, name in ipairs(dependencies) do originals[name] = package.loaded[name] end
+for _, name in ipairs(dependencies) do
+  originals[name] = package.loaded[name]
+end
 
 local after_request
 local upstream_close_count = 0
@@ -26,9 +28,7 @@ package.loaded["kulala.api"] = {
 package.loaded["kulala.ui"] = {
   close_kulala_buffer = function()
     upstream_close_count = upstream_close_count + 1
-    if upstream_win and vim.api.nvim_win_is_valid(upstream_win) then
-      vim.api.nvim_win_close(upstream_win, true)
-    end
+    if upstream_win and vim.api.nvim_win_is_valid(upstream_win) then vim.api.nvim_win_close(upstream_win, true) end
     upstream_win = nil
   end,
 }
@@ -115,7 +115,7 @@ check(not changed_result, "winfixbuf should reject replacing a result pane with 
 check(vim.api.nvim_win_get_buf(result_win) == a2.bufnr, "a rejected buffer switch should preserve the current result")
 
 vim.wo[result_win].winfixbuf = false
-vim.api.nvim_exec_autocmds("BufWinEnter", { buffer = a2.bufnr })
+vim.api.nvim_exec_autocmds("BufWinEnter", { buf = a2.bufnr })
 check(vim.wo[result_win].winfixbuf, "result lifecycle events should restore winfixbuf protection")
 vim.api.nvim_set_current_win(vim.fn.win_findbuf(source_a)[1])
 
@@ -147,8 +147,7 @@ vim.api.nvim_set_current_win(result_win)
 local routed_editor = results.ensure_editor_window()
 vim.wait(100)
 check(
-  routed_editor and vim.api.nvim_win_is_valid(routed_editor)
-    and vim.api.nvim_win_get_buf(routed_editor) == source_a,
+  routed_editor and vim.api.nvim_win_is_valid(routed_editor) and vim.api.nvim_win_get_buf(routed_editor) == source_a,
   "routing from an isolated result should create a source editor pane"
 )
 local result_window_count = 0
@@ -170,10 +169,7 @@ check(
   result_win and vim.api.nvim_win_get_buf(result_win) == b1.bufnr,
   ("entering another HTTP buffer should show only that source's active result (got %s, expected %s)"):format(
     tostring(result_win and vim.api.nvim_win_get_buf(result_win)),
-    ("%s, owner %s"):format(
-      tostring(b1.bufnr),
-      tostring(results._test.pane_buffers[result_win])
-    )
+    ("%s, owner %s"):format(tostring(b1.bufnr), tostring(results._test.pane_buffers[result_win]))
   )
 )
 
@@ -186,10 +182,7 @@ check(
 
 vim.api.nvim_set_current_buf(source_c)
 vim.wait(100, function() return not vim.api.nvim_win_is_valid(result_win) end)
-check(
-  not vim.api.nvim_win_is_valid(result_win),
-  "an HTTP buffer without history should close the result pane"
-)
+check(not vim.api.nvim_win_is_valid(result_win), "an HTTP buffer without history should close the result pane")
 
 vim.api.nvim_set_current_buf(source_a)
 vim.wait(100, function() return vim.fn.win_findbuf(a2.bufnr)[1] ~= nil end)
@@ -218,11 +211,14 @@ check(
 )
 vim.wo[result_win].winfixbuf = false
 vim.api.nvim_win_set_buf(result_win, source_b)
-vim.wait(100, function()
-  return vim.api.nvim_win_is_valid(result_win)
-    and vim.api.nvim_win_get_buf(result_win) == a2.bufnr
-    and vim.wo[result_win].winfixbuf
-end)
+vim.wait(
+  100,
+  function()
+    return vim.api.nvim_win_is_valid(result_win)
+      and vim.api.nvim_win_get_buf(result_win) == a2.bufnr
+      and vim.wo[result_win].winfixbuf
+  end
+)
 check(
   vim.api.nvim_win_get_buf(result_win) == a2.bufnr and vim.wo[result_win].winfixbuf,
   "the ownership guard should restore a buffer changed through the window API"
@@ -321,13 +317,7 @@ upstream_win = vim.api.nvim_open_win(transient_d_buf, false, {
 })
 local transient_d_win = upstream_win
 local close_count_before_late_d = upstream_close_count
-local late_d_response = response(
-  source_e,
-  "Late D",
-  200,
-  '{"source":"d"}',
-  vim.api.nvim_buf_get_name(source_d)
-)
+local late_d_response = response(source_e, "Late D", 200, '{"source":"d"}', vim.api.nvim_buf_get_name(source_d))
 late_d_response._kulala_source_buf = source_d
 late_d_response._kulala_source_path = vim.api.nvim_buf_get_name(source_d)
 local late_d = results.capture(late_d_response)
@@ -359,13 +349,8 @@ check(
   "E's own response should appear in the result pane while E is active"
 )
 
-local second_late_d_response = response(
-  source_e,
-  "Later D",
-  202,
-  '{"source":"d-again"}',
-  vim.api.nvim_buf_get_name(source_d)
-)
+local second_late_d_response =
+  response(source_e, "Later D", 202, '{"source":"d-again"}', vim.api.nvim_buf_get_name(source_d))
 second_late_d_response._kulala_source_buf = source_d
 second_late_d_response._kulala_source_path = vim.api.nvim_buf_get_name(source_d)
 local second_transient_buf = vim.api.nvim_create_buf(false, true)
@@ -385,8 +370,7 @@ check(
   "late D's transient split should close when E already has a managed result"
 )
 check(
-  vim.api.nvim_win_is_valid(race_result_win)
-    and vim.api.nvim_win_get_buf(race_result_win) == current_e.bufnr,
+  vim.api.nvim_win_is_valid(race_result_win) and vim.api.nvim_win_get_buf(race_result_win) == current_e.bufnr,
   "closing late D's upstream UI should reassert E's existing managed result"
 )
 
@@ -408,16 +392,16 @@ end
 for _, bufnr in ipairs({ source_a, source_b, source_c, source_d, source_e, normal_buffer }) do
   if vim.api.nvim_buf_is_valid(bufnr) then vim.api.nvim_buf_delete(bufnr, { force = true }) end
 end
-for _, name in ipairs(dependencies) do package.loaded[name] = originals[name] end
+for _, name in ipairs(dependencies) do
+  package.loaded[name] = originals[name]
+end
 results._test.close_history_popup()
 package.loaded["plugins.kulala.results"] = nil
 
 if #failures > 0 then
-  io.stderr:write(("Kulala result manager test failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Kulala result manager test failed (%d/%d):\n- %s\n"):format(#failures, assertions, table.concat(failures, "\n- "))
+  )
   vim.cmd("cquit 1")
 end
 

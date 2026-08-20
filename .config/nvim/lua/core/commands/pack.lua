@@ -1,41 +1,45 @@
 -- Package and tooling maintenance commands.
 
-vim.api.nvim_create_user_command("PackUpdate", function()
-  vim.pack.update()
-end, { desc = "Update all plugins (shows confirmation buffer)" })
+vim.api.nvim_create_user_command(
+  "PackUpdate",
+  function() vim.pack.update() end,
+  { desc = "Update all plugins (shows confirmation buffer)" }
+)
 
-vim.api.nvim_create_user_command("PackUpdateForce", function()
-  vim.pack.update(nil, { force = true })
-end, { desc = "Force update all plugins without confirmation" })
+vim.api.nvim_create_user_command(
+  "PackUpdateForce",
+  function() vim.pack.update(nil, { force = true }) end,
+  { desc = "Force update all plugins without confirmation" }
+)
 
-vim.api.nvim_create_user_command("PackCheck", function()
-  vim.pack.update(nil, { offline = true })
-end, { desc = "Show plugin status without downloading" })
+vim.api.nvim_create_user_command(
+  "PackCheck",
+  function() vim.pack.update(nil, { offline = true }) end,
+  { desc = "Show plugin status without downloading" }
+)
 
-vim.api.nvim_create_user_command("PackRevert", function()
-  vim.pack.update(nil, { target = "lockfile" })
-end, { desc = "Revert all plugins to lockfile state" })
+vim.api.nvim_create_user_command(
+  "PackRevert",
+  function() vim.pack.update(nil, { target = "lockfile" }) end,
+  { desc = "Revert all plugins to lockfile state" }
+)
 
-vim.api.nvim_create_user_command("PackHealth", function()
-  vim.cmd("checkhealth vim.pack")
-end, { desc = "Run vim.pack health check" })
+vim.api.nvim_create_user_command(
+  "PackHealth",
+  function() vim.cmd("checkhealth vim.pack") end,
+  { desc = "Run vim.pack health check" }
+)
 
 -- Keep parsers compatible with nvim-treesitter whenever the plugin changes.
 vim.api.nvim_create_autocmd("PackChanged", {
   group = vim.api.nvim_create_augroup("PackUpdateHooks", { clear = true }),
   callback = function(args)
     local data = args.data
-    if not data or data.spec.name ~= "nvim-treesitter" then
-      return
-    end
-    if data.kind ~= "install" and data.kind ~= "update" then
-      return
-    end
+    if not data or data.spec.name ~= "nvim-treesitter" then return end
+    if data.kind ~= "install" and data.kind ~= "update" then return end
     vim.schedule(function()
       local ok, treesitter = pcall(require, "nvim-treesitter")
-      if ok then
-        treesitter.update(nil, { summary = true })
-      end
+      if ok then treesitter.update(nil, { summary = true }) end
     end)
   end,
 })
@@ -43,43 +47,8 @@ vim.api.nvim_create_autocmd("PackChanged", {
 vim.api.nvim_create_user_command("PackClean", function()
   local utils = require("core.notify")
 
-  -- Scan config directory for all declared plugins in lua files
-  local declared = {}
-  local files = vim.fn.glob(vim.fn.stdpath("config") .. "/**/*.lua", false, true)
-  for _, file in ipairs(files) do
-    local f = io.open(file, "r")
-    if f then
-      local content = f:read("*a")
-      f:close()
-      local function parse_block(block)
-        for url in block:gmatch('["\'](https://[^"\']+)["\']') do
-          local name = url:match("([^/]+)$"):gsub("%.git$", "")
-          if name then
-            declared[name] = true
-          end
-        end
-        for name in block:gmatch('name%s*=%s*["\']([%w%-_%.]+)["\']') do
-          declared[name] = true
-        end
-      end
-
-      for pack_add_block in content:gmatch("pack%.add%s*(%b())") do
-        parse_block(pack_add_block)
-      end
-      for pack_add_block in content:gmatch("pack%.add%s*(%b{})") do
-        parse_block(pack_add_block)
-      end
-    end
-  end
-
   local installed = vim.pack.get()
-  local to_delete = {}
-  for _, plug in ipairs(installed) do
-    local name = plug.spec.name
-    if not declared[name] then
-      table.insert(to_delete, name)
-    end
-  end
+  local to_delete = require("core.packages").clean_candidates(installed)
 
   if #to_delete == 0 then
     utils.notify("pack_clean_no_unused")
@@ -111,9 +80,9 @@ vim.api.nvim_create_user_command("PackLspInstall", function(opts)
     return
   end
 
-  local servers = {}
-  local daps = {}
-  local parsers = {}
+  local servers
+  local daps
+  local parsers
 
   -- Parse args: split on whitespace and trim each token
   local targets = {}
@@ -122,23 +91,15 @@ vim.api.nvim_create_user_command("PackLspInstall", function(opts)
   end
 
   if #targets > 0 then
-    -- Load each specified language module and aggregate servers/daps/parsers
-    for _, target in ipairs(targets) do
-      local ok, config = pcall(require, "languages." .. target)
-      if not ok or type(config) ~= "table" then
-        utils.notify("language_load_failed", target)
-        return
-      end
-      if config.lsp and config.lsp.mason then
-        vim.list_extend(servers, config.lsp.mason)
-      end
-      if config.dap and config.dap.mason then
-        vim.list_extend(daps, config.dap.mason)
-      end
-      if config.treesitter then
-        vim.list_extend(parsers, config.treesitter)
-      end
+    local languages = require("languages")
+    local targeted, target = languages.targeted(targets)
+    if not targeted then
+      utils.notify("language_load_failed", target)
+      return
     end
+    servers = targeted.servers
+    daps = targeted.daps
+    parsers = targeted.parsers
   else
     -- No args: install all configured servers, DAPs, and parsers
     local languages = require("languages")
@@ -158,9 +119,7 @@ vim.api.nvim_create_user_command("PackLspInstall", function(opts)
 
     local to_install_lsp = {}
     for _, server in ipairs(servers) do
-      if not installed_lsp_set[server] then
-        table.insert(to_install_lsp, server)
-      end
+      if not installed_lsp_set[server] then table.insert(to_install_lsp, server) end
     end
 
     -- Get currently installed DAP packages
@@ -169,9 +128,7 @@ vim.api.nvim_create_user_command("PackLspInstall", function(opts)
       for _, dap_pkg in ipairs(daps) do
         if registry.has_package(dap_pkg) then
           local ok, pkg = pcall(registry.get_package, dap_pkg)
-          if ok and pkg and not pkg:is_installed() then
-            table.insert(to_install_dap, dap_pkg)
-          end
+          if ok and pkg and not pkg:is_installed() then table.insert(to_install_dap, dap_pkg) end
         else
           table.insert(to_install_dap, dap_pkg)
         end
@@ -183,13 +140,14 @@ vim.api.nvim_create_user_command("PackLspInstall", function(opts)
     -- Get currently installed Treesitter parsers
     local to_install_parsers = {}
     for _, p in ipairs(parsers) do
-      if not pcall(vim.treesitter.language.inspect, p) then
-        table.insert(to_install_parsers, p)
-      end
+      if not pcall(vim.treesitter.language.inspect, p) then table.insert(to_install_parsers, p) end
     end
 
     if #to_install_lsp == 0 and #to_install_dap == 0 and #to_install_parsers == 0 then
-      utils.notify("lsp_install_all_already", string.format("(%d/%d)", #servers + #daps + #parsers, #servers + #daps + #parsers))
+      utils.notify(
+        "lsp_install_all_already",
+        string.format("(%d/%d)", #servers + #daps + #parsers, #servers + #daps + #parsers)
+      )
       return
     end
 
@@ -212,9 +170,7 @@ vim.api.nvim_create_user_command("PackLspInstall", function(opts)
         vim.cmd("TSInstall " .. table.concat(to_install_parsers, " "))
       else
         local ts_ok, ts_install = pcall(require, "nvim-treesitter.install")
-        if ts_ok then
-          pcall(ts_install.update({ with_sync = true }), to_install_parsers)
-        end
+        if ts_ok then pcall(ts_install.update({ with_sync = true }), to_install_parsers) end
       end
     end
   end
@@ -237,17 +193,15 @@ end, {
 
     local lang_dir = vim.fn.stdpath("config") .. "/lua/languages"
     local files = vim.fn.glob(lang_dir .. "/*.lua", false, true)
+    table.sort(files)
     local langs = {}
     for _, filepath in ipairs(files) do
       local name = vim.fn.fnamemodify(filepath, ":t:r")
-      if name ~= "init"
-        and name:find("^" .. vim.pesc(arg_lead))
-        and not already_typed[name]
-      then
+      if name ~= "init" and name:find("^" .. vim.pesc(arg_lead)) and not already_typed[name] then
         table.insert(langs, name)
       end
     end
     return langs
   end,
-  desc = "Install configured LSP and DAP servers (optional: specify one or more languages)"
+  desc = "Install configured LSP and DAP servers (optional: specify one or more languages)",
 })

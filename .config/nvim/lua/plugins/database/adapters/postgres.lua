@@ -9,13 +9,9 @@ local credentials = require("plugins.database.credentials")
 local delimited = require("plugins.database.delimited")
 local uri = require("plugins.database.uri")
 
-local function quote_literal(value)
-  return "'" .. tostring(value or ""):gsub("'", "''") .. "'"
-end
+local function quote_literal(value) return "'" .. tostring(value or ""):gsub("'", "''") .. "'" end
 
-local function split_table_name(table_name)
-  return require("plugins.database.sql").split_table_name(table_name)
-end
+local function split_table_name(table_name) return require("plugins.database.sql").split_table_name(table_name) end
 
 ---@param db_url string
 ---@param opts? { format?: "table"|"csv", connect_timeout?: integer }

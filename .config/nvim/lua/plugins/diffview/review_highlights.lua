@@ -48,14 +48,14 @@ local function run_git(session, args, callback)
   vim.list_extend(command, args)
   local ok, process = pcall(vim.system, command, { cwd = session.root, text = true }, vim.schedule_wrap(callback))
   if ok then return process end
-  vim.schedule(function()
-    callback({ code = -1, stdout = "", stderr = tostring(process) })
-  end)
+  vim.schedule(function() callback({ code = -1, stdout = "", stderr = tostring(process) }) end)
 end
 
 local function parse_rename_map(output)
   local tokens = {}
-  for token in output:gmatch("([^%z]+)%z") do tokens[#tokens + 1] = token end
+  for token in output:gmatch("([^%z]+)%z") do
+    tokens[#tokens + 1] = token
+  end
 
   local result = {}
   local index = 1
@@ -78,17 +78,13 @@ local function session_active(session, generation)
 end
 
 local function clear_buffer(session, bufnr)
-  if vim.api.nvim_buf_is_valid(bufnr) then
-    pcall(vim.api.nvim_buf_clear_namespace, bufnr, session.namespace, 0, -1)
-  end
+  if vim.api.nvim_buf_is_valid(bufnr) then pcall(vim.api.nvim_buf_clear_namespace, bufnr, session.namespace, 0, -1) end
 end
 
 local function common_changed_span(old_line, new_line)
   local old_length, new_length = #old_line, #new_line
   local prefix = 0
-  while prefix < old_length and prefix < new_length
-    and old_line:byte(prefix + 1) == new_line:byte(prefix + 1)
-  do
+  while prefix < old_length and prefix < new_length and old_line:byte(prefix + 1) == new_line:byte(prefix + 1) do
     prefix = prefix + 1
   end
 
@@ -100,7 +96,9 @@ local function common_changed_span(old_line, new_line)
   end
 
   local suffix = 0
-  while suffix < old_length - prefix and suffix < new_length - prefix
+  while
+    suffix < old_length - prefix
+    and suffix < new_length - prefix
     and old_line:byte(old_length - suffix) == new_line:byte(new_length - suffix)
   do
     suffix = suffix + 1
@@ -162,7 +160,7 @@ local function render(session, bufnr, base_lines)
   local current_lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
   if #current_lines > MAX_FILE_LINES or #base_lines > MAX_FILE_LINES or vim.bo[bufnr].binary then return end
 
-  local hunks = vim.diff(
+  local hunks = vim.text.diff(
     table.concat(base_lines, "\n"),
     table.concat(current_lines, "\n"),
     require("core.diff").indices_options()
@@ -177,19 +175,11 @@ local function render(session, bufnr, base_lines)
       local group = offset < paired and "DiffChange" or "DiffAdd"
       mark_line(session, bufnr, row, group)
       if offset < paired then
-        mark_inline(
-          session,
-          bufnr,
-          row,
-          base_lines[old_start + offset] or "",
-          current_lines[new_start + offset] or ""
-        )
+        mark_inline(session, bufnr, row, base_lines[old_start + offset] or "", current_lines[new_start + offset] or "")
       end
     end
 
-    if old_count > 0 then
-      mark_deleted(session, bufnr, base_lines, old_start, old_count, new_start, #current_lines)
-    end
+    if old_count > 0 then mark_deleted(session, bufnr, base_lines, old_start, old_count, new_start, #current_lines) end
   end
 end
 
@@ -230,7 +220,9 @@ local function get_base_lines(session, relative, generation, callback)
       cached.lines = lines
       local callbacks = cached.callbacks
       cached.callbacks = nil
-      for _, pending in ipairs(callbacks) do pending(lines) end
+      for _, pending in ipairs(callbacks) do
+        pending(lines)
+      end
     end
 
     if result.code == 0 and not (result.stdout or ""):find("%z") then
@@ -242,9 +234,7 @@ local function get_base_lines(session, relative, generation, callback)
       return
     end
 
-    eligible_missing_blob(session, relative, generation, function(eligible)
-      finish(eligible and {} or nil)
-    end)
+    eligible_missing_blob(session, relative, generation, function(eligible) finish(eligible and {} or nil) end)
   end)
 end
 
@@ -265,7 +255,11 @@ local function update_session_buffer(session, bufnr)
     if not session_active(session, generation) then return end
     local current_relative = relative_path(session, bufnr)
     if current_relative ~= relative then return end
-    if base_lines then render(session, bufnr, base_lines) else clear_buffer(session, bufnr) end
+    if base_lines then
+      render(session, bufnr, base_lines)
+    else
+      clear_buffer(session, bufnr)
+    end
   end)
 end
 
@@ -273,9 +267,7 @@ local function schedule_session_buffer(session, bufnr)
   session.update_tokens[bufnr] = (session.update_tokens[bufnr] or 0) + 1
   local token = session.update_tokens[bufnr]
   vim.defer_fn(function()
-    if session.active and session.update_tokens[bufnr] == token then
-      update_session_buffer(session, bufnr)
-    end
+    if session.active and session.update_tokens[bufnr] == token then update_session_buffer(session, bufnr) end
   end, UPDATE_DELAY_MS)
 end
 
@@ -299,10 +291,11 @@ function M.refresh(view)
   session.oldpaths = {}
   session.blobs = {}
   session.eligible = {}
-  for bufnr in pairs(session.buffers) do clear_buffer(session, bufnr) end
+  for bufnr in pairs(session.buffers) do
+    clear_buffer(session, bufnr)
+  end
 
-  local resolve_args = session.base_mode == "revision"
-      and { "rev-parse", "--verify", session.base_ref .. "^{commit}" }
+  local resolve_args = session.base_mode == "revision" and { "rev-parse", "--verify", session.base_ref .. "^{commit}" }
     or { "merge-base", session.base_ref, "HEAD" }
   run_git(session, resolve_args, function(result)
     if not session_active(session, generation) then return end
@@ -367,7 +360,9 @@ function M.stop(view)
   sessions[view] = nil
   session.active = false
   session.generation = session.generation + 1
-  for bufnr in pairs(session.buffers) do clear_buffer(session, bufnr) end
+  for bufnr in pairs(session.buffers) do
+    clear_buffer(session, bufnr)
+  end
   return true
 end
 
@@ -396,11 +391,14 @@ function M.update_buffer(bufnr)
 end
 
 local group = vim.api.nvim_create_augroup("DiffviewBranchReviewHighlights", { clear = true })
-vim.api.nvim_create_autocmd({ "BufReadPost", "BufEnter", "BufWritePost", "TextChanged", "TextChangedI", "BufFilePost" }, {
-  group = group,
-  desc = "Refresh active Diffview branch review highlights",
-  callback = function(args) M.update_buffer(args.buf) end,
-})
+vim.api.nvim_create_autocmd(
+  { "BufReadPost", "BufEnter", "BufWritePost", "TextChanged", "TextChangedI", "BufFilePost" },
+  {
+    group = group,
+    desc = "Refresh active Diffview branch review highlights",
+    callback = function(args) M.update_buffer(args.buf) end,
+  }
+)
 vim.api.nvim_create_autocmd({ "BufDelete", "BufWipeout" }, {
   group = group,
   desc = "Forget closed Diffview branch review buffers",

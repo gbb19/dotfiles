@@ -2,12 +2,7 @@
 
 if not require("core.workspace_security").require_trusted("Debugging") then return end
 
-vim.pack.add({
-  "https://github.com/mfussenegger/nvim-dap",
-  "https://github.com/rcarriga/nvim-dap-ui",
-  "https://github.com/nvim-neotest/nvim-nio",
-  "https://github.com/theHamsta/nvim-dap-virtual-text",
-})
+require("core.packages").add("dap")
 
 local dap_ok, dap = pcall(require, "dap")
 if not dap_ok then return end

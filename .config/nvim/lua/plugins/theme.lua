@@ -1,32 +1,30 @@
 -- Add onedark theme using built-in vim.pack
-vim.pack.add({
-  "https://github.com/navarasu/onedark.nvim",
-})
+require("core.packages").add("theme")
 
 -- Centralized color palette for the default onedark theme
 local colors = {
-  bg0 = "#20242A",        -- Editor background
-  bg1 = "#262A31",        -- Floating windows & Panel background
-  bg_d = "#20242A",       -- Statusline & Terminal background
-  bg2 = "#2B303A",        -- Cursor line background
-  bg_select = "#2c384e",  -- Selected item background (dark slate blue)
-  bg_search = "#473c29",  -- Inactive search highlight background (dark gold)
-  hint    = "#7A8FA8",   -- Hint fg: distinctly blue-toned, darker than regular text (#ABB2BF)
-  bg_hint = "#2A303A",    -- Hint bg: slightly lighter than bg1 for subtle distinction
-  border  = "#3B4048",    -- Shared border for panels, splits, and sticky context
-  fg     = "#ABB2BF",     -- Default editor foreground
-  muted  = "#5C6370",     -- Secondary text and inactive UI
-  white  = "#FFFFFF",     -- Emphasis text on selected items
-  indent = "#353B45",     -- Subtle indentation guides
+  bg0 = "#20242A", -- Editor background
+  bg1 = "#262A31", -- Floating windows & Panel background
+  bg_d = "#20242A", -- Statusline & Terminal background
+  bg2 = "#2B303A", -- Cursor line background
+  bg_select = "#2c384e", -- Selected item background (dark slate blue)
+  bg_search = "#473c29", -- Inactive search highlight background (dark gold)
+  hint = "#7A8FA8", -- Hint fg: distinctly blue-toned, darker than regular text (#ABB2BF)
+  bg_hint = "#2A303A", -- Hint bg: slightly lighter than bg1 for subtle distinction
+  border = "#3B4048", -- Shared border for panels, splits, and sticky context
+  fg = "#ABB2BF", -- Default editor foreground
+  muted = "#5C6370", -- Secondary text and inactive UI
+  white = "#FFFFFF", -- Emphasis text on selected items
+  indent = "#353B45", -- Subtle indentation guides
 
   -- Syntax colors: Zed One Dark base, saturation +20% (hue & lightness unchanged)
-  red    = "#D9686E",     -- property, variable.parameter  (base: #D07277)
-  orange = "#C79561",     -- number, boolean, string.regex  (base: #BF956A)
-  yellow = "#E8C47A",     -- constant, selector             (base: #DFC184)
-  green  = "#A1C77A",     -- string, text.literal           (base: #A1C181)
-  cyan   = "#65B9C7",     -- type, enum, operator           (base: #6EB4BF)
-  blue   = "#68ACF3",     -- function, constructor, label   (base: #74ADE8)
-  purple = "#B76ED7",     -- keyword, preproc               (base: #B477CF)
+  red = "#D9686E", -- property, variable.parameter  (base: #D07277)
+  orange = "#C79561", -- number, boolean, string.regex  (base: #BF956A)
+  yellow = "#E8C47A", -- constant, selector             (base: #DFC184)
+  green = "#A1C77A", -- string, text.literal           (base: #A1C181)
+  cyan = "#65B9C7", -- type, enum, operator           (base: #6EB4BF)
+  blue = "#68ACF3", -- function, constructor, label   (base: #74ADE8)
+  purple = "#B76ED7", -- keyword, preproc               (base: #B477CF)
 }
 
 local highlights = {
@@ -43,9 +41,9 @@ local highlights = {
 
   -- 3. Underlines for Diagnostics (Curly error lens underlines)
   DiagnosticUnderlineError = { fmt = "undercurl", sp = colors.red },
-  DiagnosticUnderlineWarn  = { fmt = "undercurl", sp = colors.orange },
-  DiagnosticUnderlineInfo  = { fmt = "undercurl", sp = colors.blue },
-  DiagnosticUnderlineHint  = { fmt = "undercurl", sp = colors.muted },
+  DiagnosticUnderlineWarn = { fmt = "undercurl", sp = colors.orange },
+  DiagnosticUnderlineInfo = { fmt = "undercurl", sp = colors.blue },
+  DiagnosticUnderlineHint = { fmt = "undercurl", sp = colors.muted },
 
   -- 4. Snacks Indent Lines
   SnacksIndent = { fg = colors.indent },
@@ -97,10 +95,10 @@ local highlights = {
   IncSearch = { bg = colors.yellow, fg = colors.bg0, bold = true },
 
   -- 10. Treesitter Context (continuous with the editor background)
-  TreesitterContext           = { bg = colors.bg0 },
+  TreesitterContext = { bg = colors.bg0 },
   TreesitterContextLineNumber = { bg = colors.bg0, fg = colors.border },
-  TreesitterContextBottom     = { bg = colors.bg0, underline = true, sp = colors.border },
-  TreesitterContextSeparator  = { bg = colors.bg0, fg = colors.border },
+  TreesitterContextBottom = { bg = colors.bg0, underline = true, sp = colors.border },
+  TreesitterContextSeparator = { bg = colors.bg0, fg = colors.border },
 }
 
 -- Load onedark with configuration

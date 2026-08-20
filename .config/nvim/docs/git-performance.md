@@ -1,19 +1,15 @@
 # Git command performance review
 
-The shared Git services currently use synchronous commands in three bounded,
-user-triggered paths:
+Production Git pickers and explicit Diffview actions use asynchronous service
+boundaries. Branch and worktree pickers open without waiting for worktree
+context; branch discovery and line-feature resolution also suspend their UI
+tasks while dependent Git commands run. Each picker/action captures its tab and
+cwd, cancels active work on close or reopen, and suppresses stale callbacks.
 
-- repository root and current branch lookup;
-- local and remote branch discovery when a branch picker opens;
-- merge/feature resolution after the explicit current-line Diffview action.
-
-These calls were intentionally left synchronous in this refactor. Branch picker
-finders currently return a complete ordered list, while feature resolution is a
-sequence of dependent Git queries. Converting either path to callbacks would
-change cancellation, ordering, and error-reporting semantics.
-
-If profiling shows visible blocking in a large repository, convert the service
-boundary to `vim.system(..., callback)` and add cancellation when its picker
-closes. Keep parsing functions synchronous and pure. Repository root/current
-branch results are better candidates for short-lived caching with invalidation
-on `DirChanged` and Git branch changes.
+The synchronous `core.git.repo.root()`/`current_branch()` and
+`core.git.worktrees.context()` functions remain compatibility APIs for bounded
+callers and pure setup/tests. New UI callers should use the corresponding
+`*_async` functions instead of adding another synchronous Git preflight.
+Parsing functions remain synchronous and pure. Async services preserve the
+existing local-before-remote ordering and return cancellation functions so
+large repositories do not block Neovim's event loop.

@@ -40,7 +40,8 @@ vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile" }, {
   callback = function()
     local bufnr = vim.api.nvim_get_current_buf()
     local security = require("core.workspace_security")
-    if file_tooling_loaded
+    if
+      file_tooling_loaded
       or vim.b[bufnr].workspace_security_internal == true
       or not security.is_buffer_allowed(bufnr)
     then
@@ -63,7 +64,11 @@ vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile" }, {
     for _, module in ipairs(modules) do
       local ok, err = pcall(require, module)
       if not ok then
-        require("core.notify").notify("config_module_failed", module .. ": " .. tostring(err), { title = "Neovim config" })
+        require("core.notify").notify(
+          "config_module_failed",
+          module .. ": " .. tostring(err),
+          { title = "Neovim config" }
+        )
       end
     end
   end,
@@ -72,9 +77,7 @@ vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile" }, {
 -- Lazy load insert-mode helpers only when editing starts
 vim.api.nvim_create_autocmd("InsertEnter", {
   group = vim.api.nvim_create_augroup("LazyInsertTooling", { clear = true }),
-  callback = function()
-    require("plugins.autopairs")
-  end,
+  callback = function() require("plugins.autopairs") end,
   once = true,
 })
 
@@ -85,7 +88,11 @@ lazy_filetype.setup({
   allowed = workspace_security.is_buffer_allowed,
   load = function() require("plugins.colorizer") end,
   on_error = function(err)
-    require("core.notify").notify("config_module_failed", "plugins.colorizer: " .. tostring(err), { title = "Neovim config" })
+    require("core.notify").notify(
+      "config_module_failed",
+      "plugins.colorizer: " .. tostring(err),
+      { title = "Neovim config" }
+    )
   end,
 })
 
@@ -96,7 +103,11 @@ lazy_filetype.setup({
   allowed = workspace_security.is_buffer_allowed,
   load = function() require("plugins.database") end,
   on_error = function(err)
-    require("core.notify").notify("config_module_failed", "plugins.database: " .. tostring(err), { title = "Neovim config" })
+    require("core.notify").notify(
+      "config_module_failed",
+      "plugins.database: " .. tostring(err),
+      { title = "Neovim config" }
+    )
   end,
 })
 
@@ -107,16 +118,18 @@ lazy_filetype.setup({
   allowed = workspace_security.is_buffer_allowed,
   load = function() require("plugins.render-markdown") end,
   on_error = function(err)
-    require("core.notify").notify("config_module_failed", "plugins.render-markdown: " .. tostring(err), { title = "Neovim config" })
+    require("core.notify").notify(
+      "config_module_failed",
+      "plugins.render-markdown: " .. tostring(err),
+      { title = "Neovim config" }
+    )
   end,
 })
 -- Lazy load which-key after UI starts up (simulates VeryLazy)
 vim.api.nvim_create_autocmd("VimEnter", {
   group = vim.api.nvim_create_augroup("LazyWhichKey", { clear = true }),
   callback = function()
-    vim.schedule(function()
-      require("plugins.which-key")
-    end)
+    vim.schedule(function() require("plugins.which-key") end)
   end,
   once = true,
 })

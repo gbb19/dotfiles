@@ -8,20 +8,19 @@ local active_input = nil
 
 local function state_bucket()
   local root = require("core.workspace_tabs").root() or "__default"
-  states[root] = states[root] or {
-    last_include = nil,
-    last_exclude = nil,
-    last_search = "",
-    reset_pending = false,
-  }
+  states[root] = states[root]
+    or {
+      last_include = nil,
+      last_exclude = nil,
+      last_search = "",
+      reset_pending = false,
+    }
   return states[root]
 end
 
 local function in_picker_buffer()
   local filetype = vim.bo.filetype
-  return filetype == "snacks_picker_input"
-    or filetype == "snacks_picker_list"
-    or filetype == "snacks_picker_preview"
+  return filetype == "snacks_picker_input" or filetype == "snacks_picker_list" or filetype == "snacks_picker_preview"
 end
 
 ---Wrap vim.ui.input so an externally closed prompt cannot orphan its flow.

@@ -63,11 +63,11 @@ if loaded then
   check(statusline.color() == "DiagnosticInfo", "non-production environments should use the info highlight")
 
   local lualine_config = require("lualine").get_config()
-  local configured = vim.iter(lualine_config.sections.lualine_x):any(function(component)
-    return type(component) == "table"
-      and component[1] == statusline.status
-      and component.color == statusline.color
-  end)
+  local configured = vim.iter(lualine_config.sections.lualine_x):any(
+    function(component)
+      return type(component) == "table" and component[1] == statusline.status and component.color == statusline.color
+    end
+  )
   check(configured, "lualine_x should contain the lazy-safe Kulala environment component")
 
   require("lualine").refresh({ place = { "statusline" } })
@@ -100,11 +100,9 @@ vim.api.nvim_set_current_buf(original_buf)
 vim.api.nvim_buf_delete(request_buf, { force = true })
 
 if #failures > 0 then
-  io.stderr:write(("Kulala statusline test failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Kulala statusline test failed (%d/%d):\n- %s\n"):format(#failures, assertions, table.concat(failures, "\n- "))
+  )
   vim.cmd("cquit 1")
 end
 

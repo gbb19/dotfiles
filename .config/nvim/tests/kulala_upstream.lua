@@ -19,7 +19,9 @@ local dependencies = {
   "plugins.kulala.upstream",
 }
 local originals = {}
-for _, name in ipairs(dependencies) do originals[name] = package.loaded[name] end
+for _, name in ipairs(dependencies) do
+  originals[name] = package.loaded[name]
+end
 
 local subscribed
 local highlighted
@@ -110,9 +112,7 @@ check(vim.g.kulala_selected_env == nil and db.selected_env == nil, "adapter shou
 package.loaded["kulala.ui.env_manager"] = {}
 local unavailable_error
 check(
-  not upstream.refresh_environment_catalog(source, false, function(_, error)
-    unavailable_error = error
-  end),
+  not upstream.refresh_environment_catalog(source, false, function(_, error) unavailable_error = error end),
   "adapter should fail gracefully when an internal environment capability disappears"
 )
 check(
@@ -121,14 +121,18 @@ check(
 )
 
 vim.api.nvim_buf_delete(source, { force = true })
-for _, name in ipairs(dependencies) do package.loaded[name] = originals[name] end
+for _, name in ipairs(dependencies) do
+  package.loaded[name] = originals[name]
+end
 
 if #failures > 0 then
-  io.stderr:write(("Kulala upstream adapter test failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Kulala upstream adapter test failed (%d/%d):\n- %s\n"):format(
+      #failures,
+      assertions,
+      table.concat(failures, "\n- ")
+    )
+  )
   vim.cmd("cquit 1")
 end
 

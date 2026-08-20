@@ -1,7 +1,5 @@
 -- Add oil.nvim using built-in vim.pack
-vim.pack.add({
-  "https://github.com/stevearc/oil.nvim",
-})
+require("core.packages").add("oil")
 
 -- Configure oil.nvim
 local oil_ok, oil = pcall(require, "oil")
@@ -38,9 +36,7 @@ if oil_ok then
         if not entry or not dir then return end
 
         local ok, err = require("core.external").open(dir .. entry.name)
-        if not ok then
-          vim.notify("Could not open externally: " .. tostring(err), vim.log.levels.ERROR)
-        end
+        if not ok then vim.notify("Could not open externally: " .. tostring(err), vim.log.levels.ERROR) end
       end,
       ["g."] = "actions.toggle_hidden",
       ["g\\"] = "actions.toggle_trash",

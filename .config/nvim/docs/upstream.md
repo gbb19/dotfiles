@@ -18,12 +18,25 @@ or Treesitter behavior:
 Repository policy:
 
 - Use `vim.pack` and commit `nvim-pack-lock.json` with plugin changes.
+- Keep all plugin names, sources, version ranges, and ownership in
+  `lua/core/packages.lua`. Entrypoint modules call its group-specific `add()`
+  at their existing loading trigger; `PackClean` consumes its deterministic
+  declared-name inventory instead of scanning Lua source text.
 - Use `vim.lsp.config()` and `vim.lsp.enable()`; do not use the deprecated
   `require("lspconfig").SERVER.setup()` framework.
 - mason-lspconfig values are lspconfig server names such as `rust_analyzer`,
   not Mason package names such as `rust-analyzer`.
 - Keep formatters project-local or on the system `PATH`; this is a repository
   reproducibility policy, not a limitation of Mason.
+- `lua/languages/web.lua` owns shared CSS/SCSS/HTML formatters and parsers;
+  TypeScript owns only JavaScript/TypeScript tooling, while JSON and Markdown
+  own their own formatters. Tailwind remains opt-in LSP-only and does not own
+  the CSS parser.
+- Web Emmet intentionally keeps the installed `emmet_ls`/`emmet-ls` server id;
+  migrating to `emmet_language_server` requires an explicit Mason install.
+- Editor-required parsers such as `regex` are explicit registry requirements:
+  they are included in the no-argument `PackLspInstall` aggregate but not in a
+  targeted language install.
 - nvim-treesitter must load at startup because its current main branch does not
   support lazy loading.
 - blink.cmp tracks the version 1 range so supported systems can use release

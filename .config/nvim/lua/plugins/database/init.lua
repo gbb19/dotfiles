@@ -8,17 +8,15 @@ local M = {}
 -- Create custom setup autocommand group
 local group = vim.api.nvim_create_augroup("DatabaseCustomSetup", { clear = true })
 
-function M.show_table_detail()
-  return require("plugins.database.hover").show_table_detail()
-end
+function M.show_table_detail() return require("plugins.database.hover").show_table_detail() end
 
-function M.open_last_result()
-  return require("plugins.database.results").open_last()
-end
+function M.open_last_result() return require("plugins.database.results").open_last() end
 
-vim.api.nvim_create_user_command("DatabaseInspectTables", function()
-  require("plugins.database.picker").inspect_tables()
-end, { desc = "Inspect DB Schema & Tables (View Only)" })
+vim.api.nvim_create_user_command(
+  "DatabaseInspectTables",
+  function() require("plugins.database.picker").inspect_tables() end,
+  { desc = "Inspect DB Schema & Tables (View Only)" }
+)
 
 local function setup_sql_buffer(args)
   require("plugins.database.buffers").setup_sql(args, {
@@ -54,9 +52,7 @@ end
 vim.api.nvim_create_autocmd("FileType", {
   group = group,
   pattern = { "database_result", "database_explain" },
-  callback = function(args)
-    require("plugins.database.rename").setup(args.buf)
-  end,
+  callback = function(args) require("plugins.database.rename").setup(args.buf) end,
 })
 
 return M

@@ -4,13 +4,11 @@ M.algorithm = "histogram"
 M.linematch = 60
 
 function M.setup()
-  -- Keep native diff windows (including Diffview) and vim.diff consumers on
+  -- Keep native diff windows (including Diffview) and vim.text.diff consumers on
   -- the same alignment rules. Remove inherited values before adding ours so
   -- the effective option never depends on list order.
   for _, value in ipairs(vim.opt.diffopt:get()) do
-    if value:match("^algorithm:") or value:match("^linematch:") then
-      vim.opt.diffopt:remove(value)
-    end
+    if value:match("^algorithm:") or value:match("^linematch:") then vim.opt.diffopt:remove(value) end
   end
   vim.opt.diffopt:append({
     "algorithm:" .. M.algorithm,

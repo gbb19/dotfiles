@@ -63,8 +63,10 @@ local ok, err = xpcall(function()
   vim.bo[modified_buf].modified = true
   local blocked, blocked_error = tabs.attach(second_root, second_root, { dashboard = false })
   check(not blocked, "attach should refuse a modified source workspace")
-  check(type(blocked_error) == "string" and blocked_error:find("modified", 1, true) ~= nil,
-    "modified-buffer refusal should explain the blocker")
+  check(
+    type(blocked_error) == "string" and blocked_error:find("modified", 1, true) ~= nil,
+    "modified-buffer refusal should explain the blocker"
+  )
   check(tabs.root() == first_root, "blocked attach must preserve the source root")
   vim.bo[modified_buf].modified = false
   vim.api.nvim_buf_delete(modified_buf, { force = true })
@@ -95,7 +97,10 @@ local ok, err = xpcall(function()
 end, debug.traceback)
 
 for _, tabpage in ipairs(vim.api.nvim_list_tabpages()) do
-  if tabpage ~= original_tab then pcall(vim.api.nvim_set_current_tabpage, tabpage); pcall(vim.cmd, "tabclose!") end
+  if tabpage ~= original_tab then
+    pcall(vim.api.nvim_set_current_tabpage, tabpage)
+    pcall(vim.cmd, "tabclose!")
+  end
 end
 if vim.api.nvim_tabpage_is_valid(original_tab) then
   vim.api.nvim_set_current_tabpage(original_tab)

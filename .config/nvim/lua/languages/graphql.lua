@@ -9,7 +9,7 @@ return {
   opt_in = true,
   lsp = {
     servers = { "graphql" },
-    mason   = { "graphql" },
+    mason = { "graphql" },
   },
   treesitter = { "graphql" },
 }

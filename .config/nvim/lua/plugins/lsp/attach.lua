@@ -37,9 +37,7 @@ function M.format_buffer(bufnr, opts)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
   opts = vim.tbl_extend("force", { async = true }, opts or {})
   local conform_ok, conform = pcall(require, "conform")
-  if not conform_ok then
-    return vim.lsp.buf.format(vim.tbl_extend("force", opts, { bufnr = bufnr }))
-  end
+  if not conform_ok then return vim.lsp.buf.format(vim.tbl_extend("force", opts, { bufnr = bufnr })) end
   opts.bufnr = bufnr
   opts.lsp_format = M.disable_formatting_if_conform(nil, bufnr) and "never" or "fallback"
   return conform.format(opts)
@@ -83,10 +81,7 @@ function M.type_definition()
         end
       else
         local filename = items[1] and items[1].filename
-        has_custom = filename
-          and not filename:match("node_modules")
-          and not filename:match("lib%..*%.d%.ts")
-          or false
+        has_custom = filename and not filename:match("node_modules") and not filename:match("lib%..*%.d%.ts") or false
       end
 
       if #items == 1 then
@@ -108,28 +103,18 @@ function M.type_definition()
 end
 
 local function on_attach(ev)
-  local opts = { buffer = ev.buf }
+  local opts = { buf = ev.buf }
   local client = vim.lsp.get_client_by_id(ev.data.client_id)
   if not client then return end
 
   M.enable_inlay_hints(client, ev.buf)
 
   if client.name ~= "graphql" then
-    vim.keymap.set(
-      "n",
-      "gd",
-      location_picker.definitions,
-      vim.tbl_extend("force", opts, { desc = "Go to Definition" })
-    )
+    vim.keymap.set("n", "gd", location_picker.definitions, vim.tbl_extend("force", opts, { desc = "Go to Definition" }))
   end
   vim.keymap.set("n", "gy", M.type_definition, vim.tbl_extend("force", opts, { desc = "Go to Type Definition" }))
   if client.name ~= "graphql" then
-    vim.keymap.set(
-      "n",
-      "gr",
-      location_picker.references,
-      vim.tbl_extend("force", opts, { desc = "Go to References" })
-    )
+    vim.keymap.set("n", "gr", location_picker.references, vim.tbl_extend("force", opts, { desc = "Go to References" }))
   end
   vim.keymap.set(
     "n",
@@ -140,13 +125,21 @@ local function on_attach(ev)
 
   local ft = vim.bo[ev.buf].filetype
   if client.name == "kulala-core-lsp" then
-    vim.keymap.set("n", "K", require("plugins.kulala.graphql").hover, vim.tbl_extend("force", opts, {
-      desc = "Kulala: GraphQL Field Documentation",
-    }))
+    vim.keymap.set(
+      "n",
+      "K",
+      require("plugins.kulala.graphql").hover,
+      vim.tbl_extend("force", opts, {
+        desc = "Kulala: GraphQL Field Documentation",
+      })
+    )
   elseif client.name ~= "graphql" and ft ~= "sql" and ft ~= "database_result" then
-    vim.keymap.set("n", "K", function()
-      require("core.hover").lsp({ border = "rounded" })
-    end, vim.tbl_extend("force", opts, { desc = "Hover Documentation" }))
+    vim.keymap.set(
+      "n",
+      "K",
+      function() require("core.hover").lsp({ border = "rounded" }) end,
+      vim.tbl_extend("force", opts, { desc = "Hover Documentation" })
+    )
   end
   vim.keymap.set("n", "<leader>cr", vim.lsp.buf.rename, vim.tbl_extend("force", opts, { desc = "Rename Symbol" }))
   vim.keymap.set("n", "<leader>ca", vim.lsp.buf.code_action, vim.tbl_extend("force", opts, { desc = "Code Action" }))
@@ -154,9 +147,14 @@ local function on_attach(ev)
     local enabled = vim.lsp.inlay_hint.is_enabled({ bufnr = 0 })
     vim.lsp.inlay_hint.enable(not enabled, { bufnr = 0 })
   end, vim.tbl_extend("force", opts, { desc = "Toggle Inlay Hints" }))
-  vim.keymap.set("n", "<leader>cs", "<cmd>lsp restart<CR>", vim.tbl_extend("force", opts, {
-    desc = "Restart LSP Server",
-  }))
+  vim.keymap.set(
+    "n",
+    "<leader>cs",
+    "<cmd>lsp restart<CR>",
+    vim.tbl_extend("force", opts, {
+      desc = "Restart LSP Server",
+    })
+  )
 
   local ok, server_config = pcall(require, "plugins.lsp.servers." .. client.name)
   if ok and server_config.on_attach then server_config.on_attach(client, ev.buf) end

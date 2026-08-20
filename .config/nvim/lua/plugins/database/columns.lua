@@ -20,9 +20,7 @@ local function next_request(bufnr)
   return generation
 end
 
-local function connection_generation(bufnr)
-  return tonumber(vim.b[bufnr].db_connection_generation) or 0
-end
+local function connection_generation(bufnr) return tonumber(vim.b[bufnr].db_connection_generation) or 0 end
 
 local function current_url(bufnr)
   local value = vim.b[bufnr].db or vim.g.db
@@ -44,27 +42,24 @@ end
 local SqlColumnSource = {}
 SqlColumnSource.__index = SqlColumnSource
 
-function SqlColumnSource.new()
-  return setmetatable({}, SqlColumnSource)
-end
+function SqlColumnSource.new() return setmetatable({}, SqlColumnSource) end
 
 -- Note: enabled() is intentionally omitted.
 -- SQL-filetype scoping is handled by per_filetype in lsp.lua to avoid
 -- timing races where vim.bo.filetype may not be set at InsertEnter.
 
-function SqlColumnSource:get_trigger_characters()
-  return { "." }
-end
+function SqlColumnSource:get_trigger_characters() return { "." } end
 
 function SqlColumnSource:get_completions(ctx, callback)
-  local bufnr  = ctx.bufnr or vim.api.nvim_get_current_buf()
-  if not vim.api.nvim_buf_is_valid(bufnr) then callback(nil); return end
+  local bufnr = ctx.bufnr or vim.api.nvim_get_current_buf()
+  if not vim.api.nvim_buf_is_valid(bufnr) then
+    callback(nil)
+    return
+  end
   local request_id = next_request(bufnr)
   local connection_id = connection_generation(bufnr)
   local db_url = current_url(bufnr)
-  if type(db_url) == "table" then
-    db_url = db_url.url or db_url[1]
-  end
+  if type(db_url) == "table" then db_url = db_url.url or db_url[1] end
   if not db_url or db_url == "" then
     callback(nil)
     return
@@ -79,12 +74,12 @@ function SqlColumnSource:get_completions(ctx, callback)
   -- Detect "alias." or "alias.partial" in the line up to the cursor.
   -- ctx.cursor[2] is 0-indexed column index, so sub(1, col) gets all characters before the cursor.
   local line_before = ctx.line:sub(1, ctx.cursor[2])
-  local raw_alias = line_before:match("([%w_\"]+)%.[%w_]*$")
+  local raw_alias = line_before:match('([%w_"]+)%.[%w_]*$')
   if not raw_alias then
     callback(nil)
     return
   end
-  local alias = raw_alias:gsub('^"', ''):gsub('"$', '')
+  local alias = raw_alias:gsub('^"', ""):gsub('"$', "")
 
   -- Resolve alias -> full table name (e.g. "sp" -> "warehousing.spare_part_inventory_aggregate")
   local table_name = shared.resolve_alias_in_buf(bufnr, alias)
@@ -95,7 +90,7 @@ function SqlColumnSource:get_completions(ctx, callback)
   if cached and (os.time() - cached.ts) < CACHE_TTL then
     if not request_is_current(bufnr, db_url, connection_id, request_id) then return end
     callback({
-      is_incomplete_forward  = false,
+      is_incomplete_forward = false,
       is_incomplete_backward = false,
       items = cached.items,
     })
@@ -107,9 +102,7 @@ function SqlColumnSource:get_completions(ctx, callback)
 
   -- Fetch columns asynchronously via the shared utility
   shared.fetch_columns_async(db_url, table_name, bufnr, function(rows)
-    if not request_is_current(bufnr, db_url, connection_id, request_id) then
-      return
-    end
+    if not request_is_current(bufnr, db_url, connection_id, request_id) then return end
     if not rows or #rows == 0 then
       callback(nil)
       return
@@ -119,7 +112,7 @@ function SqlColumnSource:get_completions(ctx, callback)
     _cache[cache_key] = { items = items, ts = os.time() }
 
     callback({
-      is_incomplete_forward  = false,
+      is_incomplete_forward = false,
       is_incomplete_backward = false,
       items = items,
     })

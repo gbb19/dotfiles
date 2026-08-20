@@ -9,13 +9,9 @@ local credentials = require("plugins.database.credentials")
 local delimited = require("plugins.database.delimited")
 local uri = require("plugins.database.uri")
 
-local function quote_literal(value)
-  return "'" .. tostring(value or ""):gsub("\\", "\\\\"):gsub("'", "''") .. "'"
-end
+local function quote_literal(value) return "'" .. tostring(value or ""):gsub("\\", "\\\\"):gsub("'", "''") .. "'" end
 
-local function split_table_name(table_name)
-  return require("plugins.database.sql").split_table_name(table_name)
-end
+local function split_table_name(table_name) return require("plugins.database.sql").split_table_name(table_name) end
 
 local allowed_query_options = {
   ["ssl-mode"] = "--ssl-mode=",
@@ -63,12 +59,14 @@ function M.build_column(db_url, table_name)
   local schema, tbl = split_table_name(table_name)
   local parsed = uri.parse(db_url) or {}
   local schema_name = schema or parsed.path
-  local schema_clause = schema_name and schema_name ~= ""
-      and ("AND TABLE_SCHEMA = " .. quote_literal(schema_name))
+  local schema_clause = schema_name and schema_name ~= "" and ("AND TABLE_SCHEMA = " .. quote_literal(schema_name))
     or ""
   local query = "SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_COMMENT "
     .. "FROM INFORMATION_SCHEMA.COLUMNS "
-    .. "WHERE TABLE_NAME = " .. quote_literal(tbl) .. " " .. schema_clause
+    .. "WHERE TABLE_NAME = "
+    .. quote_literal(tbl)
+    .. " "
+    .. schema_clause
     .. " ORDER BY ORDINAL_POSITION;"
 
   local spec, err = M.build_process(db_url, { format = "machine", connect_timeout = 3 })

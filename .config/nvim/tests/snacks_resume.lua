@@ -1,9 +1,11 @@
 local resume = require("plugins.snacks.resume")
 local picker = resume.open("files_test", Snacks.picker.files, { cwd = vim.uv.cwd() })
 
-local found = vim.wait(5000, function()
-  return picker.finder and picker.finder.items and #picker.finder.items > 0
-end, 50)
+local found = vim.wait(
+  5000,
+  function() return picker.finder and picker.finder.items and #picker.finder.items > 0 end,
+  50
+)
 if not found then
   io.stderr:write("Snacks files finder timed out\n")
   vim.cmd("cquit 1")
@@ -27,9 +29,7 @@ if not resumed or resumed.closed or #resumed.finder.items ~= item_count then
   vim.cmd("cquit 1")
 end
 
-local restored = vim.wait(5000, function()
-  return resumed.closed or resumed.list.cursor == expected_cursor
-end, 50)
+local restored = vim.wait(5000, function() return resumed.closed or resumed.list.cursor == expected_cursor end, 50)
 if not restored or resumed.closed or resumed.list.cursor ~= expected_cursor then
   io.stderr:write("Snacks files picker did not restore its cursor\n")
   vim.cmd("cquit 1")

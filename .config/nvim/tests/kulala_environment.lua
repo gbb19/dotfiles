@@ -13,9 +13,7 @@ vim.fn.mkdir(project_a .. "/requests/nested", "p")
 vim.fn.mkdir(project_b .. "/requests", "p")
 vim.fn.writefile({ "{}" }, project_a .. "/http-client.env.json")
 vim.fn.writefile({ "{}" }, project_b .. "/http-client.env.json")
-local function normalized(path)
-  return vim.fs.normalize(vim.uv.fs_realpath(path) or vim.fn.fnamemodify(path, ":p"))
-end
+local function normalized(path) return vim.fs.normalize(vim.uv.fs_realpath(path) or vim.fn.fnamemodify(path, ":p")) end
 
 local original_environment = package.loaded["plugins.kulala.environment"]
 local original_upstream = package.loaded["plugins.kulala.upstream"]
@@ -100,10 +98,7 @@ check(
   vim.wait(500, function() return environment.get(source_b) == "staging" end),
   "a stale project B selection should fall back to a real non-production environment"
 )
-check(
-  vim.g.KulalaProjectEnvironments[key_b] == "staging",
-  "stale persisted project state should be repaired"
-)
+check(vim.g.KulalaProjectEnvironments[key_b] == "staging", "stale persisted project state should be repaired")
 check(environment.set(source_b, "production"), "project B should allow an explicit production selection")
 
 vim.api.nvim_set_current_buf(source_a)
@@ -158,14 +153,11 @@ check(
   vim.g.KulalaProjectEnvironments[key_a] == "local",
   "the project-aware picker should persist the selection by environment root"
 )
-check(
-  environment._test.choose({
-    ["$kulalaShared"] = {},
-    ["production-us"] = {},
-    test = {},
-  }, "missing", "missing") == "test",
-  "automatic fallback should ignore shared metadata and prefer non-production names"
-)
+check(environment._test.choose({
+  ["$kulalaShared"] = {},
+  ["production-us"] = {},
+  test = {},
+}, "missing", "missing") == "test", "automatic fallback should ignore shared metadata and prefer non-production names")
 vim.ui.select = original_select
 
 for _, bufnr in ipairs({ source_a, source_a_nested, source_b }) do
@@ -177,11 +169,9 @@ package.loaded["plugins.kulala.upstream"] = original_upstream
 vim.fn.delete(test_root, "rf")
 
 if #failures > 0 then
-  io.stderr:write(("Kulala environment test failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Kulala environment test failed (%d/%d):\n- %s\n"):format(#failures, assertions, table.concat(failures, "\n- "))
+  )
   vim.cmd("cquit 1")
 end
 

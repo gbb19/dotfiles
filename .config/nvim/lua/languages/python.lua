@@ -6,7 +6,7 @@
 return {
   lsp = {
     servers = { "basedpyright", "ruff" },
-    mason   = { "basedpyright", "ruff" }, -- basedpyright and ruff will be installed via Mason
+    mason = { "basedpyright", "ruff" }, -- basedpyright and ruff will be installed via Mason
   },
   formatters = {
     -- Use ruff for formatting (black + isort behavior), falling back to black

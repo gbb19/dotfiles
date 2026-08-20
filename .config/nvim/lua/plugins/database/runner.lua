@@ -9,9 +9,7 @@ local function positive_number(value, fallback)
   return value and value > 0 and value or fallback
 end
 
-function M.max_output_bytes()
-  return positive_number(vim.g.database_max_output_bytes, 8 * 1024 * 1024)
-end
+function M.max_output_bytes() return positive_number(vim.g.database_max_output_bytes, 8 * 1024 * 1024) end
 
 local function join_chunks(chunks, fallback)
   if #chunks > 0 then return table.concat(chunks) end
@@ -46,10 +44,7 @@ function M.run(spec, opts, callback)
   local at_limit = is_interactive
     and (
       jobs.count_all(interactive_scopes) >= global_limit
-      or (
-        jobs.count(bufnr, "query") + jobs.count(bufnr, "export") + jobs.count(bufnr, "explain")
-        >= per_buffer_limit
-      )
+      or (jobs.count(bufnr, "query") + jobs.count(bufnr, "export") + jobs.count(bufnr, "explain") >= per_buffer_limit)
     )
   local export_busy = scope == "export" and jobs.has_for_buf(bufnr, { "export" })
   if at_limit or export_busy then
@@ -86,7 +81,10 @@ function M.run(spec, opts, callback)
   local tracked = {}
 
   local function cleanup()
-    if timer and not timer:is_closing() then timer:stop(); timer:close() end
+    if timer and not timer:is_closing() then
+      timer:stop()
+      timer:close()
+    end
     if spec.cleanup then
       spec.cleanup()
       spec.cleanup = nil
@@ -107,14 +105,18 @@ function M.run(spec, opts, callback)
     if not ok or not handle then return end
     escalation_timer = handle
     local started = pcall(function()
-      handle:start(CANCEL_GRACE_MS, 0, vim.schedule_wrap(function()
-        if completed then
+      handle:start(
+        CANCEL_GRACE_MS,
+        0,
+        vim.schedule_wrap(function()
+          if completed then
+            close_escalation_timer()
+            return
+          end
           close_escalation_timer()
-          return
-        end
-        close_escalation_timer()
-        if process then pcall(function() process:kill(9) end) end
-      end))
+          if process then pcall(function() process:kill(9) end) end
+        end)
+      )
     end)
     if not started then close_escalation_timer() end
   end
@@ -128,17 +130,19 @@ function M.run(spec, opts, callback)
 
   local function stop(reason)
     if completed then return end
-    if reason == "limit" then exceeded = true
-    elseif reason == "timeout" then timed_out = true
-    elseif reason == "cancelled" then cancelled = true end
+    if reason == "limit" then
+      exceeded = true
+    elseif reason == "timeout" then
+      timed_out = true
+    elseif reason == "cancelled" then
+      cancelled = true
+    end
     stop_requested = true
     request_stop_signal()
     cleanup()
   end
 
-  function tracked:kill()
-    stop("cancelled")
-  end
+  function tracked:kill() stop("cancelled") end
 
   local function collect(target, err, data)
     if err and err ~= "" then
@@ -166,25 +170,30 @@ function M.run(spec, opts, callback)
   end
 
   if timer then timer:start(timeout_ms, 0, vim.schedule_wrap(function() stop("timeout") end)) end
-  local ok, system_result = pcall(vim.system, cmd, {
-    stdin = opts.stdin,
-    text = true,
-    env = spec.env,
-    stdout = function(err, data) collect(stdout_chunks, err, data) end,
-    stderr = function(err, data) collect(stderr_chunks, err, data) end,
-  }, vim.schedule_wrap(function(result)
-    completed = true
-    close_escalation_timer()
-    jobs.untrack(bufnr, tracked, scope)
-    cleanup()
-    result = result or { code = -1 }
-    result.stdout = join_chunks(stdout_chunks, result.stdout)
-    result.stderr = join_chunks(stderr_chunks, result.stderr)
-    result.output_limit = exceeded
-    result.timed_out = timed_out
-    result.cancelled = cancelled
-    callback(result)
-  end))
+  local ok, system_result = pcall(
+    vim.system,
+    cmd,
+    {
+      stdin = opts.stdin,
+      text = true,
+      env = spec.env,
+      stdout = function(err, data) collect(stdout_chunks, err, data) end,
+      stderr = function(err, data) collect(stderr_chunks, err, data) end,
+    },
+    vim.schedule_wrap(function(result)
+      completed = true
+      close_escalation_timer()
+      jobs.untrack(bufnr, tracked, scope)
+      cleanup()
+      result = result or { code = -1 }
+      result.stdout = join_chunks(stdout_chunks, result.stdout)
+      result.stderr = join_chunks(stderr_chunks, result.stderr)
+      result.output_limit = exceeded
+      result.timed_out = timed_out
+      result.cancelled = cancelled
+      callback(result)
+    end)
+  )
 
   if not ok then
     completed = true

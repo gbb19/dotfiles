@@ -80,11 +80,13 @@ if loaded then
   end
   local insert_maps = vim.api.nvim_buf_get_keymap(http_buf, "i")
   check(
-    vim.iter(insert_maps):any(function(map)
-      return (map.lhs == "<C-Space>" or map.lhs == "<C-@>")
-        and map.desc == "Kulala: Show Completion"
-        and type(map.callback) == "function"
-    end),
+    vim.iter(insert_maps):any(
+      function(map)
+        return (map.lhs == "<C-Space>" or map.lhs == "<C-@>")
+          and map.desc == "Kulala: Show Completion"
+          and type(map.callback) == "function"
+      end
+    ),
     "HTTP buffers should expose a terminal-safe manual Kulala completion mapping"
   )
 
@@ -146,11 +148,9 @@ vim.api.nvim_set_current_buf(original_buf)
 vim.api.nvim_buf_delete(http_buf, { force = true })
 
 if #failures > 0 then
-  io.stderr:write(("Kulala configuration failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Kulala configuration failed (%d/%d):\n- %s\n"):format(#failures, assertions, table.concat(failures, "\n- "))
+  )
   vim.cmd("cquit 1")
 end
 

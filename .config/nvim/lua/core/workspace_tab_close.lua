@@ -33,7 +33,8 @@ local function modified_buffers(tabs, root, tabpage, write_type)
       should_ignore = true
     end
 
-    if not should_ignore
+    if
+      not should_ignore
       and vim.api.nvim_buf_is_valid(bufnr)
       and vim.api.nvim_buf_is_loaded(bufnr)
       and vim.bo[bufnr].modified
@@ -54,9 +55,23 @@ local function terminal_cwd(bufnr)
 end
 
 local shell_names = {
-  zsh = true, bash = true, sh = true, fish = true, csh = true, tcsh = true,
-  dash = true, ksh = true, mksh = true, nu = true, elvish = true, xonsh = true,
-  pwsh = true, powershell = true, cmd = true, wsl = true, command = true,
+  zsh = true,
+  bash = true,
+  sh = true,
+  fish = true,
+  csh = true,
+  tcsh = true,
+  dash = true,
+  ksh = true,
+  mksh = true,
+  nu = true,
+  elvish = true,
+  xonsh = true,
+  pwsh = true,
+  powershell = true,
+  cmd = true,
+  wsl = true,
+  command = true,
 }
 
 local function process_inspection(command, timeout)
@@ -115,9 +130,7 @@ end
 
 local function is_shell_process(pid)
   local result = process_inspection({ "ps", "-p", tostring(pid), "-o", "comm=" })
-  if not result or result.code ~= 0 or type(result.stdout) ~= "string" then
-    return nil, "inspection-unavailable"
-  end
+  if not result or result.code ~= 0 or type(result.stdout) ~= "string" then return nil, "inspection-unavailable" end
   return process_name_state(result.stdout)
 end
 
@@ -131,16 +144,12 @@ local function has_active_child_process(job)
   if type(argv) == "table" and #argv > 1 then
     for index = 2, #argv do
       local arg = tostring(argv[index]):lower()
-      if arg == "-c" or arg == "/c" or arg == "-command" or arg == "-command:" then
-        return "active-child"
-      end
+      if arg == "-c" or arg == "/c" or arg == "-command" or arg == "-command:" then return "active-child" end
     end
   end
 
   local ok, pid = pcall(vim.fn.jobpid, job)
-  if not ok or type(pid) ~= "number" or pid <= 0 then
-    return "inspection-unavailable"
-  end
+  if not ok or type(pid) ~= "number" or pid <= 0 then return "inspection-unavailable" end
 
   if vim.fn.has("win32") == 1 then return windows_process_state(pid) end
 
@@ -200,9 +209,7 @@ local function running_tasks(root)
   return count, nil
 end
 
-local function notify(key, detail)
-  require("core.notify").notify(key, detail, { title = "Workspace Tabs" })
-end
+local function notify(key, detail) require("core.notify").notify(key, detail, { title = "Workspace Tabs" }) end
 
 ---@param tabs table
 ---@param tabpage integer
@@ -253,9 +260,7 @@ function M.guard(tabs, tabpage, opts)
   return true, nil
 end
 
-M.inspect_terminal_job = function(job)
-  return has_active_child_process(job)
-end
+M.inspect_terminal_job = function(job) return has_active_child_process(job) end
 
 M._test = {
   windows_process_command = windows_process_command,
@@ -284,9 +289,7 @@ local function parse_quit_command(command)
   }
 
   local write_type = quit_types[base_cmd]
-  if not write_type then
-    return false, false, nil
-  end
+  if not write_type then return false, false, nil end
 
   return true, is_bang, write_type
 end
@@ -308,9 +311,7 @@ function M.on_cmdline_leave(tabs)
   if normal_windows > 1 then return end
 
   local allowed = true
-  if not is_bang then
-    allowed = M.guard(tabs, tabpage, { write_type = write_type })
-  end
+  if not is_bang then allowed = M.guard(tabs, tabpage, { write_type = write_type }) end
   if allowed then
     local saved, save_error = require("core.workspace_session").save({ quiet = true })
     if not saved and not is_bang then

@@ -1,17 +1,10 @@
 if not require("core.workspace_security").require_trusted("Git diff and history") then return end
 
 -- Add diffview.nvim using built-in vim.pack
-vim.pack.add({ "https://github.com/sindrets/diffview.nvim" })
+require("core.packages").add("diffview")
 
 local diffview_ok, diffview = pcall(require, "diffview")
 if diffview_ok then
-  -- Diffview initializes its logger during require(). Keep the log inside the
-  -- config workspace because some managed environments deny writes to the
-  -- conventional stdpath("cache") even when the Neovim config is writable.
-  if DiffviewGlobal and DiffviewGlobal.logger then
-    DiffviewGlobal.logger.outfile = vim.fs.joinpath(vim.fn.stdpath("config"), "diffview.log")
-  end
-
   local utils = require("core.notify")
   local actions = require("diffview.actions")
   local review = require("plugins.diffview.review")
@@ -30,14 +23,10 @@ if diffview_ok then
     if type(notify_all) ~= "function" or methods._nvim_fast_event_safe then return end
 
     methods.notify_all = function(self, ok, ...)
-      if not vim.in_fast_event() then
-        return notify_all(self, ok, ...)
-      end
+      if not vim.in_fast_event() then return notify_all(self, ok, ...) end
 
       local values = { n = select("#", ...), ... }
-      vim.schedule(function()
-        notify_all(self, ok, unpack(values, 1, values.n))
-      end)
+      vim.schedule(function() notify_all(self, ok, unpack(values, 1, values.n)) end)
     end
     methods._nvim_fast_event_safe = true
   end
@@ -69,9 +58,7 @@ if diffview_ok then
       vim.b[buf].diffview_attached = true
       vim.api.nvim_buf_attach(buf, false, {
         on_lines = function()
-          vim.schedule(function()
-            pcall(update_review_extmarks, view)
-          end)
+          vim.schedule(function() pcall(update_review_extmarks, view) end)
         end,
       })
     end
@@ -184,9 +171,7 @@ if diffview_ok then
         local kind = file.kind and file.kind ~= "working" and (" [" .. file.kind .. "]") or ""
         return file.path .. kind
       end,
-    }, function(file)
-      select_review_file(view, file)
-    end)
+    }, function(file) select_review_file(view, file) end)
   end
 
   local function resume_review()
@@ -195,9 +180,7 @@ if diffview_ok then
     local view = lib.get_current_view()
     if not review.supports(view) then return end
     local file = review.resume_file(view)
-    if not file then
-      file = review.unreviewed(view)[1]
-    end
+    if not file then file = review.unreviewed(view)[1] end
     if not file then
       utils.notify("diffview_review_complete")
       return
@@ -257,13 +240,18 @@ if diffview_ok then
       file_panel = {
         { "n", "K", show_file_name, { desc = "Show full file name" } },
         { "n", "<leader>yp", copy_file_path, { desc = "Copy relative file path" } },
-        { "n", "gf", function()
-          local ok, err = pcall(function()
-            actions.select_entry()   -- enter the file (same as l/<CR>): shows diff + updates state
-            actions.goto_file_edit() -- open in the pre-diffview editing window
-          end)
-          if not ok and err then notify_action_error(err) end
-        end, { desc = "Enter file and open for editing" } },
+        {
+          "n",
+          "gf",
+          function()
+            local ok, err = pcall(function()
+              actions.select_entry() -- enter the file (same as l/<CR>): shows diff + updates state
+              actions.goto_file_edit() -- open in the pre-diffview editing window
+            end)
+            if not ok and err then notify_action_error(err) end
+          end,
+          { desc = "Enter file and open for editing" },
+        },
         { "n", "<C-d>", actions.scroll_view(0.25), { desc = "Scroll the diff view down" } },
         { "n", "<C-u>", actions.scroll_view(-0.25), { desc = "Scroll the diff view up" } },
         { "n", "v", toggle_viewed, { desc = "Toggle file reviewed status" } },
@@ -272,20 +260,30 @@ if diffview_ok then
       },
       -- Diff buffers: open file in the pre-diffview editing window
       view = {
-        { "n", "gf", function()
-          local ok, err = pcall(actions.goto_file_edit)
-          if not ok and err then notify_action_error(err) end
-        end, { desc = "Open file for editing (pre-diffview window)" } },
+        {
+          "n",
+          "gf",
+          function()
+            local ok, err = pcall(actions.goto_file_edit)
+            if not ok and err then notify_action_error(err) end
+          end,
+          { desc = "Open file for editing (pre-diffview window)" },
+        },
         { "n", "<leader>v", toggle_viewed, { desc = "Toggle file reviewed status" } },
         { "n", "<M-u>", select_unreviewed, { desc = "Select unreviewed file" } },
         { "n", "<M-r>", resume_review, { desc = "Resume code review" } },
       },
       -- File history panel
       file_history_panel = {
-        { "n", "gf", function()
-          local ok, err = pcall(actions.goto_file_edit)
-          if not ok and err then notify_action_error(err) end
-        end, { desc = "Open file for editing" } },
+        {
+          "n",
+          "gf",
+          function()
+            local ok, err = pcall(actions.goto_file_edit)
+            if not ok and err then notify_action_error(err) end
+          end,
+          { desc = "Open file for editing" },
+        },
         { "n", "<C-d>", actions.scroll_view(0.25), { desc = "Scroll the diff view down" } },
         { "n", "<C-u>", actions.scroll_view(-0.25), { desc = "Scroll the diff view up" } },
       },
@@ -343,9 +341,7 @@ if diffview_ok then
       -- Skip when quitting from inside a diffview window
       local cur_tabpage = vim.api.nvim_get_current_tabpage()
       for _, win in ipairs(vim.api.nvim_tabpage_list_wins(cur_tabpage)) do
-        if vim.bo[vim.api.nvim_win_get_buf(win)].filetype:match("^Diffview") then
-          return
-        end
+        if vim.bo[vim.api.nvim_win_get_buf(win)].filetype:match("^Diffview") then return end
       end
 
       -- Check if every other tab is diffview-only
@@ -385,5 +381,4 @@ if diffview_ok then
       _smart_quit_active = false
     end,
   })
-
 end

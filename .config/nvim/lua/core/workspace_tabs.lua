@@ -16,12 +16,11 @@ local pending_transient
 local changed
 local registered_workspace_roots = {}
 
-local function pack(...)
-  return { n = select("#", ...), ... }
-end
+local function pack(...) return { n = select("#", ...), ... } end
 
 local function claim_blank_buffer(bufnr, root)
-  if not root
+  if
+    not root
     or not vim.api.nvim_buf_is_valid(bufnr)
     or not vim.bo[bufnr].buflisted
     or vim.bo[bufnr].buftype ~= ""
@@ -48,9 +47,7 @@ local function get_var(tabpage, name)
   return type(value) == "string" and value ~= "" and value or nil
 end
 
-local function set_var(tabpage, name, value)
-  vim.api.nvim_tabpage_set_var(tabpage, name, value)
-end
+local function set_var(tabpage, name, value) vim.api.nvim_tabpage_set_var(tabpage, name, value) end
 
 local function git_primary_root(root)
   -- The process owner can itself be a linked worktree.  In that case its
@@ -83,7 +80,8 @@ local function tab_modified(tabpage, root)
     visible[vim.api.nvim_win_get_buf(win)] = true
   end
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_is_valid(bufnr)
+    if
+      vim.api.nvim_buf_is_valid(bufnr)
       and vim.api.nvim_buf_is_loaded(bufnr)
       and vim.bo[bufnr].modified
       -- Picker input/list/preview buffers are visible in the workspace tab,
@@ -184,9 +182,7 @@ end
 
 ---@param tabpage? integer
 ---@return boolean
-function M.is_transient(tabpage)
-  return M.role(tabpage) == "transient"
-end
+function M.is_transient(tabpage) return M.role(tabpage) == "transient" end
 
 ---@param tabpage? integer
 ---@return integer|nil
@@ -211,9 +207,7 @@ function M.transient_children(parent)
   if not vim.api.nvim_tabpage_is_valid(parent) then return {} end
   local children = {}
   for _, tabpage in ipairs(vim.api.nvim_list_tabpages()) do
-    if M.is_transient(tabpage) and M.parent(tabpage) == parent then
-      children[#children + 1] = tabpage
-    end
+    if M.is_transient(tabpage) and M.parent(tabpage) == parent then children[#children + 1] = tabpage end
   end
   return children
 end
@@ -237,10 +231,7 @@ end
 ---@param parent integer
 ---@param kind string
 function M.register_transient(tabpage, parent, kind)
-  if not vim.api.nvim_tabpage_is_valid(tabpage)
-    or not vim.api.nvim_tabpage_is_valid(parent)
-    or tabpage == parent
-  then
+  if not vim.api.nvim_tabpage_is_valid(tabpage) or not vim.api.nvim_tabpage_is_valid(parent) or tabpage == parent then
     return false
   end
   local root = M.root(parent)
@@ -273,9 +264,10 @@ end
 
 ---@return integer[]
 function M.workspace_tabpages()
-  return vim.tbl_filter(function(tabpage)
-    return vim.api.nvim_tabpage_is_valid(tabpage) and not M.is_transient(tabpage)
-  end, vim.api.nvim_list_tabpages())
+  return vim.tbl_filter(
+    function(tabpage) return vim.api.nvim_tabpage_is_valid(tabpage) and not M.is_transient(tabpage) end,
+    vim.api.nvim_list_tabpages()
+  )
 end
 
 ---@param tabpage? integer
@@ -383,9 +375,7 @@ function M.has_auxiliary_buffers()
 end
 
 ---@return boolean
-function M.session_is_mixed()
-  return M.has_auxiliary_tabs() or M.has_auxiliary_buffers()
-end
+function M.session_is_mixed() return M.has_auxiliary_tabs() or M.has_auxiliary_buffers() end
 
 changed = function()
   vim.schedule(function()
@@ -486,11 +476,19 @@ function M.open(root, cwd, opts)
   local saved, save_error = require("core.workspace_session").save({ quiet = true })
   if not saved then return false, tostring(save_error), nil end
   local created
+  local placeholder
   local ok, err = xpcall(function()
-    vim.cmd("tabnew")
-    created = vim.api.nvim_get_current_tabpage()
+    -- Open with the source buffer first, then replace it with an explicit
+    -- normal, listed placeholder. This preserves :tabnew's event order:
+    -- tab/window enter, buffer creation, then the buffer switch.
+    created = vim.api.nvim_open_tabpage(0, true, {})
+    placeholder = vim.api.nvim_create_buf(true, false)
+    if placeholder == 0 then error("failed to create workspace placeholder buffer") end
+    vim.api.nvim_win_set_buf(0, placeholder)
+    -- nvim_open_tabpage() emits the individual enter events in 0.12, but not
+    -- the composite TabNewEntered event that :tabnew emits after BufEnter.
+    vim.api.nvim_exec_autocmds("TabNewEntered", { modeline = false })
     M.register(created, root, cwd)
-    local placeholder = vim.api.nvim_get_current_buf()
     vim.b[placeholder].workspace_security_root = root
     vim.b[placeholder].workspace_tab_placeholder = true
     if not set_tab_dir then error("workspace tab security is not initialized") end
@@ -506,6 +504,9 @@ function M.open(root, cwd, opts)
       pcall(vim.cmd, "tabclose!")
     end
     if vim.api.nvim_tabpage_is_valid(source) then pcall(vim.api.nvim_set_current_tabpage, source) end
+    if placeholder and vim.api.nvim_buf_is_valid(placeholder) and #vim.fn.win_findbuf(placeholder) == 0 then
+      pcall(vim.api.nvim_buf_delete, placeholder, { force = true })
+    end
     return false, tostring(err), nil
   end
   changed()
@@ -527,9 +528,7 @@ function M.attach(root, cwd, opts)
   if not set_tab_dir then return false, "workspace tab security is not initialized", nil end
 
   local current = vim.api.nvim_get_current_tabpage()
-  if M.is_transient(current) then
-    return false, "cannot attach a worktree from a transient plugin view", nil
-  end
+  if M.is_transient(current) then return false, "cannot attach a worktree from a transient plugin view", nil end
 
   local existing = M.find(root)
   if existing and existing ~= current then
@@ -558,9 +557,10 @@ function M.attach(root, cwd, opts)
   local children_closed, child_error = M.close_transient_children(current)
   if not children_closed then return false, child_error, nil end
 
-  local normal_windows = vim.tbl_filter(function(win)
-    return vim.api.nvim_win_get_config(win).relative == ""
-  end, vim.api.nvim_tabpage_list_wins(current))
+  local normal_windows = vim.tbl_filter(
+    function(win) return vim.api.nvim_win_get_config(win).relative == "" end,
+    vim.api.nvim_tabpage_list_wins(current)
+  )
   local anchor = vim.api.nvim_get_current_win()
   if vim.api.nvim_win_get_config(anchor).relative ~= "" then anchor = normal_windows[1] end
   if not anchor then return false, "the current tab has no normal window", nil end
@@ -582,9 +582,7 @@ function M.attach(root, cwd, opts)
     if not changed_cwd then error(cwd_error) end
 
     for _, win in ipairs(normal_windows) do
-      if win ~= anchor and vim.api.nvim_win_is_valid(win) then
-        vim.api.nvim_win_close(win, true)
-      end
+      if win ~= anchor and vim.api.nvim_win_is_valid(win) then vim.api.nvim_win_close(win, true) end
     end
     if not opts or opts.dashboard ~= false then open_workspace_dashboard(placeholder, anchor) end
   end, debug.traceback)
@@ -621,11 +619,7 @@ function M.setup(opts)
     group = group,
     callback = function()
       if not pending_transient or not pending_transient.parent then return end
-      M.register_transient(
-        vim.api.nvim_get_current_tabpage(),
-        pending_transient.parent,
-        pending_transient.kind
-      )
+      M.register_transient(vim.api.nvim_get_current_tabpage(), pending_transient.parent, pending_transient.kind)
     end,
     desc = "Attach transient tabs to their source workspace",
   })
@@ -634,7 +628,8 @@ function M.setup(opts)
     callback = function(args)
       local root = M.root()
       claim_blank_buffer(args.buf, root)
-      if vim.b[args.buf].workspace_tab_placeholder == true
+      if
+        vim.b[args.buf].workspace_tab_placeholder == true
         or not vim.bo[args.buf].buflisted
         or vim.bo[args.buf].buftype ~= ""
         or M.buffer_root(args.buf) ~= root
@@ -643,7 +638,8 @@ function M.setup(opts)
       end
       vim.schedule(function()
         for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-          if vim.api.nvim_buf_is_valid(bufnr)
+          if
+            vim.api.nvim_buf_is_valid(bufnr)
             and vim.b[bufnr].workspace_tab_placeholder == true
             and M.buffer_root(bufnr) == root
             and #(vim.fn.win_findbuf(bufnr) or {}) == 0
@@ -675,9 +671,7 @@ function M.setup(opts)
   })
   vim.api.nvim_create_autocmd("VimLeavePre", {
     group = group,
-    callback = function()
-      require("core.workspace_lsp").stop_all()
-    end,
+    callback = function() require("core.workspace_lsp").stop_all() end,
     desc = "Stop all LSP clients before Neovim exits",
   })
   vim.api.nvim_create_autocmd("CmdlineLeave", {

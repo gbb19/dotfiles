@@ -3,16 +3,9 @@ local M = {}
 local function git_async(args, cwd, callback)
   local command = { "git" }
   vim.list_extend(command, args)
-  local ok, process = pcall(
-    vim.system,
-    command,
-    { cwd = cwd, text = true },
-    vim.schedule_wrap(callback)
-  )
+  local ok, process = pcall(vim.system, command, { cwd = cwd, text = true }, vim.schedule_wrap(callback))
   if not ok then
-    vim.schedule(function()
-      callback({ code = -1, stdout = "", stderr = tostring(process) })
-    end)
+    vim.schedule(function() callback({ code = -1, stdout = "", stderr = tostring(process) }) end)
     return nil
   end
   return process
@@ -70,10 +63,7 @@ end
 function M.parse_local(lines, root)
   local items = {}
   for _, line in ipairs(lines) do
-    if line ~= ""
-      and not line:find("HEAD%s*%->")
-      and not line:match("^%*%s+%(HEAD%s+detached")
-    then
+    if line ~= "" and not line:find("HEAD%s*%->") and not line:match("^%*%s+%(HEAD%s+detached") then
       local status, branch = line:match("^(.)%s+(%S+)")
       if branch then
         local status_str = line:match("%[%S+:%s*([^%]]+)%]")
@@ -137,41 +127,113 @@ function M.attach_worktrees(branches, worktrees)
   return branches
 end
 
----List local branches followed by remote branches in Git's committer-date order.
----@param root string|nil
----@return CoreGitBranch[]
-function M.list(root)
-  local items = {}
-  local prefix = { "git" }
-  if root then vim.list_extend(prefix, { "-C", root }) end
-
-  local local_command = vim.list_extend(vim.deepcopy(prefix), {
+local function list_args()
+  local local_args = {
     "-c",
     "core.quotepath=false",
     "branch",
     "--no-color",
     "-vv",
     "--sort=-committerdate",
-  })
-  local local_out = vim.fn.systemlist(local_command)
-  if vim.v.shell_error == 0 then
-    vim.list_extend(items, M.parse_local(local_out, root))
-  end
-
-  local remote_command = vim.list_extend(vim.deepcopy(prefix), {
+  }
+  local remote_args = {
     "-c",
     "core.quotepath=false",
     "branch",
     "--no-color",
     "-r",
     "--sort=-committerdate",
-  })
+  }
+  return local_args, remote_args
+end
+
+local function list_command(root, args)
+  local command = { "git" }
+  if root then vim.list_extend(command, { "-C", root }) end
+  vim.list_extend(command, args)
+  return command
+end
+
+local function output_lines(output) return vim.split(output or "", "\n", { plain = true, trimempty = true }) end
+
+---List local branches followed by remote branches in Git's committer-date order.
+---@param root string|nil
+---@return CoreGitBranch[]
+function M.list(root)
+  local items = {}
+  local local_args, remote_args = list_args()
+  local local_command, remote_command = list_command(root, local_args), list_command(root, remote_args)
+  local local_out = vim.fn.systemlist(local_command)
+  if vim.v.shell_error == 0 then vim.list_extend(items, M.parse_local(local_out, root)) end
+
   local remote_out = vim.fn.systemlist(remote_command)
-  if vim.v.shell_error == 0 then
-    vim.list_extend(items, M.parse_remote(remote_out, root))
-  end
+  if vim.v.shell_error == 0 then vim.list_extend(items, M.parse_remote(remote_out, root)) end
 
   return items
+end
+
+---List local branches followed by remote branches without blocking Neovim.
+---@param root string|nil
+---@param callback fun(items: CoreGitBranch[], error?: string)
+---@return fun() cancel
+function M.list_async(root, callback)
+  local local_args, remote_args = list_args()
+  local cancelled = false
+  local finished = false
+  local active_process
+  local local_items = {}
+  local local_error
+  local local_succeeded = false
+
+  local function cancel()
+    if cancelled or finished then return end
+    cancelled = true
+    local process = active_process
+    active_process = nil
+    if process and type(process.kill) == "function" then pcall(process.kill, process, 15) end
+  end
+
+  local function finish(items, error)
+    if cancelled or finished then return end
+    finished = true
+    active_process = nil
+    callback(items, error)
+  end
+
+  local function run(command, on_result)
+    local process
+    process = git_async(command, root, function(result)
+      if cancelled or finished or (active_process and active_process ~= process) then return end
+      active_process = nil
+      on_result(result)
+    end)
+    active_process = process
+  end
+
+  run(local_args, function(result)
+    if result.code == 0 then
+      local_succeeded = true
+      local_items = M.parse_local(output_lines(result.stdout), root)
+    else
+      local_error = result_error(result)
+    end
+
+    run(remote_args, function(remote_result)
+      local items = vim.deepcopy(local_items)
+      local remote_error
+      local remote_succeeded = remote_result.code == 0
+      if remote_result.code == 0 then
+        vim.list_extend(items, M.parse_remote(output_lines(remote_result.stdout), root))
+      else
+        remote_error = result_error(remote_result)
+      end
+
+      local error = (not local_succeeded and not remote_succeeded and (remote_error or local_error)) or nil
+      finish(items, error)
+    end)
+  end)
+
+  return cancel
 end
 
 local function switch_async(args, root, branch, callback)
@@ -208,8 +270,10 @@ function M.checkout_async(selected, root, callback)
 
     git_async({ "show-ref", "--verify", "--quiet", "refs/remotes/" .. selected.branch }, root, function(remote_ref)
       if remote_ref.code ~= 0 then
-        callback(false, remote_ref.code == 1 and ("remote branch no longer exists: " .. selected.branch)
-          or result_error(remote_ref))
+        callback(
+          false,
+          remote_ref.code == 1 and ("remote branch no longer exists: " .. selected.branch) or result_error(remote_ref)
+        )
         return
       end
 
@@ -374,7 +438,9 @@ function M.unique_commits_async(branch, root, callback)
       callback(nil, "branch no longer exists: " .. branch.branch)
       return
     end
-    git_async({ "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags" }, root,
+    git_async(
+      { "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags" },
+      root,
       function(refs_result)
         if refs_result.code ~= 0 then
           callback(nil, result_error(refs_result))
@@ -402,17 +468,14 @@ function M.unique_commits_async(branch, root, callback)
           end
           callback(commits, nil)
         end)
-      end)
+      end
+    )
   end)
   return true
 end
 
 local function archive_tag_name(branch, oid)
-  return ("archive/deleted/%s/%s-%s"):format(
-    branch,
-    os.date("!%Y%m%dT%H%M%SZ"),
-    oid:sub(1, 12)
-  )
+  return ("archive/deleted/%s/%s-%s"):format(branch, os.date("!%Y%m%dT%H%M%SZ"), oid:sub(1, 12))
 end
 
 ---Archive an unattached local branch tip as a tag, then force-delete the branch.
@@ -448,8 +511,11 @@ function M.archive_and_force_delete_async(branch, root, callback)
         git_async({ "rev-parse", "--verify", branch_ref .. "^{commit}" }, root, function(recheck)
           local current_oid = recheck.code == 0 and vim.trim(recheck.stdout or "") or nil
           if current_oid ~= oid then
-            callback(false, ("branch changed while deleting; nothing was deleted (archived earlier tip as %s)")
-              :format(archive_tag), archive_tag)
+            callback(
+              false,
+              ("branch changed while deleting; nothing was deleted (archived earlier tip as %s)"):format(archive_tag),
+              archive_tag
+            )
             return
           end
 
@@ -486,9 +552,7 @@ function M.parse_archives(lines)
     local tag, commit, subject = line:match("^([^\t]+)\t([^\t]+)\t(.*)$")
     if tag and vim.startswith(tag, archive_prefix) then
       local branch, timestamp, archived_oid = tag:sub(#archive_prefix + 1):match("^(.+)/([^/]+)%-([%x]+)$")
-      local valid_timestamp = timestamp
-        and #timestamp == 16
-        and timestamp:match("^%d%d%d%d%d%d%d%dT%d%d%d%d%d%dZ$")
+      local valid_timestamp = timestamp and #timestamp == 16 and timestamp:match("^%d%d%d%d%d%d%d%dT%d%d%d%d%d%dZ$")
       if branch and valid_timestamp and archived_oid and #archived_oid == 12 then
         archives[#archives + 1] = {
           text = table.concat({ branch, timestamp, commit, subject }, " "),
@@ -513,17 +577,21 @@ end
 ---@param callback fun(archives: CoreGitBranchArchive[]|nil, error?: string)
 ---@return vim.SystemObj|nil
 function M.list_archives_async(root, callback)
-  return git_async({
-    "for-each-ref",
-    "--format=%(refname:short)%09%(objectname)%09%(subject)",
-    "refs/tags/" .. archive_prefix,
-  }, root, function(result)
-    if result.code ~= 0 then
-      callback(nil, result_error(result))
-      return
+  return git_async(
+    {
+      "for-each-ref",
+      "--format=%(refname:short)%09%(objectname)%09%(subject)",
+      "refs/tags/" .. archive_prefix,
+    },
+    root,
+    function(result)
+      if result.code ~= 0 then
+        callback(nil, result_error(result))
+        return
+      end
+      callback(M.parse_archives(vim.split(vim.trim(result.stdout or ""), "\n", { plain = true })), nil)
     end
-    callback(M.parse_archives(vim.split(vim.trim(result.stdout or ""), "\n", { plain = true })), nil)
-  end)
+  )
 end
 
 ---Restore a local branch from an archived-branch recovery tag.

@@ -3,7 +3,7 @@ local M = {}
 vim.api.nvim_create_autocmd("TextYankPost", {
   group = vim.api.nvim_create_augroup("HighlightYank", { clear = true }),
   callback = function()
-    vim.highlight.on_yank({
+    vim.hl.on_yank({
       higroup = "IncSearch",
       timeout = 150,
     })
@@ -31,13 +31,9 @@ function M.modified_buffers()
   return modified
 end
 
-function M.has_modified_buffers()
-  return #M.modified_buffers() > 0
-end
+function M.has_modified_buffers() return #M.modified_buffers() > 0 end
 
-local function cancel_pending_exit()
-  ui_leave_generation = ui_leave_generation + 1
-end
+local function cancel_pending_exit() ui_leave_generation = ui_leave_generation + 1 end
 
 local function can_clean_exit(generation)
   if generation ~= ui_leave_generation then return false end
@@ -66,9 +62,7 @@ end
 -- must survive a terminal/tmux disconnect.
 vim.api.nvim_create_autocmd("UILeave", {
   group = vim.api.nvim_create_augroup("WorkspaceProcessLifecycle", { clear = true }),
-  callback = function()
-    M.schedule_orphan_exit()
-  end,
+  callback = function() M.schedule_orphan_exit() end,
   desc = "Exit a clean embedded Neovim server after its last UI disconnects",
 })
 
@@ -85,18 +79,14 @@ vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "CursorHold", "TermClos
     if package.loaded["gitsigns"] and require("core.workspace_security").is_buffer_allowed(0) then
       pcall(function() require("gitsigns").refresh() end)
     end
-    if package.loaded["lualine"] then
-      pcall(function() require("lualine").refresh() end)
-    end
+    if package.loaded["lualine"] then pcall(function() require("lualine").refresh() end) end
   end,
 })
 
 M._test = {
   can_clean_exit = can_clean_exit,
   cancel_pending_exit = cancel_pending_exit,
-  state = function()
-    return { generation = ui_leave_generation, exit_requested = exit_requested }
-  end,
+  state = function() return { generation = ui_leave_generation, exit_requested = exit_requested } end,
 }
 
 return M

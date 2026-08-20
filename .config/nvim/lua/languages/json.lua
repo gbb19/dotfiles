@@ -7,10 +7,10 @@
 return {
   lsp = {
     servers = { "jsonls" },
-    mason   = { "jsonls" },
+    mason = { "jsonls" },
   },
   formatters = {
-    json  = { "prettierd", "prettier", stop_after_first = true },
+    json = { "prettierd", "prettier", stop_after_first = true },
     jsonc = { "prettierd", "prettier", stop_after_first = true },
   },
   treesitter = { "json" },

@@ -80,9 +80,7 @@ end
 
 ---@param token integer
 ---@return boolean
-function M.cancellation_active(token)
-  return active_cancellation == token
-end
+function M.cancellation_active(token) return active_cancellation == token end
 
 ---Prevent Kulala from opening a synthetic cancelled response view.
 function M.suppress_cancelled_ui()
@@ -114,9 +112,7 @@ function M.consume_cancelled_response(response)
   local empty_failure = type(response) == "table"
     and tonumber(response.code) == 1
     and tostring(response.body or "") == "No response body (check Verbose output)"
-  if cancelled_responses > 0
-    and (errors:find("invalid kulala-core run output", 1, true) or empty_failure)
-  then
+  if cancelled_responses > 0 and (errors:find("invalid kulala-core run output", 1, true) or empty_failure) then
     cancelled_responses = cancelled_responses - 1
     return true
   end
@@ -154,9 +150,7 @@ function M.refresh_environment_catalog(bufnr, force, callback)
     callback(nil, "Kulala environment catalog API unavailable")
     return false
   end
-  local ok, error = pcall(vim.api.nvim_buf_call, bufnr, function()
-    manager.refresh_async(force == true, callback)
-  end)
+  local ok, error = pcall(vim.api.nvim_buf_call, bufnr, function() manager.refresh_async(force == true, callback) end)
   if not ok then callback(nil, tostring(error)) end
   return ok
 end
@@ -183,13 +177,9 @@ end
 function M.clear_environment()
   vim.g.kulala_selected_env = nil
   local db = module("kulala.db")
-  if db and type(db.update) == "function" then
-    pcall(function() db.update().selected_env = nil end)
-  end
+  if db and type(db.update) == "function" then pcall(function() db.update().selected_env = nil end) end
 end
 
-function M.markdown()
-  return module("kulala.ui.markdown")
-end
+function M.markdown() return module("kulala.ui.markdown") end
 
 return M

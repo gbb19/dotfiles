@@ -39,7 +39,8 @@ end
 function M.set(bufnr, pinned)
   if not vim.api.nvim_buf_is_valid(bufnr) then return false, "cannot pin an invalid buffer" end
   local value = groups(true)
-  if not value
+  if
+    not value
     or type(value._is_pinned) ~= "function"
     or type(value.add_element) ~= "function"
     or type(value.remove_element) ~= "function"
@@ -84,7 +85,9 @@ end
 ---@return string|nil
 function M.apply(buffers, pinned_paths)
   local wanted = {}
-  for _, path in ipairs(pinned_paths) do wanted[path] = true end
+  for _, path in ipairs(pinned_paths) do
+    wanted[path] = true
+  end
   for _, path in ipairs(buffers) do
     local bufnr = vim.fn.bufnr(path)
     if bufnr < 0 or not vim.api.nvim_buf_is_valid(bufnr) then

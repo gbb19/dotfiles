@@ -38,7 +38,9 @@ end
 
 local function output_lines(output)
   local lines = vim.split(output or "", "\n", { plain = true })
-  while #lines > 1 and lines[#lines] == "" do table.remove(lines) end
+  while #lines > 1 and lines[#lines] == "" do
+    table.remove(lines)
+  end
   return lines
 end
 
@@ -47,12 +49,10 @@ local function flash_highlight(bufnr, start_line, end_line)
   local ns = vim.api.nvim_create_namespace("db_flash")
   vim.api.nvim_buf_clear_namespace(bufnr, ns, 0, -1)
   for line = start_line - 1, end_line - 1 do
-    vim.api.nvim_buf_add_highlight(bufnr, ns, "Visual", line, 0, -1)
+    vim.hl.range(bufnr, ns, "Visual", { line, 0 }, { line, -1 })
   end
   vim.defer_fn(function()
-    if vim.api.nvim_buf_is_valid(bufnr) then
-      vim.api.nvim_buf_clear_namespace(bufnr, ns, 0, -1)
-    end
+    if vim.api.nvim_buf_is_valid(bufnr) then vim.api.nvim_buf_clear_namespace(bufnr, ns, 0, -1) end
   end, 150)
 end
 
@@ -63,9 +63,11 @@ function M.get_sql_block()
   local bufnr = vim.api.nvim_get_current_buf()
   local cursor_row = vim.api.nvim_win_get_cursor(0)[1]
   local total_lines = vim.api.nvim_buf_line_count(bufnr)
-  local start_line, end_line = sql.find_block(total_lines, cursor_row, function(line)
-    return vim.api.nvim_buf_get_lines(bufnr, line - 1, line, false)[1]
-  end)
+  local start_line, end_line = sql.find_block(
+    total_lines,
+    cursor_row,
+    function(line) return vim.api.nvim_buf_get_lines(bufnr, line - 1, line, false)[1] end
+  )
   local lines = vim.api.nvim_buf_get_lines(bufnr, start_line - 1, end_line, false)
   return start_line, end_line, lines
 end
@@ -111,7 +113,9 @@ function M.run_query_async(db_url, query_text, bufnr, query_snippet)
     local function finish(message)
       if not handle then return end
       handle.message = message
-      vim.defer_fn(function() pcall(function() handle:finish() end) end, 1500)
+      vim.defer_fn(function()
+        pcall(function() handle:finish() end)
+      end, 1500)
     end
 
     local spec, build_error = shared.build_process(db_url, { format = "table" })
@@ -143,9 +147,7 @@ function M.run_query_async(db_url, query_text, bufnr, query_snippet)
       local function release_request()
         if request then
           result_manager.release(request, {
-            open = bufnr ~= nil
-              and vim.api.nvim_buf_is_valid(bufnr)
-              and result_manager.is_source_active(bufnr),
+            open = bufnr ~= nil and vim.api.nvim_buf_is_valid(bufnr) and result_manager.is_source_active(bufnr),
           })
         end
       end
@@ -178,8 +180,12 @@ function M.run_query_async(db_url, query_text, bufnr, query_snippet)
       local stdout = vim.trim(result.stdout or "")
       local output_bytes = #(result.stdout or "")
       local has_error = result.code ~= 0
-        or stderr:find("ERROR:", 1, true) or stderr:find("Error:", 1, true) or stderr:find("FATAL:", 1, true)
-        or stdout:find("ERROR:", 1, true) or stdout:find("Error:", 1, true) or stdout:find("FATAL:", 1, true)
+        or stderr:find("ERROR:", 1, true)
+        or stderr:find("Error:", 1, true)
+        or stderr:find("FATAL:", 1, true)
+        or stdout:find("ERROR:", 1, true)
+        or stdout:find("Error:", 1, true)
+        or stdout:find("FATAL:", 1, true)
 
       if has_error then
         release_request()
@@ -190,13 +196,16 @@ function M.run_query_async(db_url, query_text, bufnr, query_snippet)
         return
       end
 
-      if stdout == "" or stdout:match("^%(0 rows?%)$") or stdout:match("^UPDATE %d+$")
-        or stdout:match("^INSERT %d+") or stdout:match("^DELETE %d+$")
+      if
+        stdout == ""
+        or stdout:match("^%(0 rows?%)$")
+        or stdout:match("^UPDATE %d+$")
+        or stdout:match("^INSERT %d+")
+        or stdout:match("^DELETE %d+$")
       then
         release_request()
         local size = require("plugins.database.statusline").format_bytes(output_bytes)
-        local detail = stdout ~= ""
-            and (stdout .. " | Exec: " .. runtime_str .. " | Output: " .. size)
+        local detail = stdout ~= "" and (stdout .. " | Exec: " .. runtime_str .. " | Output: " .. size)
           or ("Exec: " .. runtime_str .. " | Output: " .. size)
         require("core.notify").notify("db_query_success_empty", detail)
         finish("Done (" .. runtime_str .. ")")
@@ -252,13 +261,9 @@ function M.run_visual_selection()
   M.run_query_async(db_url, query_text, bufnr, query_snippet(lines))
 end
 
-function M.copy_block_as_csv()
-  return require("plugins.database.export").copy_block_as_csv(M.get_sql_block)
-end
+function M.copy_block_as_csv() return require("plugins.database.export").copy_block_as_csv(M.get_sql_block) end
 
-function M.copy_block_as_json()
-  return require("plugins.database.export").copy_block_as_json(M.get_sql_block)
-end
+function M.copy_block_as_json() return require("plugins.database.export").copy_block_as_json(M.get_sql_block) end
 
 --- Run EXPLAIN ANALYZE on active SQL block and present performance insights floating window
 --- @param verbose boolean|nil Whether to include VERBOSE in explain options

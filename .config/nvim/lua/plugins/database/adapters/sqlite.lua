@@ -8,13 +8,9 @@ local M = {
 local delimited = require("plugins.database.delimited")
 local uri = require("plugins.database.uri")
 
-local function quote_literal(value)
-  return "'" .. tostring(value or ""):gsub("'", "''") .. "'"
-end
+local function quote_literal(value) return "'" .. tostring(value or ""):gsub("'", "''") .. "'" end
 
-local function split_table_name(table_name)
-  return require("plugins.database.sql").split_table_name(table_name)
-end
+local function split_table_name(table_name) return require("plugins.database.sql").split_table_name(table_name) end
 
 ---@param db_url string
 ---@param opts? { format?: "table"|"csv" }
@@ -37,7 +33,9 @@ end
 function M.build_column(db_url, table_name)
   local _, tbl = split_table_name(table_name)
   local query = "SELECT name, type, CASE \"notnull\" WHEN 1 THEN 'NO' ELSE 'YES' END, '' "
-    .. "FROM pragma_table_info(" .. quote_literal(tbl) .. ");"
+    .. "FROM pragma_table_info("
+    .. quote_literal(tbl)
+    .. ");"
   local spec, err = M.build_process(db_url, { format = "csv" })
   if spec then spec.stdin = query end
   return spec, M.parse_columns, err

@@ -24,9 +24,7 @@ local excluded_components = {
 }
 
 local home = vim.fs.normalize(vim.fn.expand("~"))
-local excluded_home_roots = vim.tbl_map(function(path)
-  return vim.fs.joinpath(home, path)
-end, {
+local excluded_home_roots = vim.tbl_map(function(path) return vim.fs.joinpath(home, path) end, {
   ".aws",
   ".azure",
   ".config/gh",
@@ -37,9 +35,7 @@ end, {
   ".ssh",
 })
 
-local function is_within(path, root)
-  return path == root or path:sub(1, #root + 1) == root .. "/"
-end
+local function is_within(path, root) return path == root or path:sub(1, #root + 1) == root .. "/" end
 
 ---@param path string
 ---@return boolean
@@ -64,8 +60,6 @@ end
 
 ---@param path string
 ---@return boolean
-function M.allow(path)
-  return not M.excluded(path)
-end
+function M.allow(path) return not M.excluded(path) end
 
 return M

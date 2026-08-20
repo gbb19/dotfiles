@@ -7,26 +7,57 @@ local progress = require("plugins.diffview.progress")
 
 local branch_cache = {}
 local preview_timer
+local active_action
 
-local function cache_key()
-  return (git_repo.root() or vim.fn.getcwd())
-    .. ":"
-    .. (git_repo.current_branch() or "HEAD")
+local function cache_key(context) return context.root .. ":" .. context.branch end
+
+local function cancel_action(state)
+  if not state then return end
+  local cancel = state.cancel
+  state.cancel = function() end
+  pcall(cancel)
+end
+
+local function begin_action()
+  cancel_action(active_action)
+  local state = {
+    cwd = vim.fn.getcwd(),
+    tabpage = vim.api.nvim_get_current_tabpage(),
+    cancel = function() end,
+  }
+  active_action = state
+  return state
+end
+
+local function action_active(state)
+  if
+    active_action ~= state
+    or not vim.api.nvim_tabpage_is_valid(state.tabpage)
+    or vim.api.nvim_get_current_tabpage() ~= state.tabpage
+  then
+    return false
+  end
+  return vim.fs.normalize(vim.fn.getcwd()) == vim.fs.normalize(state.cwd)
+end
+
+local function action_current(state) return active_action == state end
+
+local function set_action_cancel(state, cancel)
+  if active_action ~= state then
+    pcall(cancel)
+    return
+  end
+  state.cancel = cancel
 end
 
 local function find_tab(root)
   local tabs = require("core.workspace_tabs")
   for _, tabpage in ipairs(vim.api.nvim_list_tabpages()) do
-    if not tabs.is_transient(tabpage)
-      or tabs.kind(tabpage) ~= "diffview"
-      or tabs.root(tabpage) ~= root
-    then
+    if not tabs.is_transient(tabpage) or tabs.kind(tabpage) ~= "diffview" or tabs.root(tabpage) ~= root then
       goto continue
     end
     for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tabpage)) do
-      if vim.bo[vim.api.nvim_win_get_buf(win)].filetype:match("^Diffview") then
-        return tabpage
-      end
+      if vim.bo[vim.api.nvim_win_get_buf(win)].filetype:match("^Diffview") then return tabpage end
     end
     ::continue::
   end
@@ -64,9 +95,7 @@ local function changed_row(hunk, side)
   return math.max(row, 1)
 end
 
-local function normalize_line(line)
-  return vim.trim(line or ""):gsub("%s+", " ")
-end
+local function normalize_line(line) return vim.trim(line or ""):gsub("%s+", " ") end
 
 local function make_line_anchor(bufnr, row)
   local first = math.max(row - 2, 1)
@@ -133,17 +162,13 @@ local function focus_line_history_hunk(view, file, anchor)
 end
 
 local function attach_line_history_focus(view, anchor)
-  if not view or not view.emitter or type(view.emitter.on) ~= "function"
-    or view._dotfiles_line_history_focus
-  then
+  if not view or not view.emitter or type(view.emitter.on) ~= "function" or view._dotfiles_line_history_focus then
     return
   end
 
   view._dotfiles_line_history_focus = true
   view.emitter:on("file_open_post", function(_, file)
-    vim.schedule(function()
-      focus_line_history_hunk(view, file, anchor)
-    end)
+    vim.schedule(function() focus_line_history_hunk(view, file, anchor) end)
   end)
 end
 
@@ -155,13 +180,9 @@ function M.open_line_history()
   return view
 end
 
-function M.open_file_history()
-  return M.open_command("DiffviewFileHistory --first-parent %")
-end
+function M.open_file_history() return M.open_command("DiffviewFileHistory --first-parent %") end
 
-function M.open_project_history()
-  return M.open_command("DiffviewFileHistory --first-parent")
-end
+function M.open_project_history() return M.open_command("DiffviewFileHistory --first-parent") end
 
 function M.close()
   -- Diffview's panel cleanup deletes its panel buffer directly.  Neovim
@@ -191,7 +212,11 @@ function M.close()
   if not target then return false end
 
   local parent = tabs.parent(target) or tabs.effective_workspace_tab(target)
+  local state = begin_action()
   if current ~= target then vim.api.nvim_set_current_tabpage(target) end
+
+  local view = current_view()
+  local view_cache_key = view and view._dotfiles_branch_cache_key
 
   require("plugins.diffview")
   local ok, err = pcall(vim.cmd, "DiffviewClose")
@@ -200,14 +225,17 @@ function M.close()
     if vim.api.nvim_tabpage_is_valid(current) then vim.api.nvim_set_current_tabpage(current) end
     return false
   end
-  branch_cache[cache_key()] = nil
+  if view_cache_key then
+    branch_cache[view_cache_key] = nil
+    view._dotfiles_branch_cache_key = nil
+  end
 
   -- Diffview owns the child tab and normally removes it synchronously.  The
   -- scheduled focus makes the contract explicit and also handles versions
   -- that finish tab cleanup on the next event-loop turn.
   if parent and vim.api.nvim_tabpage_is_valid(parent) then
     vim.schedule(function()
-      if vim.api.nvim_tabpage_is_valid(parent) then
+      if action_current(state) and vim.api.nvim_tabpage_is_valid(parent) then
         vim.api.nvim_set_current_tabpage(parent)
       end
     end)
@@ -216,20 +244,26 @@ function M.close()
 end
 
 function M.reset_base()
-  branch_cache[cache_key()] = nil
-  utils.notify("diffview_cache_cleared")
+  local state = begin_action()
+  local cancel = git_repo.context_async(state.cwd, function(context, context_error)
+    if not action_active(state) then return end
+    state.cancel = function() end
+    if not context then
+      utils.notify("git_not_repo", context_error)
+      return
+    end
+    branch_cache[cache_key(context)] = nil
+    utils.notify("diffview_cache_cleared")
+  end)
+  set_action_cancel(state, cancel)
 end
 
-function M.toggle_highlight(bufnr)
-  return require("plugins.diffview.review_highlights").toggle_buffer(bufnr)
-end
+function M.toggle_highlight(bufnr) return require("plugins.diffview.review_highlights").toggle_buffer(bufnr) end
 
 local function format_branch(item)
   local align = Snacks.picker.util.align
   local result = {
-    item.current
-        and { align("* ", 2), "SnacksPickerGitBranchCurrent" }
-      or { align("  ", 2) },
+    item.current and { align("* ", 2), "SnacksPickerGitBranchCurrent" } or { align("  ", 2) },
     { item.branch, "SnacksPickerGitBranch" },
   }
   if item.is_remote then return result end
@@ -248,8 +282,9 @@ local function format_branch(item)
   return result
 end
 
-local function resolve_base(callback)
-  local key = cache_key()
+local function resolve_base(state, context, callback)
+  if not action_active(state) then return end
+  local key = cache_key(context)
   if branch_cache[key] then
     callback(branch_cache[key])
     return
@@ -258,19 +293,37 @@ local function resolve_base(callback)
   local ok, snacks = pcall(require, "snacks")
   if not ok or not snacks.picker then
     vim.ui.input({ prompt = "Base branch: ", default = "origin/" }, function(input)
-      if not input or input == "" then return end
+      if not action_active(state) or not input or input == "" then return end
       branch_cache[key] = input
       callback(input)
     end)
     return
   end
 
-  snacks.picker({
+  local picker
+  local confirmed = false
+  local function finder(_, ctx)
+    return function(cb)
+      local branches
+      local cancel = git_branches.list_async(context.root, function(items)
+        branches = items or {}
+        ctx.async:resume()
+      end)
+      ctx.async:on("abort", function() cancel() end)
+      ctx.async:suspend()
+      if ctx.async:aborted() or not action_active(state) or not branches or (ctx.picker and ctx.picker.closed) then
+        return
+      end
+      for _, item in ipairs(ctx.filter:filter(branches)) do
+        cb(item)
+      end
+    end
+  end
+
+  picker = snacks.picker({
     source = "git_branches",
     title = "Select Base Branch for Diff",
-    finder = function(_, ctx)
-      return ctx.filter:filter(git_branches.list(ctx:git_root()))
-    end,
+    finder = finder,
     format = format_branch,
     preview = function(ctx)
       if not ctx.item or not ctx.item.branch then return end
@@ -282,39 +335,73 @@ local function resolve_base(callback)
       preview_timer = vim.defer_fn(function()
         if ctx.picker and not ctx.picker.closed and ctx.buf and vim.api.nvim_buf_is_valid(ctx.buf) then
           local command = {
-            "git", "-c", "core.quotepath=false", "--no-pager",
-            "log", "-n", "15", "--stat", ctx.item.branch,
+            "git",
+            "-c",
+            "core.quotepath=false",
+            "--no-pager",
+            "log",
+            "-n",
+            "15",
+            "--stat",
+            ctx.item.branch,
           }
           pcall(require("snacks.picker.preview").cmd, command, ctx, { ft = "git" })
         end
       end, 80)
     end,
-    confirm = function(picker, item)
-      picker:close()
-      if item and item.branch then
-        branch_cache[key] = item.branch
-        callback(item.branch)
-      end
+    confirm = function(active_picker, item)
+      if not action_active(state) or not item or not item.branch then return end
+      confirmed = true
+      branch_cache[key] = item.branch
+      active_picker:close()
+      state.cancel = function() end
+      if action_active(state) then callback(item.branch) end
     end,
   })
+  set_action_cancel(state, function()
+    if picker and not picker.closed and not confirmed then picker:close() end
+  end)
 end
 
 function M.open_branch_diff()
-  local root = git_repo.root()
-  resolve_base(function(base)
-    utils.notify("diffview_open_diff", base)
-    local view = M.open_command("DiffviewOpen " .. base .. "...")
-    if view and root then
-      require("plugins.diffview.review_highlights").start(view, { root = root, base = base })
+  local state = begin_action()
+  local cancel = git_repo.context_async(state.cwd, function(context, context_error)
+    if not action_active(state) then return end
+    state.cancel = function() end
+    if not context then
+      utils.notify("git_not_repo", context_error)
+      return
     end
+    resolve_base(state, context, function(base)
+      if not action_active(state) then return end
+      utils.notify("diffview_open_diff", base)
+      local view = M.open_command("DiffviewOpen " .. base .. "...")
+      if view then
+        view._dotfiles_branch_cache_key = cache_key(context)
+        require("plugins.diffview.review_highlights").start(view, { root = context.root, base = base })
+      end
+    end)
   end)
+  set_action_cancel(state, cancel)
 end
 
 function M.open_branch_history()
-  resolve_base(function(base)
-    utils.notify("diffview_open_history", base)
-    M.open_command(string.format("DiffviewFileHistory --first-parent %s..HEAD %%", base))
+  local state = begin_action()
+  local cancel = git_repo.context_async(state.cwd, function(context, context_error)
+    if not action_active(state) then return end
+    state.cancel = function() end
+    if not context then
+      utils.notify("git_not_repo", context_error)
+      return
+    end
+    resolve_base(state, context, function(base)
+      if not action_active(state) then return end
+      utils.notify("diffview_open_history", base)
+      local view = M.open_command(string.format("DiffviewFileHistory --first-parent %s..HEAD %%", base))
+      if view then view._dotfiles_branch_cache_key = cache_key(context) end
+    end)
   end)
+  set_action_cancel(state, cancel)
 end
 
 function M.open_line_feature_diff()
@@ -324,26 +411,46 @@ function M.open_line_feature_diff()
     utils.notify("buffer_no_name")
     return
   end
-  local root = git_repo.root()
-  if not root then
-    utils.notify("git_not_repo")
-    return
+  local line = vim.api.nvim_win_get_cursor(0)[1]
+  local changedtick = vim.api.nvim_buf_get_changedtick(bufnr)
+  local state = begin_action()
+
+  local function line_action_active()
+    return action_active(state)
+      and vim.api.nvim_buf_is_valid(bufnr)
+      and vim.api.nvim_get_current_buf() == bufnr
+      and vim.api.nvim_buf_get_name(bufnr) == file
+      and vim.api.nvim_buf_get_changedtick(bufnr) == changedtick
   end
 
-  local result, err = git_feature.resolve_line_commit(file, vim.api.nvim_win_get_cursor(0)[1])
-  if not result then
-    utils.notify(err)
-    return
-  end
-  utils.notify(result.kind == "merge" and "git_open_merge" or "git_open_commit", result.detail)
-  local view = M.open_command("DiffviewOpen " .. result.commit .. "^!")
-  if view then
-    require("plugins.diffview.review_highlights").start(view, {
-      root = root,
-      base = result.commit .. "^",
-      base_mode = "revision",
-    })
-  end
+  local cancel = git_repo.context_async(state.cwd, function(context)
+    if not line_action_active() then return end
+    state.cancel = function() end
+    if not context then
+      utils.notify("git_not_repo")
+      return
+    end
+
+    local feature_cancel = git_feature.resolve_line_commit_async(file, line, context.root, function(result, err)
+      if not line_action_active() then return end
+      state.cancel = function() end
+      if not result then
+        utils.notify(err)
+        return
+      end
+      utils.notify(result.kind == "merge" and "git_open_merge" or "git_open_commit", result.detail)
+      local view = M.open_command("DiffviewOpen " .. result.commit .. "^!")
+      if view then
+        require("plugins.diffview.review_highlights").start(view, {
+          root = context.root,
+          base = result.commit .. "^",
+          base_mode = "revision",
+        })
+      end
+    end)
+    set_action_cancel(state, feature_cancel)
+  end)
+  set_action_cancel(state, cancel)
 end
 
 M._find_tab = find_tab

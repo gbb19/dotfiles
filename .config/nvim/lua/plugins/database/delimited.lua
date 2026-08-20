@@ -41,15 +41,17 @@ function M.parse_csv(text)
 end
 
 local function mysql_unescape(value)
-  return (value:gsub("\\([0btnrZ\\])", {
-    ["0"] = "\0",
-    b = "\b",
-    t = "\t",
-    n = "\n",
-    r = "\r",
-    Z = string.char(26),
-    ["\\"] = "\\",
-  }))
+  return (
+    value:gsub("\\([0btnrZ\\])", {
+      ["0"] = "\0",
+      b = "\b",
+      t = "\t",
+      n = "\n",
+      r = "\r",
+      Z = string.char(26),
+      ["\\"] = "\\",
+    })
+  )
 end
 
 ---@param text string
@@ -88,7 +90,9 @@ function M.to_csv(rows)
   local lines = {}
   for _, row in ipairs(rows) do
     local fields = {}
-    for index, value in ipairs(row) do fields[index] = csv_field(value) end
+    for index, value in ipairs(row) do
+      fields[index] = csv_field(value)
+    end
     lines[#lines + 1] = table.concat(fields, ",")
   end
   return table.concat(lines, "\n")
@@ -101,9 +105,13 @@ local function compact_json_text(value)
     local char = value:sub(index, index)
     if quoted then
       output[#output + 1] = char
-      if escaped then escaped = false
-      elseif char == "\\" then escaped = true
-      elseif char == '"' then quoted = false end
+      if escaped then
+        escaped = false
+      elseif char == "\\" then
+        escaped = true
+      elseif char == '"' then
+        quoted = false
+      end
     elseif char == '"' then
       quoted = true
       output[#output + 1] = char
@@ -134,9 +142,13 @@ function M.pretty_json(value)
     local next_char = compact:sub(index + 1, index + 1)
     if quoted then
       output[#output + 1] = char
-      if escaped then escaped = false
-      elseif char == "\\" then escaped = true
-      elseif char == '"' then quoted = false end
+      if escaped then
+        escaped = false
+      elseif char == "\\" then
+        escaped = true
+      elseif char == '"' then
+        quoted = false
+      end
     elseif char == '"' then
       quoted = true
       output[#output + 1] = char

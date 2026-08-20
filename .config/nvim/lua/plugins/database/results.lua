@@ -40,20 +40,20 @@ local function result_uri(entry)
   )
 end
 
-local function valid_entry(entry)
-  return entry and vim.api.nvim_buf_is_valid(entry.bufnr)
-end
+local function valid_entry(entry) return entry and vim.api.nvim_buf_is_valid(entry.bufnr) end
 
 local function compact_owner(owner)
   owner.pending = owner.pending or {}
   local entries = {}
   for _, entry in ipairs(owner.entries) do
-    if valid_entry(entry) then entries[#entries + 1] = entry else state.entries_by_buf[entry.bufnr] = nil end
+    if valid_entry(entry) then
+      entries[#entries + 1] = entry
+    else
+      state.entries_by_buf[entry.bufnr] = nil
+    end
   end
   owner.entries = entries
-  if not valid_entry(owner.active) then
-    owner.active = next(owner.pending) == nil and entries[#entries] or nil
-  end
+  if not valid_entry(owner.active) then owner.active = next(owner.pending) == nil and entries[#entries] or nil end
   return owner
 end
 
@@ -68,9 +68,7 @@ local function enforce_history_limit(owner)
   while #owner.entries > history_limit() do
     local expired = table.remove(owner.entries, 1)
     state.entries_by_buf[expired.bufnr] = nil
-    if vim.api.nvim_buf_is_valid(expired.bufnr) then
-      pcall(vim.api.nvim_buf_delete, expired.bufnr, { force = true })
-    end
+    if vim.api.nvim_buf_is_valid(expired.bufnr) then pcall(vim.api.nvim_buf_delete, expired.bufnr, { force = true }) end
   end
   state.is_deleting_result = false
 end
@@ -189,9 +187,7 @@ end
 ---@return boolean
 function M.is_result_buffer(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  return vim.api.nvim_buf_is_valid(bufnr)
-    and result_filetypes[vim.bo[bufnr].filetype] == true
-    and M.entry(bufnr) ~= nil
+  return vim.api.nvim_buf_is_valid(bufnr) and result_filetypes[vim.bo[bufnr].filetype] == true and M.entry(bufnr) ~= nil
 end
 
 ---Safely set a result buffer into a window while preserving winfixbuf.
@@ -350,7 +346,9 @@ end
 function M.clear(owner)
   owner = compact_owner(owner)
   local entries = {}
-  for _, entry in ipairs(owner.entries) do entries[#entries + 1] = entry end
+  for _, entry in ipairs(owner.entries) do
+    entries[#entries + 1] = entry
+  end
   owner.entries = {}
   owner.active = nil
   state.user_closed_by_sql[owner.key] = true
@@ -358,9 +356,7 @@ function M.clear(owner)
   state.is_deleting_result = true
   for _, entry in ipairs(entries) do
     state.entries_by_buf[entry.bufnr] = nil
-    if vim.api.nvim_buf_is_valid(entry.bufnr) then
-      pcall(vim.api.nvim_buf_delete, entry.bufnr, { force = true })
-    end
+    if vim.api.nvim_buf_is_valid(entry.bufnr) then pcall(vim.api.nvim_buf_delete, entry.bufnr, { force = true }) end
   end
   state.is_deleting_result = false
   return #entries
@@ -383,7 +379,10 @@ end
 ---@return boolean
 function M.is_user_closed(source)
   local key = type(source) == "number"
-      and select(1, source_identity(source, vim.api.nvim_buf_is_valid(source) and vim.api.nvim_buf_get_name(source) or ""))
+      and select(
+        1,
+        source_identity(source, vim.api.nvim_buf_is_valid(source) and vim.api.nvim_buf_get_name(source) or "")
+      )
     or select(1, source_identity(nil, source))
   return state.user_closed_by_sql[key] == true
 end
@@ -392,7 +391,10 @@ end
 ---@param closed boolean
 function M.set_user_closed(source, closed)
   local key = type(source) == "number"
-      and select(1, source_identity(source, vim.api.nvim_buf_is_valid(source) and vim.api.nvim_buf_get_name(source) or ""))
+      and select(
+        1,
+        source_identity(source, vim.api.nvim_buf_is_valid(source) and vim.api.nvim_buf_get_name(source) or "")
+      )
     or select(1, source_identity(nil, source))
   state.user_closed_by_sql[key] = closed and true or nil
 end

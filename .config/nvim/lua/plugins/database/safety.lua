@@ -18,8 +18,7 @@ end
 function M.is_production(bufnr, db_url)
   if type(db_url) == "table" then db_url = db_url.url or db_url[1] or "" end
   local text = connection_text(bufnr, db_url)
-  return text:match("%f[%a]production%f[%A]") ~= nil
-    or text:match("%f[%a]prod%f[%A]") ~= nil
+  return text:match("%f[%a]production%f[%A]") ~= nil or text:match("%f[%a]prod%f[%A]") ~= nil
 end
 
 ---@param bufnr integer|nil
@@ -27,9 +26,7 @@ end
 ---@param action string
 ---@param callback function
 function M.confirm(bufnr, db_url, action, callback)
-  if not M.is_production(bufnr, db_url) then
-    return callback()
-  end
+  if not M.is_production(bufnr, db_url) then return callback() end
 
   vim.ui.input({
     prompt = ("WARNING: Production DB! Confirm '%s' by typing 'yes': "):format(action),
@@ -85,9 +82,15 @@ local function scrub_sql(text)
     local char = text:sub(index, index)
     local next_char = text:sub(index + 1, index + 1)
     if state == "line_comment" then
-      if char == "\n" then state = "normal"; output[#output + 1] = " " end
+      if char == "\n" then
+        state = "normal"
+        output[#output + 1] = " "
+      end
     elseif state == "block_comment" then
-      if char == "*" and next_char == "/" then state = "normal"; index = index + 1 end
+      if char == "*" and next_char == "/" then
+        state = "normal"
+        index = index + 1
+      end
     elseif state == "single" then
       if char == "'" and next_char == "'" then
         index = index + 1

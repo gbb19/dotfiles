@@ -17,23 +17,17 @@ function M.show_cell_detail()
   local col = cursor[2] -- 0-indexed byte column
 
   local line = vim.api.nvim_buf_get_lines(bufnr, row - 1, row, false)[1]
-  if not line or line:match("^[-+%s]+$") or line:match("^%s*%(") then
-    return
-  end -- ignore divider and footer
+  if not line or line:match("^[-+%s]+$") or line:match("^%s*%(") then return end -- ignore divider and footer
 
   -- Find which column the cursor is currently in by counting '|' characters
   local col_idx = 1
   for i = 1, col do
-    if string.sub(line, i, i) == "|" then
-      col_idx = col_idx + 1
-    end
+    if string.sub(line, i, i) == "|" then col_idx = col_idx + 1 end
   end
 
   -- Get the original un-truncated line
   local orig_line = original_lines[row]
-  if not orig_line then
-    return
-  end
+  if not orig_line then return end
 
   -- Extract the cell value from the original line
   local cells = {}
@@ -80,9 +74,7 @@ function M.show_cell_detail()
   local width = 0
   for _, l in ipairs(display_lines) do
     local w = vim.fn.strdisplaywidth(l)
-    if w > width then
-      width = w
-    end
+    if w > width then width = w end
   end
 
   local title = " Cell Detail (y: copy, q/<Esc>: close) "
@@ -99,9 +91,7 @@ function M.show_cell_detail()
   local float_buf = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(float_buf, 0, -1, false, display_lines)
   vim.bo[float_buf].bufhidden = "wipe"
-  if is_json then
-    vim.bo[float_buf].filetype = "json"
-  end
+  if is_json then vim.bo[float_buf].filetype = "json" end
 
   local win = vim.api.nvim_open_win(float_buf, true, {
     relative = "editor",
@@ -119,10 +109,8 @@ function M.show_cell_detail()
   hover.register(win, { source_win = parent_win, source_buf = bufnr })
 
   -- Keymaps for the cell detail window
-  local map_opts = { buffer = float_buf, silent = true }
-  vim.keymap.set("n", "q", function()
-    hover.close(win)
-  end, map_opts)
+  local map_opts = { buf = float_buf, silent = true }
+  vim.keymap.set("n", "q", function() hover.close(win) end, map_opts)
 
   vim.keymap.set("n", "y", function()
     vim.fn.setreg("+", cell_value)
@@ -189,21 +177,15 @@ function M.yank_cell(around)
   local col = cursor[2]
 
   local line = vim.api.nvim_buf_get_lines(bufnr, row - 1, row, false)[1]
-  if not line or line:match("^[-+%s]+$") or line:match("^%s*%(") then
-    return
-  end
+  if not line or line:match("^[-+%s]+$") or line:match("^%s*%(") then return end
 
   local col_idx = 1
   for i = 1, col do
-    if string.sub(line, i, i) == "|" then
-      col_idx = col_idx + 1
-    end
+    if string.sub(line, i, i) == "|" then col_idx = col_idx + 1 end
   end
 
   local orig_line = original_lines[row]
-  if not orig_line then
-    return
-  end
+  if not orig_line then return end
 
   local cells = {}
   if orig_line:match("|") then
@@ -215,9 +197,7 @@ function M.yank_cell(around)
   end
 
   local cell_value = cells[col_idx]
-  if not cell_value then
-    return
-  end
+  if not cell_value then return end
 
   local truncated_msg = cell_value
   if vim.fn.strdisplaywidth(truncated_msg) > 30 then
@@ -256,9 +236,7 @@ function M.yank_in_clause()
   -- Exit visual mode if currently in visual mode to update '< and '> marks
   local mode = vim.fn.mode()
   local is_visual = mode:match("[vV\16]") ~= nil
-  if is_visual then
-    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<ESC>", true, false, true), "x", false)
-  end
+  if is_visual then vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<ESC>", true, false, true), "x", false) end
 
   local cursor = vim.api.nvim_win_get_cursor(0)
   local col = cursor[2]
@@ -279,9 +257,7 @@ function M.yank_in_clause()
   local cur_line = lines[cursor[1]] or lines[1]
   local col_idx = 1
   for i = 1, col do
-    if string.sub(cur_line, i, i) == "|" then
-      col_idx = col_idx + 1
-    end
+    if string.sub(cur_line, i, i) == "|" then col_idx = col_idx + 1 end
   end
 
   -- Parse header row (line 1) to get column name
@@ -351,9 +327,7 @@ function M.yank_insert_statements()
   -- Exit visual mode if active to update '< and '> marks
   local mode = vim.fn.mode()
   local is_visual = mode:match("[vV\16]") ~= nil
-  if is_visual then
-    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<ESC>", true, false, true), "x", false)
-  end
+  if is_visual then vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<ESC>", true, false, true), "x", false) end
 
   local cursor = vim.api.nvim_win_get_cursor(0)
   local start_row, end_row
@@ -374,9 +348,7 @@ function M.yank_insert_statements()
   if header_line:match("|") then
     for header in string.gmatch(header_line .. "|", "(.-)|") do
       local trimmed = vim.trim(header)
-      if trimmed ~= "" then
-        table.insert(col_names, trimmed)
-      end
+      if trimmed ~= "" then table.insert(col_names, trimmed) end
     end
   else
     table.insert(col_names, vim.trim(header_line))
@@ -393,9 +365,7 @@ function M.yank_insert_statements()
     sql_lines = vim.api.nvim_buf_get_lines(sql_bufnr, 0, -1, false)
   elseif sql_path and vim.fn.bufnr(sql_path) >= 0 then
     sql_bufnr = vim.fn.bufnr(sql_path)
-    if vim.api.nvim_buf_is_valid(sql_bufnr) then
-      sql_lines = vim.api.nvim_buf_get_lines(sql_bufnr, 0, -1, false)
-    end
+    if vim.api.nvim_buf_is_valid(sql_bufnr) then sql_lines = vim.api.nvim_buf_get_lines(sql_bufnr, 0, -1, false) end
   elseif sql_path and vim.fn.filereadable(sql_path) == 1 then
     sql_lines = vim.fn.readfile(sql_path)
   end
@@ -404,16 +374,14 @@ function M.yank_insert_statements()
     local from_tbl = sql_content:match("[Ff][Rr][Oo][Mm]%s+([%w_%.]+)")
     if from_tbl then
       local parts = vim.split(from_tbl, ".", { plain = true })
-      table_name = parts[#parts]:gsub('^"', ''):gsub('"$', '')
+      table_name = parts[#parts]:gsub('^"', ""):gsub('"$', "")
     end
   end
 
   if table_name == "table_name" then
     local fname = vim.b[bufnr].database_result_title or vim.fn.fnamemodify(vim.api.nvim_buf_get_name(bufnr), ":t")
     local from_fn = fname:match("[Ff][Rr][Oo][Mm]_([%w_]+)") or fname:match("Result_%d+_(%w+)")
-    if from_fn and from_fn:lower() ~= "query" and from_fn:lower() ~= "select" then
-      table_name = from_fn
-    end
+    if from_fn and from_fn:lower() ~= "query" and from_fn:lower() ~= "select" then table_name = from_fn end
   end
 
   -- Retrieve un-truncated original lines if available
@@ -433,9 +401,7 @@ function M.yank_insert_statements()
         table.insert(cells, vim.trim(raw_line))
       end
 
-      if #cells > 0 then
-        table.insert(selected_rows, cells)
-      end
+      if #cells > 0 then table.insert(selected_rows, cells) end
     end
   end
 
@@ -449,7 +415,10 @@ function M.yank_insert_statements()
   vim.fn.setreg("+", insert_sql)
   vim.fn.setreg('"', insert_sql)
 
-  require("core.notify").notify("db_copied_insert_statement", string.format("%d row(s) into %s", #selected_rows, table_name))
+  require("core.notify").notify(
+    "db_copied_insert_statement",
+    string.format("%d row(s) into %s", #selected_rows, table_name)
+  )
 end
 
 local function selected_result_rows()
@@ -458,9 +427,7 @@ local function selected_result_rows()
 
   local mode = vim.fn.mode()
   local is_visual = mode:match("[vV\16]") ~= nil
-  if is_visual then
-    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<ESC>", true, false, true), "x", false)
-  end
+  if is_visual then vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<ESC>", true, false, true), "x", false) end
 
   local cursor = vim.api.nvim_win_get_cursor(0)
   local start_row, end_row
@@ -480,9 +447,7 @@ local function selected_result_rows()
   if header_line:match("|") then
     for header in string.gmatch(header_line .. "|", "(.-)|") do
       local trimmed = vim.trim(header)
-      if trimmed ~= "" then
-        table.insert(col_names, trimmed)
-      end
+      if trimmed ~= "" then table.insert(col_names, trimmed) end
     end
   else
     table.insert(col_names, vim.trim(header_line))
@@ -505,9 +470,7 @@ local function selected_result_rows()
         table.insert(cells, vim.trim(raw_line))
       end
 
-      if #cells > 0 then
-        table.insert(selected_rows, cells)
-      end
+      if #cells > 0 then table.insert(selected_rows, cells) end
     end
   end
 

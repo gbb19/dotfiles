@@ -90,10 +90,7 @@ local ok, err = xpcall(function()
   vim.api.nvim_set_current_tabpage(worktree_tab)
   vim.cmd("split")
   check(not quit_closes_tab(), ":q with another split should keep the parent workspace tab")
-  check(
-    vim.api.nvim_tabpage_is_valid(worktree_diffview),
-    "closing only one parent split must keep its Diffview child"
-  )
+  check(vim.api.nvim_tabpage_is_valid(worktree_diffview), "closing only one parent split must keep its Diffview child")
   check(quit_closes_tab(), ":q on the parent's final window should close the workspace tab")
   check(
     vim.wait(1000, function() return not vim.api.nvim_tabpage_is_valid(worktree_diffview) end, 20),

@@ -9,16 +9,14 @@ vim.diagnostic.config({
   virtual_text = {
     spacing = 4,
     source = "if_many", -- Show source (e.g. eslint, vtsls) if multiple exist
-    prefix = "",        -- No icon prefix as requested (rely on line color / sign instead)
+    prefix = "", -- No icon prefix as requested (rely on line color / sign instead)
   },
   float = {
     border = "rounded",
     source = "always",
   },
   jump = {
-    on_jump = function(diagnostic)
-      vim.diagnostic.open_float({ diagnostic = diagnostic })
-    end,
+    on_jump = function(diagnostic) vim.diagnostic.open_float({ diagnostic = diagnostic }) end,
   },
   -- Configure modern Neovim 0.10+ diagnostic signs (replaces legacy E/W indicator)
   signs = false, -- Disable diagnostic signs in the sign column entirely (keep for Git signs only)
@@ -44,9 +42,7 @@ vim.diagnostic.handlers.virtual_text = {
       -- (severity levels: ERROR = 1, WARN = 2, INFO = 3, HINT = 4)
       local d_severity = d.severity or 1
       local current_severity = current and (current.severity or 1) or 99
-      if not current or d_severity < current_severity then
-        line_diagnostics[line] = d
-      end
+      if not current or d_severity < current_severity then line_diagnostics[line] = d end
     end
 
     -- Flatten the map back to an array
@@ -61,4 +57,3 @@ vim.diagnostic.handlers.virtual_text = {
 
 -- Silence default ugly file-written messages
 vim.opt.shortmess:append("W")
-

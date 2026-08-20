@@ -36,10 +36,19 @@ check(
   "non-GraphQL requests should not produce a schema probe"
 )
 
-local post_prefix = schema.request_prefix({ "### POST GQL", "POST https://example.test/graphql", "Authorization: Bearer token", "", "query { __typename }" }, 5)
+local post_prefix = schema.request_prefix(
+  { "### POST GQL", "POST https://example.test/graphql", "Authorization: Bearer token", "", "query { __typename }" },
+  5
+)
 check(type(post_prefix) == "table", "POST GraphQL request should produce a synthetic request prefix")
-check(post_prefix and post_prefix[2] == "GRAPHQL https://example.test/graphql HTTP/1.1", "POST request line should be converted to GRAPHQL request line for introspection probe")
-check(post_prefix and vim.tbl_contains(post_prefix, "Authorization: Bearer token"), "POST prefix should preserve request headers")
+check(
+  post_prefix and post_prefix[2] == "GRAPHQL https://example.test/graphql HTTP/1.1",
+  "POST request line should be converted to GRAPHQL request line for introspection probe"
+)
+check(
+  post_prefix and vim.tbl_contains(post_prefix, "Authorization: Bearer token"),
+  "POST prefix should preserve request headers"
+)
 
 local original_get_clients = vim.lsp.get_clients
 local original_snacks = package.loaded.snacks
@@ -50,9 +59,7 @@ local request_count = 0
 local scratch
 
 local fake_client = { name = "kulala-core-lsp" }
-function fake_client:supports_method(method)
-  return method == "textDocument/completion"
-end
+function fake_client:supports_method(method) return method == "textDocument/completion" end
 function fake_client:request(method, params, callback)
   request_count = request_count + 1
   check(method == "textDocument/completion", "schema explorer should only use the public LSP completion method")
@@ -138,15 +145,20 @@ schema.open()
 
 check(request_count == 2, "schema explorer should request both Query and Mutation root completions")
 check(type(picker_options) == "table", "schema explorer should open a Snacks picker")
-check(picker_options and picker_options.title == "GraphQL Schema [dev]", "picker title should show the active environment")
+check(
+  picker_options and picker_options.title == "GraphQL Schema [dev]",
+  "picker title should show the active environment"
+)
 check(picker_options and #picker_options.items == 2, "picker should combine Query and Mutation fields")
 check(
-  picker_options and picker_options.items[1].operation == "query"
+  picker_options
+    and picker_options.items[1].operation == "query"
     and picker_options.items[1].label == "dailyCleanlinessScore",
   "Query fields should be listed first"
 )
 check(
-  picker_options and picker_options.items[2].operation == "mutation"
+  picker_options
+    and picker_options.items[2].operation == "mutation"
     and picker_options.items[2].label == "createMachine",
   "Mutation fields should be included"
 )
@@ -167,10 +179,7 @@ check(
   "preview should render root-field schema documentation"
 )
 check(vim.tbl_contains(preview_lines, "## Arguments (1)"), "preview should list root-field arguments")
-check(
-  vim.tbl_contains(preview_lines, "- `date` → `Date`"),
-  "preview should render each argument and its named type"
-)
+check(vim.tbl_contains(preview_lines, "- `date` → `Date`"), "preview should render each argument and its named type")
 check(vim.tbl_contains(preview_lines, "## Fields (2)"), "preview should list child fields")
 check(
   vim.tbl_contains(preview_lines, "- `today` → `DailyScore!`"),
@@ -219,11 +228,13 @@ vim.api.nvim_buf_delete(preview, { force = true })
 vim.api.nvim_buf_delete(source, { force = true })
 
 if #failures > 0 then
-  io.stderr:write(("Kulala schema explorer test failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Kulala schema explorer test failed (%d/%d):\n- %s\n"):format(
+      #failures,
+      assertions,
+      table.concat(failures, "\n- ")
+    )
+  )
   vim.cmd("cquit 1")
 end
 

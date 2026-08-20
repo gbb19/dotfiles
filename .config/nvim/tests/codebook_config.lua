@@ -44,11 +44,9 @@ vim.api.nvim_buf_delete(source_buf, { force = true })
 vim.api.nvim_buf_delete(scratch_buf, { force = true })
 
 if #failures > 0 then
-  io.stderr:write(("Codebook configuration failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Codebook configuration failed (%d/%d):\n- %s\n"):format(#failures, assertions, table.concat(failures, "\n- "))
+  )
   vim.cmd("cquit 1")
 end
 

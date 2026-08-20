@@ -17,8 +17,7 @@ local function dimensions(lines)
   for _, line in ipairs(lines) do
     width = math.max(width, vim.fn.strdisplaywidth(line))
   end
-  return math.max(1, math.min(width, vim.o.columns - 4)),
-    math.max(1, math.min(#lines, vim.o.lines - 4))
+  return math.max(1, math.min(width, vim.o.columns - 4)), math.max(1, math.min(#lines, vim.o.lines - 4))
 end
 
 function M.toggle()
@@ -58,7 +57,7 @@ function M.toggle()
   vim.wo[win].wrap = false
 
   vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI", "InsertEnter", "BufLeave", "WinLeave" }, {
-    buffer = source_buf,
+    buf = source_buf,
     once = true,
     callback = function() close(bufnr) end,
   })

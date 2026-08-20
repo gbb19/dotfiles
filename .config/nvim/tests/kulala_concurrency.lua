@@ -149,18 +149,24 @@ check(
 check(#contexts._test.pending == 0, "completed concurrent requests should leave no pending ownership records")
 
 close_handle(server)
-for _, timer in ipairs(timers) do close_handle(timer) end
-for _, client in ipairs(clients) do close_handle(client) end
+for _, timer in ipairs(timers) do
+  close_handle(timer)
+end
+for _, client in ipairs(clients) do
+  close_handle(client)
+end
 for _, bufnr in ipairs({ source_a, source_b }) do
   if vim.api.nvim_buf_is_valid(bufnr) then vim.api.nvim_buf_delete(bufnr, { force = true }) end
 end
 
 if #failures > 0 then
-  io.stderr:write(("Kulala concurrency integration failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Kulala concurrency integration failed (%d/%d):\n- %s\n"):format(
+      #failures,
+      assertions,
+      table.concat(failures, "\n- ")
+    )
+  )
   vim.cmd("cquit 1")
 end
 

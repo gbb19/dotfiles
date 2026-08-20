@@ -8,9 +8,7 @@ local assertions = 0
 
 -- Keep clipboard assertions deterministic in headless environments.
 local clipboard_lines = {}
-local function copy(lines)
-  clipboard_lines = lines
-end
+local function copy(lines) clipboard_lines = lines end
 vim.g.clipboard = {
   name = "test",
   copy = {
@@ -25,9 +23,7 @@ vim.g.clipboard = {
 
 local function check(condition, message)
   assertions = assertions + 1
-  if not condition then
-    failures[#failures + 1] = message
-  end
+  if not condition then failures[#failures + 1] = message end
 end
 
 for _, name in ipairs({
@@ -97,9 +93,7 @@ for _, map in ipairs(vim.api.nvim_buf_get_keymap(result_buf, "n")) do
   result_maps[map.lhs] = map.desc
 end
 for lhs, description in pairs(expected_result_maps) do
-  if description then
-    check(result_maps[lhs] == description, ("database result keymap changed: %s"):format(lhs))
-  end
+  if description then check(result_maps[lhs] == description, ("database result keymap changed: %s"):format(lhs)) end
 end
 check(result_maps[" rq"] == nil, "legacy <leader>rq result deletion keymap should be removed")
 
@@ -120,10 +114,7 @@ cell.yank_in_clause()
 check(vim.fn.getreg('"') == "id IN (1)", "SQL IN-clause generation changed")
 
 cell.yank_insert_statements()
-check(
-  vim.fn.getreg('"') == "INSERT INTO users (id, name) VALUES\n  (1, 'O''Neil');",
-  "SQL INSERT generation changed"
-)
+check(vim.fn.getreg('"') == "INSERT INTO users (id, name) VALUES\n  (1, 'O''Neil');", "SQL INSERT generation changed")
 
 cell.yank_csv()
 check(vim.fn.getreg('"') == "id,name\n1,O'Neil", "database result CSV generation changed")
@@ -187,11 +178,13 @@ for _, name in ipairs({
 end
 
 if #failures > 0 then
-  io.stderr:write(("Database runtime characterization failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Database runtime characterization failed (%d/%d):\n- %s\n"):format(
+      #failures,
+      assertions,
+      table.concat(failures, "\n- ")
+    )
+  )
   vim.cmd("cquit 1")
 end
 

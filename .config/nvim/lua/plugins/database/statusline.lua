@@ -16,9 +16,7 @@ function M.format_bytes(bytes)
   return ("%.2f MiB"):format(bytes / (1024 * 1024))
 end
 
-local function is_production(name)
-  return type(name) == "string" and name:lower():find("prod", 1, true) ~= nil
-end
+local function is_production(name) return type(name) == "string" and name:lower():find("prod", 1, true) ~= nil end
 
 ---Resolve the SQL buffer represented by an SQL editor or result buffer.
 ---@param bufnr? integer

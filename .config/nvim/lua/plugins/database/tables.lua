@@ -14,9 +14,7 @@ local function next_request(bufnr)
   return generation
 end
 
-local function connection_generation(bufnr)
-  return tonumber(vim.b[bufnr].db_connection_generation) or 0
-end
+local function connection_generation(bufnr) return tonumber(vim.b[bufnr].db_connection_generation) or 0 end
 
 local function current_url(bufnr)
   local value = vim.b[bufnr].db or vim.g.db
@@ -34,23 +32,20 @@ end
 local SqlTableSource = {}
 SqlTableSource.__index = SqlTableSource
 
-function SqlTableSource.new()
-  return setmetatable({}, SqlTableSource)
-end
+function SqlTableSource.new() return setmetatable({}, SqlTableSource) end
 
-function SqlTableSource:get_trigger_characters()
-  return { "." }
-end
+function SqlTableSource:get_trigger_characters() return { "." } end
 
 function SqlTableSource:get_completions(ctx, callback)
-  local bufnr  = ctx.bufnr or vim.api.nvim_get_current_buf()
-  if not vim.api.nvim_buf_is_valid(bufnr) then callback(nil); return end
+  local bufnr = ctx.bufnr or vim.api.nvim_get_current_buf()
+  if not vim.api.nvim_buf_is_valid(bufnr) then
+    callback(nil)
+    return
+  end
   local request_id = next_request(bufnr)
   local connection_id = connection_generation(bufnr)
   local db_url = current_url(bufnr)
-  if type(db_url) == "table" then
-    db_url = db_url.url or db_url[1]
-  end
+  if type(db_url) == "table" then db_url = db_url.url or db_url[1] end
   if not db_url or db_url == "" then
     callback(nil)
     return
@@ -65,8 +60,8 @@ function SqlTableSource:get_completions(ctx, callback)
   -- Detect "schema." or "schema.partial" in the line up to the cursor.
   -- Supports both quoted and unquoted schema names (e.g. warehousing. or "warehousing".)
   local line_before = ctx.line:sub(1, ctx.cursor[2])
-  local raw_prefix = line_before:match("([%w_\"]+)%.[%w_]*$")
-  local schema_prefix = raw_prefix and raw_prefix:gsub('^"', ''):gsub('"$', '') or nil
+  local raw_prefix = line_before:match('([%w_"]+)%.[%w_]*$')
+  local schema_prefix = raw_prefix and raw_prefix:gsub('^"', ""):gsub('"$', "") or nil
 
   -- Check cache for this db_url
   local cache_key = db_url
@@ -85,11 +80,11 @@ function SqlTableSource:get_completions(ctx, callback)
         if t.schema and t.schema:lower() == schema_prefix:lower() then
           local q_name = shared.quote_identifier(t.name, adapter)
           table.insert(items, {
-            label      = q_name,
-            kind       = vim.lsp.protocol.CompletionItemKind.Class,
-            detail     = t.schema,
+            label = q_name,
+            kind = vim.lsp.protocol.CompletionItemKind.Class,
+            detail = t.schema,
             insertText = q_name,
-            sortText   = q_name,
+            sortText = q_name,
           })
         end
       end
@@ -97,30 +92,28 @@ function SqlTableSource:get_completions(ctx, callback)
       -- User typed without schema, return schema names AND tables (qualified if not public/main)
       local schemas = {}
       for _, t in ipairs(tables) do
-        if t.schema and t.schema ~= "" and t.schema ~= "main" then
-          schemas[t.schema] = true
-        end
+        if t.schema and t.schema ~= "" and t.schema ~= "main" then schemas[t.schema] = true end
 
         local q_name = shared.quote_identifier(t.name, adapter)
         if not t.schema or t.schema == "" or t.schema == "public" or t.schema == "main" then
           -- Public/default tables are suggested directly
           table.insert(items, {
-            label      = q_name,
-            kind       = vim.lsp.protocol.CompletionItemKind.Class,
-            detail     = t.schema and (t.schema .. " table") or "table",
+            label = q_name,
+            kind = vim.lsp.protocol.CompletionItemKind.Class,
+            detail = t.schema and (t.schema .. " table") or "table",
             insertText = q_name,
-            sortText   = "2_" .. q_name,
+            sortText = "2_" .. q_name,
           })
         else
           -- Non-public/custom schema tables are suggested as schema-qualified names
           local q_schema = shared.quote_identifier(t.schema, adapter)
           local full_name = q_schema .. "." .. q_name
           table.insert(items, {
-            label      = full_name,
-            kind       = vim.lsp.protocol.CompletionItemKind.Class,
-            detail     = t.schema .. " table",
+            label = full_name,
+            kind = vim.lsp.protocol.CompletionItemKind.Class,
+            detail = t.schema .. " table",
             insertText = full_name,
-            sortText   = "2_" .. full_name,
+            sortText = "2_" .. full_name,
           })
         end
       end
@@ -129,17 +122,17 @@ function SqlTableSource:get_completions(ctx, callback)
       for s in pairs(schemas) do
         local q_schema = shared.quote_identifier(s, adapter)
         table.insert(items, {
-          label      = q_schema,
-          kind       = vim.lsp.protocol.CompletionItemKind.Module,
-          detail     = "schema",
+          label = q_schema,
+          kind = vim.lsp.protocol.CompletionItemKind.Module,
+          detail = "schema",
           insertText = q_schema,
-          sortText   = "1_" .. q_schema, -- rank schemas highest
+          sortText = "1_" .. q_schema, -- rank schemas highest
         })
       end
     end
 
     callback({
-      is_incomplete_forward  = false,
+      is_incomplete_forward = false,
       is_incomplete_backward = false,
       items = items,
     })
@@ -153,9 +146,7 @@ function SqlTableSource:get_completions(ctx, callback)
 
   -- Fetch tables asynchronously via shared utility
   shared.fetch_tables_async(db_url, bufnr, function(tables)
-    if not request_is_current(bufnr, db_url, connection_id, request_id) then
-      return
-    end
+    if not request_is_current(bufnr, db_url, connection_id, request_id) then return end
     if not tables then
       callback(nil)
       return
@@ -167,9 +158,7 @@ function SqlTableSource:get_completions(ctx, callback)
 end
 
 -- Utility: clear the cache
-function SqlTableSource.clear_cache()
-  _cache = {}
-end
+function SqlTableSource.clear_cache() _cache = {} end
 
 SqlTableSource._test = {
   request_is_current = request_is_current,

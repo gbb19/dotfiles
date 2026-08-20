@@ -89,17 +89,11 @@ check(
   safe_primary == primary_root,
   "safe worktree navigation should resolve the validated primary checkout: " .. tostring(safe_primary_error)
 )
-check(
-  not security.is_persistently_trusted(primary_root, database),
-  "a new workspace should be untrusted by default"
-)
+check(not security.is_persistently_trusted(primary_root, database), "a new workspace should be untrusted by default")
 
 local trusted, trust_error = security.set_persistent_trust(primary_root, true, database)
 check(trusted, "persistent trust should be written: " .. tostring(trust_error))
-check(
-  security.is_persistently_trusted(primary_root, database),
-  "the exact trusted workspace should be recognized"
-)
+check(security.is_persistently_trusted(primary_root, database), "the exact trusted workspace should be recognized")
 check(
   not security.is_persistently_trusted(worktree_root, database),
   "trusting the primary checkout must not trust a linked worktree"
@@ -134,7 +128,10 @@ check(
   "trust manager should remove only the selected workspace"
 )
 
-check(security.set_persistent_trust(security.root, true, database), "current workspace should be trustable in test storage")
+check(
+  security.set_persistent_trust(security.root, true, database),
+  "current workspace should be trustable in test storage"
+)
 local restarted_current = false
 selections = 0
 security.open_trust_list({
@@ -177,23 +174,25 @@ check(not session.consume(primary_root), "a session trust grant must be single-u
 
 token = session.issue(primary_root)
 local child_grant = grant_path(token)
-local child = vim.system({
-  vim.v.progpath,
-  "--headless",
-  "-u",
-  "NONE",
-  "-i",
-  "NONE",
-  "--cmd",
-  "set runtimepath^=" .. vim.fn.fnameescape(vim.fn.stdpath("config")),
-  "+lua if not require('core.workspace_security.session').consume("
-    .. string.format("%q", primary_root)
-    .. ") then vim.cmd('cquit 1') end",
-  "+qa",
-}, {
-  env = { NVIM_WORKSPACE_TRUST_TOKEN = token },
-  text = true,
-}):wait()
+local child = vim
+  .system({
+    vim.v.progpath,
+    "--headless",
+    "-u",
+    "NONE",
+    "-i",
+    "NONE",
+    "--cmd",
+    "set runtimepath^=" .. vim.fn.fnameescape(vim.fn.stdpath("config")),
+    "+lua if not require('core.workspace_security.session').consume("
+      .. string.format("%q", primary_root)
+      .. ") then vim.cmd('cquit 1') end",
+    "+qa",
+  }, {
+    env = { NVIM_WORKSPACE_TRUST_TOKEN = token },
+    text = true,
+  })
+  :wait()
 vim.env.NVIM_WORKSPACE_TRUST_TOKEN = nil
 check(child.code == 0, "a fresh Neovim process should consume session trust: " .. tostring(child.stderr))
 check(vim.uv.fs_stat(child_grant) == nil, "consumed session grants should not remain on disk")
@@ -204,34 +203,32 @@ check(vim.env.NVIM_WORKSPACE_TRUST_TOKEN == nil, "a rejected session grant must 
 
 local forgotten, forget_error = security.set_persistent_trust(primary_root, false, database)
 check(forgotten, "persistent trust should be removable: " .. tostring(forget_error))
-check(
-  not security.is_persistently_trusted(primary_root, database),
-  "forgotten workspace trust should no longer match"
-)
+check(not security.is_persistently_trusted(primary_root, database), "forgotten workspace trust should no longer match")
 
 local function launch_probe(env, cwd, argument)
-  local child = vim.system({
-    vim.v.progpath,
-    "--headless",
-    "-u",
-    "NONE",
-    "-i",
-    "NONE",
-    "--cmd",
-    "set runtimepath^=" .. vim.fn.fnameescape(vim.fn.stdpath("config")),
-    "--cmd",
-    "lua local s=require('core.workspace_security');"
-      .. "s.initialize({test_trusted=true})",
-    argument or plain_child,
-    "+lua local s=require('core.workspace_security');"
-      .. "io.write(s.root .. '|' .. vim.fn.getcwd() .. '|'"
-      .. " .. tostring(vim.env.NVIM_WORKSPACE_RESTART_CWD))",
-    "+qa!",
-  }, {
-    cwd = cwd or primary,
-    env = env,
-    text = true,
-  }):wait()
+  local child = vim
+    .system({
+      vim.v.progpath,
+      "--headless",
+      "-u",
+      "NONE",
+      "-i",
+      "NONE",
+      "--cmd",
+      "set runtimepath^=" .. vim.fn.fnameescape(vim.fn.stdpath("config")),
+      "--cmd",
+      "lua local s=require('core.workspace_security');" .. "s.initialize({test_trusted=true})",
+      argument or plain_child,
+      "+lua local s=require('core.workspace_security');"
+        .. "io.write(s.root .. '|' .. vim.fn.getcwd() .. '|'"
+        .. " .. tostring(vim.env.NVIM_WORKSPACE_RESTART_CWD))",
+      "+qa!",
+    }, {
+      cwd = cwd or primary,
+      env = env,
+      text = true,
+    })
+    :wait()
   return child, vim.trim(child.stdout or "")
 end
 

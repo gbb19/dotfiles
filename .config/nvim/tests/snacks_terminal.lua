@@ -23,14 +23,13 @@ check(
   "workspace terminal should fall back to Neovim's configured shell"
 )
 check(
-  terminal.resolve_shell(function() return "C:\\Program Files\\Git\\bin\\zsh.exe" end, "pwsh.exe", true)
-    == "pwsh.exe",
+  terminal.resolve_shell(function() return "C:\\Program Files\\Git\\bin\\zsh.exe" end, "pwsh.exe", true) == "pwsh.exe",
   "native Windows should preserve its configured shell even when Git exposes zsh"
 )
 
 local terminal_buf = vim.api.nvim_create_buf(true, false)
 vim.api.nvim_set_current_buf(terminal_buf)
-local terminal_job = vim.fn.termopen({ vim.o.shell, "-c", "sleep 10" })
+local terminal_job = vim.fn.jobstart({ vim.o.shell, "-c", "sleep 10" }, { term = true })
 check(terminal_job > 0, "terminal lifecycle test should start a job")
 terminal.stop_jobs()
 local stopped = vim.fn.jobwait({ terminal_job }, 1000)[1]
@@ -45,9 +44,7 @@ temp_root = vim.uv.fs_realpath(temp_root)
 
 local call = nil
 local ok, err = xpcall(function()
-  Snacks.terminal = function(command, opts)
-    call = { command = command, opts = opts }
-  end
+  Snacks.terminal = function(command, opts) call = { command = command, opts = opts } end
   vim.cmd.cd(vim.fn.fnameescape(temp_root))
   terminal.toggle()
 
@@ -56,7 +53,10 @@ local ok, err = xpcall(function()
   check(call.opts.cwd == temp_root, "terminal cwd should follow Neovim's current workspace")
   check(vim.deep_equal(call.opts.shell, terminal.resolve_shell()), "terminal should receive the resolved shell")
   check(call.opts.win.position == "float", "workspace terminal should open in a float")
-  check(call.opts.win.width == 0.9 and call.opts.win.height == 0.85, "terminal float should leave editor context visible")
+  check(
+    call.opts.win.width == 0.9 and call.opts.win.height == 0.85,
+    "terminal float should leave editor context visible"
+  )
   check(call.opts.win.border == "rounded", "terminal float should use the configured border")
 end, debug.traceback)
 

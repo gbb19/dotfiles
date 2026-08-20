@@ -5,9 +5,7 @@ local M = {}
 local function call(method, needs_environment)
   return function()
     local bufnr = vim.api.nvim_get_current_buf()
-    local invoke = function()
-      require("kulala")[method]()
-    end
+    local invoke = function() require("kulala")[method]() end
     if needs_environment then
       require("plugins.kulala.environment").with_active(bufnr, invoke)
     else
@@ -21,15 +19,11 @@ local function get_best_url(env, buf_lines)
   local priority_keys = { "GRAPHQL_URL", "graphql_url", "URL", "url", "HTTP_URL", "http_url", "ENDPOINT", "endpoint" }
   for _, key in ipairs(priority_keys) do
     local val = env[key]
-    if type(val) == "string" and val:match("^https?://") then
-      return val
-    end
+    if type(val) == "string" and val:match("^https?://") then return val end
   end
 
   for _, val in pairs(env) do
-    if type(val) == "string" and val:match("^https?://") then
-      return val
-    end
+    if type(val) == "string" and val:match("^https?://") then return val end
   end
 
   if type(buf_lines) == "table" then
@@ -49,9 +43,7 @@ local function get_best_url(env, buf_lines)
   end
 
   local sys_url = vim.fn.getenv("URL") or vim.fn.getenv("GRAPHQL_URL")
-  if type(sys_url) == "string" and sys_url:match("^https?://") then
-    return sys_url
-  end
+  if type(sys_url) == "string" and sys_url:match("^https?://") then return sys_url end
 
   return nil
 end
@@ -82,9 +74,7 @@ local function download_graphql_schema(bufnr)
   local probe_lines = {}
   if prefix then
     probe_lines = vim.deepcopy(prefix)
-    if probe_lines[1] and probe_lines[1]:match("^%s*###") then
-      probe_lines[1] = "### __KulalaSchemaDownload"
-    end
+    if probe_lines[1] and probe_lines[1]:match("^%s*###") then probe_lines[1] = "### __KulalaSchemaDownload" end
   else
     local url = get_best_url(env, buf_lines)
     if type(url) ~= "string" or vim.trim(url) == "" then
@@ -102,9 +92,7 @@ local function download_graphql_schema(bufnr)
   local seen_headers = {}
   for _, line in ipairs(probe_lines) do
     local h_name = line:match("^([%w%-]+):")
-    if h_name then
-      seen_headers[h_name:lower()] = true
-    end
+    if h_name then seen_headers[h_name:lower()] = true end
   end
 
   local variable_parser = require("kulala.parser.string_variables_parser")
@@ -141,9 +129,7 @@ local function download_graphql_schema(bufnr)
   vim.api.nvim_win_set_cursor(source_win, { #probe_lines - 1, 2 })
   local ok, result, error = pcall(function()
     local bridge = require("kulala.cmd.kulala_core_bridge")
-    if type(bridge.clear_graphql_schema) == "function" then
-      pcall(bridge.clear_graphql_schema)
-    end
+    if type(bridge.clear_graphql_schema) == "function" then pcall(bridge.clear_graphql_schema) end
     return bridge.graphql_introspect(scratch)
   end)
   if vim.api.nvim_win_is_valid(source_win) then
@@ -183,9 +169,13 @@ local function download_graphql_schema(bufnr)
       { title = "Kulala GraphQL" }
     )
   else
-    require("core.notify").notify("kulala_schema_failed", tostring(error or (result and result.error) or "unknown error"), {
-      title = "Kulala GraphQL",
-    })
+    require("core.notify").notify(
+      "kulala_schema_failed",
+      tostring(error or (result and result.error) or "unknown error"),
+      {
+        title = "Kulala GraphQL",
+      }
+    )
   end
 end
 
@@ -199,19 +189,25 @@ function M.setup_buffer(bufnr)
   vim.schedule(function()
     if vim.api.nvim_buf_is_valid(bufnr) then pcall(vim.treesitter.start, bufnr) end
   end)
-  local opts = { buffer = bufnr, silent = true }
+  local opts = { buf = bufnr, silent = true }
   local function map(mode, lhs, method, desc, needs_environment)
-    vim.keymap.set(mode, lhs, call(method, needs_environment), vim.tbl_extend("force", opts, {
-      desc = "Kulala: " .. desc,
-    }))
+    vim.keymap.set(
+      mode,
+      lhs,
+      call(method, needs_environment),
+      vim.tbl_extend("force", opts, {
+        desc = "Kulala: " .. desc,
+      })
+    )
   end
 
   local function show_completion()
     if not vim.api.nvim_buf_is_valid(bufnr) then return end
-    local has_client = vim.iter(vim.lsp.get_clients({ bufnr = bufnr })):any(function(client)
-      return client.name == "kulala-core-lsp"
-        and client:supports_method("textDocument/completion", bufnr)
-    end)
+    local has_client = vim.iter(vim.lsp.get_clients({ bufnr = bufnr })):any(
+      function(client)
+        return client.name == "kulala-core-lsp" and client:supports_method("textDocument/completion", bufnr)
+      end
+    )
     if not has_client then
       require("core.notify").notify("kulala_completion_lsp_missing")
       return
@@ -230,128 +226,182 @@ function M.setup_buffer(bufnr)
   -- Some terminals encode Ctrl-Space as Ctrl-@, <C-Space>, or <C-space>.
   -- Define all spellings buffer-locally so manual HTTP completion never depends
   -- on the global preset or terminal normalization.
-  vim.keymap.set("i", "<C-Space>", show_completion, vim.tbl_extend("force", opts, {
-    desc = "Kulala: Show Completion",
-  }))
-  vim.keymap.set("i", "<C-space>", show_completion, vim.tbl_extend("force", opts, {
-    desc = "Kulala: Show Completion",
-  }))
-  vim.keymap.set("i", "<C-@>", show_completion, vim.tbl_extend("force", opts, {
-    desc = "Kulala: Show Completion",
-  }))
+  vim.keymap.set(
+    "i",
+    "<C-Space>",
+    show_completion,
+    vim.tbl_extend("force", opts, {
+      desc = "Kulala: Show Completion",
+    })
+  )
+  vim.keymap.set(
+    "i",
+    "<C-space>",
+    show_completion,
+    vim.tbl_extend("force", opts, {
+      desc = "Kulala: Show Completion",
+    })
+  )
+  vim.keymap.set(
+    "i",
+    "<C-@>",
+    show_completion,
+    vim.tbl_extend("force", opts, {
+      desc = "Kulala: Show Completion",
+    })
+  )
 
   map({ "n", "v" }, "<leader>kr", "run", "Run Current Request", true)
   map({ "n", "v" }, "<leader>ka", "run_all", "Run All Requests", true)
   map("n", "<leader>kl", "replay", "Replay Last Request", true)
   map("n", "<leader>kf", "search", "Find Named Request")
-  vim.keymap.set("n", "<leader>kC", function()
-    local upstream = require("plugins.kulala.upstream")
-    local _, error = upstream.interrupt_requests()
-    if error then
-      require("core.notify").notify("kulala_request_cancel_failed", error, { title = "Kulala" })
-      return
-    end
-
-    -- Kulala's killed subprocess does not emit after_request, so finish the
-    -- matching Fidget handle ourselves.  The bridge may still invoke its
-    -- completion callback with an empty stdout; mark that result as a user
-    -- cancellation so it does not become an error notification.
-    local cancelled = require("plugins.kulala.progress").cancel_latest()
-    local token = cancelled and upstream.note_cancelled_request() or nil
-    -- Close the upstream response split immediately.  If kulala-core emits a
-    -- late cancellation response, the after_request handler closes it again.
-    upstream.close_response_ui()
-    if token then
-      for _, delay in ipairs({ 100, 500, 1500 }) do
-        vim.defer_fn(function()
-          if upstream.cancellation_active(token) then upstream.close_response_ui() end
-        end, delay)
+  vim.keymap.set(
+    "n",
+    "<leader>kC",
+    function()
+      local upstream = require("plugins.kulala.upstream")
+      local _, error = upstream.interrupt_requests()
+      if error then
+        require("core.notify").notify("kulala_request_cancel_failed", error, { title = "Kulala" })
+        return
       end
-    end
-  end, vim.tbl_extend("force", opts, {
-    desc = "Kulala: Cancel Request",
-  }))
-  vim.keymap.set("n", "<leader>ke", function()
-    require("plugins.kulala.environment").select(bufnr)
-  end, vim.tbl_extend("force", opts, {
-    desc = "Kulala: Select Environment",
-  }))
-  vim.keymap.set("n", "<leader>k?", function()
-    require("plugins.kulala.graphql").health(bufnr)
-  end, vim.tbl_extend("force", opts, {
-    desc = "Kulala: GraphQL Health",
-  }))
-  pcall(vim.keymap.del, "n", "<leader>kg", { buffer = bufnr })
-  vim.keymap.set("n", "<leader>kg", function()
-    local source_buf = vim.api.nvim_get_current_buf()
-    require("plugins.kulala.environment").with_active(source_buf, function()
-      download_graphql_schema(source_buf)
-    end)
-  end, vim.tbl_extend("force", opts, {
-    desc = "Kulala: Download GraphQL Schema (Environment)",
-  }))
-  vim.keymap.set("n", "<leader>ks", function()
-    local source_buf = vim.api.nvim_get_current_buf()
-    require("plugins.kulala.environment").with_active(source_buf, function()
-      require("plugins.kulala.schema").open()
-    end)
-  end, vim.tbl_extend("force", opts, {
-    desc = "Kulala: Search GraphQL Schema",
-  }))
-  vim.keymap.set("n", "<leader>ki", function()
-    local source_buf = vim.api.nvim_get_current_buf()
-    require("plugins.kulala.environment").with_active(source_buf, function()
-      require("plugins.kulala.inspect").toggle()
-    end)
-  end, vim.tbl_extend("force", opts, {
-    desc = "Kulala: Inspect Resolved Request",
-  }))
-  vim.keymap.set("n", "<leader>ko", function()
-    require("plugins.kulala.results").open_latest()
-  end, vim.tbl_extend("force", opts, {
-    desc = "Kulala: Open Latest Result",
-  }))
-  vim.keymap.set("n", "<leader>kh", function()
-    require("plugins.kulala.results").select_history()
-  end, vim.tbl_extend("force", opts, {
-    desc = "Kulala: Result History",
-  }))
-  vim.keymap.set("n", "<leader>kx", function()
-    require("plugins.kulala.results").clear_buffer_results(bufnr)
-  end, vim.tbl_extend("force", opts, {
-    desc = "Kulala: Clear Buffer Results",
-  }))
-  vim.keymap.set("n", "<leader>kd", function()
-    require("plugins.kulala.examples").run_and_save(bufnr)
-  end, vim.tbl_extend("force", opts, {
-    desc = "Kulala: Run and Save Example",
-  }))
-  vim.keymap.set("n", "<leader>kv", function()
-    require("plugins.kulala.examples").browse(bufnr)
-  end, vim.tbl_extend("force", opts, {
-    desc = "Kulala: View Examples",
-  }))
+
+      -- Kulala's killed subprocess does not emit after_request, so finish the
+      -- matching Fidget handle ourselves.  The bridge may still invoke its
+      -- completion callback with an empty stdout; mark that result as a user
+      -- cancellation so it does not become an error notification.
+      local cancelled = require("plugins.kulala.progress").cancel_latest()
+      local token = cancelled and upstream.note_cancelled_request() or nil
+      -- Close the upstream response split immediately.  If kulala-core emits a
+      -- late cancellation response, the after_request handler closes it again.
+      upstream.close_response_ui()
+      if token then
+        for _, delay in ipairs({ 100, 500, 1500 }) do
+          vim.defer_fn(function()
+            if upstream.cancellation_active(token) then upstream.close_response_ui() end
+          end, delay)
+        end
+      end
+    end,
+    vim.tbl_extend("force", opts, {
+      desc = "Kulala: Cancel Request",
+    })
+  )
+  vim.keymap.set(
+    "n",
+    "<leader>ke",
+    function() require("plugins.kulala.environment").select(bufnr) end,
+    vim.tbl_extend("force", opts, {
+      desc = "Kulala: Select Environment",
+    })
+  )
+  vim.keymap.set(
+    "n",
+    "<leader>k?",
+    function() require("plugins.kulala.graphql").health(bufnr) end,
+    vim.tbl_extend("force", opts, {
+      desc = "Kulala: GraphQL Health",
+    })
+  )
+  pcall(vim.keymap.del, "n", "<leader>kg", { buf = bufnr })
+  vim.keymap.set(
+    "n",
+    "<leader>kg",
+    function()
+      local source_buf = vim.api.nvim_get_current_buf()
+      require("plugins.kulala.environment").with_active(source_buf, function() download_graphql_schema(source_buf) end)
+    end,
+    vim.tbl_extend("force", opts, {
+      desc = "Kulala: Download GraphQL Schema (Environment)",
+    })
+  )
+  vim.keymap.set(
+    "n",
+    "<leader>ks",
+    function()
+      local source_buf = vim.api.nvim_get_current_buf()
+      require("plugins.kulala.environment").with_active(
+        source_buf,
+        function() require("plugins.kulala.schema").open() end
+      )
+    end,
+    vim.tbl_extend("force", opts, {
+      desc = "Kulala: Search GraphQL Schema",
+    })
+  )
+  vim.keymap.set(
+    "n",
+    "<leader>ki",
+    function()
+      local source_buf = vim.api.nvim_get_current_buf()
+      require("plugins.kulala.environment").with_active(
+        source_buf,
+        function() require("plugins.kulala.inspect").toggle() end
+      )
+    end,
+    vim.tbl_extend("force", opts, {
+      desc = "Kulala: Inspect Resolved Request",
+    })
+  )
+  vim.keymap.set(
+    "n",
+    "<leader>ko",
+    function() require("plugins.kulala.results").open_latest() end,
+    vim.tbl_extend("force", opts, {
+      desc = "Kulala: Open Latest Result",
+    })
+  )
+  vim.keymap.set(
+    "n",
+    "<leader>kh",
+    function() require("plugins.kulala.results").select_history() end,
+    vim.tbl_extend("force", opts, {
+      desc = "Kulala: Result History",
+    })
+  )
+  vim.keymap.set(
+    "n",
+    "<leader>kx",
+    function() require("plugins.kulala.results").clear_buffer_results(bufnr) end,
+    vim.tbl_extend("force", opts, {
+      desc = "Kulala: Clear Buffer Results",
+    })
+  )
+  vim.keymap.set(
+    "n",
+    "<leader>kd",
+    function() require("plugins.kulala.examples").run_and_save(bufnr) end,
+    vim.tbl_extend("force", opts, {
+      desc = "Kulala: Run and Save Example",
+    })
+  )
+  vim.keymap.set(
+    "n",
+    "<leader>kv",
+    function() require("plugins.kulala.examples").browse(bufnr) end,
+    vim.tbl_extend("force", opts, {
+      desc = "Kulala: View Examples",
+    })
+  )
   map("n", "<leader>kc", "copy", "Copy Request as cURL", true)
   map("n", "<leader>kn", "jump_next", "Next Request")
   map("n", "<leader>kp", "jump_prev", "Previous Request")
 end
 
 function M.setup()
-  vim.api.nvim_create_user_command("KulalaGraphQLHealth", function()
-    require("plugins.kulala.graphql").health(vim.api.nvim_get_current_buf())
-  end, { desc = "Check Kulala GraphQL completion health" })
+  vim.api.nvim_create_user_command(
+    "KulalaGraphQLHealth",
+    function() require("plugins.kulala.graphql").health(vim.api.nvim_get_current_buf()) end,
+    { desc = "Check Kulala GraphQL completion health" }
+  )
   local group = vim.api.nvim_create_augroup("KulalaConfigBuffers", { clear = true })
   vim.api.nvim_create_autocmd("FileType", {
     group = group,
     pattern = { "http", "rest" },
-    callback = function(args)
-      M.setup_buffer(args.buf)
-    end,
+    callback = function(args) M.setup_buffer(args.buf) end,
   })
 
-  if vim.bo.filetype == "http" or vim.bo.filetype == "rest" then
-    M.setup_buffer(vim.api.nvim_get_current_buf())
-  end
+  if vim.bo.filetype == "http" or vim.bo.filetype == "rest" then M.setup_buffer(vim.api.nvim_get_current_buf()) end
 end
 
 return M

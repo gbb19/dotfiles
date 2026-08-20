@@ -12,9 +12,7 @@ local storage_root_override
 local indicator_namespace = vim.api.nvim_create_namespace("kulala_examples")
 local refresh_project
 
-local function notify(key, detail)
-  require("core.notify").notify(key, detail, { title = "Kulala Examples" })
-end
+local function notify(key, detail) require("core.notify").notify(key, detail, { title = "Kulala Examples" }) end
 
 local function normalize(path)
   if type(path) ~= "string" or path == "" then return "" end
@@ -42,17 +40,11 @@ local function path_component(value, fallback)
   return value ~= "" and value or fallback
 end
 
-local function storage_root(root)
-  return storage_root_override or vim.fs.joinpath(root, ".kulala", "examples")
-end
+local function storage_root(root) return storage_root_override or vim.fs.joinpath(root, ".kulala", "examples") end
 
-local function project_root(bufnr)
-  return require("plugins.kulala.environment").project_root(bufnr)
-end
+local function project_root(bufnr) return require("plugins.kulala.environment").project_root(bufnr) end
 
-local function project_bucket(root)
-  return storage_root(root)
-end
+local function project_bucket(root) return storage_root(root) end
 
 local function relative_source(root, path)
   root, path = normalize(root), normalize(path)
@@ -65,7 +57,9 @@ local function locator(root, source_path, request_name, example_name)
   root = normalize(root)
   local source = relative_source(root, source_path)
   local source_parts = {}
-  for part in source:gmatch("[^/]+") do source_parts[#source_parts + 1] = path_component(part, "source") end
+  for part in source:gmatch("[^/]+") do
+    source_parts[#source_parts + 1] = path_component(part, "source")
+  end
   local path_parts = { project_bucket(root) }
   vim.list_extend(path_parts, source_parts)
   path_parts[#path_parts + 1] = path_component(request_name, "request")
@@ -246,9 +240,7 @@ function M.list(root)
     local item = load_item(path)
     if item and normalize(item.metadata.project_root) == root then items[#items + 1] = item end
   end
-  table.sort(items, function(a, b)
-    return tostring(a.metadata.saved_at or "") > tostring(b.metadata.saved_at or "")
-  end)
+  table.sort(items, function(a, b) return tostring(a.metadata.saved_at or "") > tostring(b.metadata.saved_at or "") end)
   return items
 end
 
@@ -276,7 +268,9 @@ local function metadata_for_source(root, source)
     end
   end
 
-  for _, names in pairs(requests) do table.sort(names) end
+  for _, names in pairs(requests) do
+    table.sort(names)
+  end
   return requests
 end
 
@@ -287,9 +281,7 @@ function M.refresh(bufnr)
 
   vim.api.nvim_buf_clear_namespace(bufnr, indicator_namespace, 0, -1)
   local filetype = vim.bo[bufnr].filetype
-  if (filetype ~= "http" and filetype ~= "rest") or vim.b[bufnr].kulala_synthetic then
-    return
-  end
+  if (filetype ~= "http" and filetype ~= "rest") or vim.b[bufnr].kulala_synthetic then return end
 
   local root = normalize(project_root(bufnr))
   local source_path = normalize(vim.api.nvim_buf_get_name(bufnr))
@@ -505,7 +497,9 @@ function M.rename_item(item, name)
   local metadata = item.metadata
   local source_path = vim.fs.joinpath(metadata.project_root, metadata.source)
   local target = locator(metadata.project_root, source_path, metadata.request_name, name)
-  if target.metadata ~= item.metadata_path and vim.uv.fs_stat(target.metadata) then return nil, "example already exists" end
+  if target.metadata ~= item.metadata_path and vim.uv.fs_stat(target.metadata) then
+    return nil, "example already exists"
+  end
   local renamed, error = vim.uv.fs_rename(vim.fs.dirname(item.metadata_path), target.directory)
   if not renamed then return nil, error end
   metadata.name = name
@@ -550,12 +544,7 @@ local function restore_source(viewer)
   local source_buf = vim.b[viewer].kulala_source_buf
   local line = tonumber(vim.b[viewer].kulala_source_line) or 1
   local win = vim.fn.bufwinid(viewer)
-  if
-    win ~= -1
-    and source_buf
-    and vim.api.nvim_buf_is_valid(source_buf)
-    and vim.api.nvim_win_is_valid(win)
-  then
+  if win ~= -1 and source_buf and vim.api.nvim_buf_is_valid(source_buf) and vim.api.nvim_win_is_valid(win) then
     local was_fixed = vim.wo[win].winfixbuf
     if was_fixed then vim.wo[win].winfixbuf = false end
     vim.api.nvim_win_set_buf(win, source_buf)
@@ -568,15 +557,9 @@ end
 function M.open_example(item, source_buf, source_win)
   if not item or type(item.body) ~= "string" then return nil end
   source_buf = source_buf or vim.api.nvim_get_current_buf()
-  if source_win and vim.api.nvim_win_is_valid(source_win) and vim.wo[source_win].winfixbuf then
-    source_win = nil
-  end
-  if not source_win or not vim.api.nvim_win_is_valid(source_win) then
-    source_win = vim.fn.bufwinid(source_buf)
-  end
-  if source_win and vim.api.nvim_win_is_valid(source_win) and vim.wo[source_win].winfixbuf then
-    source_win = nil
-  end
+  if source_win and vim.api.nvim_win_is_valid(source_win) and vim.wo[source_win].winfixbuf then source_win = nil end
+  if not source_win or not vim.api.nvim_win_is_valid(source_win) then source_win = vim.fn.bufwinid(source_buf) end
+  if source_win and vim.api.nvim_win_is_valid(source_win) and vim.wo[source_win].winfixbuf then source_win = nil end
   if source_win == -1 or not vim.api.nvim_win_is_valid(source_win) then
     require("core.layout").jump_to_normal_window()
     local candidate = vim.api.nvim_get_current_win()
@@ -611,10 +594,18 @@ function M.open_example(item, source_buf, source_win)
   vim.bo[bufnr].readonly = true
   vim.b[bufnr].kulala_source_buf = source_buf
   vim.b[bufnr].kulala_source_line = tonumber(item.metadata.request_line) or 1
-  vim.keymap.set("n", "q", function() restore_source(bufnr) end,
-    { buffer = bufnr, silent = true, desc = "Kulala: Close Example" })
-  vim.keymap.set("n", "<CR>", function() restore_source(bufnr) end,
-    { buffer = bufnr, silent = true, desc = "Kulala: Jump to Example Request" })
+  vim.keymap.set(
+    "n",
+    "q",
+    function() restore_source(bufnr) end,
+    { buf = bufnr, silent = true, desc = "Kulala: Close Example" }
+  )
+  vim.keymap.set(
+    "n",
+    "<CR>",
+    function() restore_source(bufnr) end,
+    { buf = bufnr, silent = true, desc = "Kulala: Jump to Example Request" }
+  )
 
   vim.api.nvim_win_set_buf(source_win, bufnr)
   vim.api.nvim_set_current_win(source_win)
@@ -624,9 +615,7 @@ end
 
 function M.browse(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  if vim.bo[bufnr].filetype == "kulala_result" then
-    bufnr = tonumber(vim.b[bufnr].kulala_source_buf) or bufnr
-  end
+  if vim.bo[bufnr].filetype == "kulala_result" then bufnr = tonumber(vim.b[bufnr].kulala_source_buf) or bufnr end
   if not vim.api.nvim_buf_is_valid(bufnr) then return end
 
   local root = project_root(bufnr)
@@ -639,7 +628,9 @@ function M.browse(bufnr)
   local block = request_block(bufnr)
   local current_source = relative_source(root, normalize(vim.api.nvim_buf_get_name(bufnr)))
   local original_order = {}
-  for index, item in ipairs(items) do original_order[item] = index end
+  for index, item in ipairs(items) do
+    original_order[item] = index
+  end
   table.sort(items, function(a, b)
     local a_same_source = vim.fs.normalize(tostring(a.metadata.source or "")) == current_source
     local b_same_source = vim.fs.normalize(tostring(b.metadata.source or "")) == current_source
@@ -670,37 +661,47 @@ function M.browse(bufnr)
       }
     end,
     preview = preview,
-    win = { input = { keys = {
-      ["<C-x>"] = { function()
-        local picker = require("snacks").picker.get()[1]
-        if not picker then return end
-        local item = picker:selected({ fallback = true })[1]
-        if not item then return end
-        vim.ui.select({ "Delete", "Cancel" }, {
-          prompt = ("Delete example '%s'?"):format(item.metadata.name),
-        }, function(choice)
-          if choice ~= "Delete" then return end
-          if M.delete_item(item) then
-            picker:close()
-            vim.schedule(function() M.browse(bufnr) end)
-          end
-        end)
-      end, mode = { "n", "i" } },
-      ["<C-r>"] = { function()
-        local picker = require("snacks").picker.get()[1]
-        if not picker then return end
-        local item = picker:selected({ fallback = true })[1]
-        if not item then return end
-        vim.ui.input({ prompt = "New example name: ", default = item.metadata.name }, function(name)
-          if not name or vim.trim(name) == "" then return end
-          local renamed = M.rename_item(item, name)
-          if renamed then
-            picker:close()
-            vim.schedule(function() M.browse(bufnr) end)
-          end
-        end)
-      end, mode = { "n", "i" } },
-    } } },
+    win = {
+      input = {
+        keys = {
+          ["<C-x>"] = {
+            function()
+              local picker = require("snacks").picker.get()[1]
+              if not picker then return end
+              local item = picker:selected({ fallback = true })[1]
+              if not item then return end
+              vim.ui.select({ "Delete", "Cancel" }, {
+                prompt = ("Delete example '%s'?"):format(item.metadata.name),
+              }, function(choice)
+                if choice ~= "Delete" then return end
+                if M.delete_item(item) then
+                  picker:close()
+                  vim.schedule(function() M.browse(bufnr) end)
+                end
+              end)
+            end,
+            mode = { "n", "i" },
+          },
+          ["<C-r>"] = {
+            function()
+              local picker = require("snacks").picker.get()[1]
+              if not picker then return end
+              local item = picker:selected({ fallback = true })[1]
+              if not item then return end
+              vim.ui.input({ prompt = "New example name: ", default = item.metadata.name }, function(name)
+                if not name or vim.trim(name) == "" then return end
+                local renamed = M.rename_item(item, name)
+                if renamed then
+                  picker:close()
+                  vim.schedule(function() M.browse(bufnr) end)
+                end
+              end)
+            end,
+            mode = { "n", "i" },
+          },
+        },
+      },
+    },
     confirm = function(picker, item)
       picker:close()
       if not item then return end
@@ -732,10 +733,7 @@ function M.setup()
   })
   vim.schedule(function()
     local bufnr = vim.api.nvim_get_current_buf()
-    if
-      vim.api.nvim_buf_is_valid(bufnr)
-      and (vim.bo[bufnr].filetype == "http" or vim.bo[bufnr].filetype == "rest")
-    then
+    if vim.api.nvim_buf_is_valid(bufnr) and (vim.bo[bufnr].filetype == "http" or vim.bo[bufnr].filetype == "rest") then
       M.refresh(bufnr)
     end
   end)
@@ -750,8 +748,12 @@ M._test = {
   preview = preview,
   request_block = request_block,
   reset = function()
-    while #armed > 0 do remove_arm(armed[1]) end
-    for id in pairs(pending) do pending[id] = nil end
+    while #armed > 0 do
+      remove_arm(armed[1])
+    end
+    for id in pairs(pending) do
+      pending[id] = nil
+    end
   end,
   set_storage_root = function(path) storage_root_override = path end,
 }

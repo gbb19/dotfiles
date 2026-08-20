@@ -40,9 +40,7 @@ end
 ---@return table|nil terminal
 function M.open_nvim(path, root)
   local executable = vim.v.progpath
-  if type(executable) ~= "string" or executable == "" then
-    executable = vim.fn.exepath("nvim")
-  end
+  if type(executable) ~= "string" or executable == "" then executable = vim.fn.exepath("nvim") end
   if executable == "" then
     require("core.notify").notify("workspace_nested_nvim_failed", "nvim executable was not found", {
       title = "Workspace Security",
@@ -79,9 +77,7 @@ function M.stop_jobs()
       local job = tonumber(vim.b[bufnr].terminal_job_id)
       if job then
         local ok, status = pcall(vim.fn.jobwait, { job }, 0)
-        if not ok or not status or status[1] == -1 then
-          pcall(vim.fn.jobstop, job)
-        end
+        if not ok or not status or status[1] == -1 then pcall(vim.fn.jobstop, job) end
       end
     end
   end

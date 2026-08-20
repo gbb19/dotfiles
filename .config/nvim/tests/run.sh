@@ -37,7 +37,11 @@ for script in \
   tests/workspace_transient_tabs.lua \
   tests/workspace_session.lua \
   tests/gitsigns.lua \
+  tests/git_repo.lua \
+  tests/git_branches.lua \
   tests/git_feature.lua \
+  tests/diffview_actions_async.lua \
+  tests/diffview_line_feature_async.lua \
   tests/diffview_review_highlights.lua \
   tests/diffview_review.lua \
   tests/overseer_workspace.lua \
@@ -63,6 +67,9 @@ for script in \
   tests/kulala_statusline.lua \
   tests/kulala_formatter.lua \
   tests/plugin_entrypoints.lua \
+  tests/packages.lua \
+  tests/languages.lua \
+  tests/modern_api.lua \
   tests/module_cycles.lua
 do
   run_test "$script"

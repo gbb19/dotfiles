@@ -3,24 +3,18 @@ local assertions = 0
 
 local function check(condition, message)
   assertions = assertions + 1
-  if not condition then
-    failures[#failures + 1] = message
-  end
+  if not condition then failures[#failures + 1] = message end
 end
 
 local function keymap(mode, lhs)
   for _, map in ipairs(vim.api.nvim_get_keymap(mode)) do
-    if map.lhs == lhs then
-      return map
-    end
+    if map.lhs == lhs then return map end
   end
 end
 
 local function has_autocmd_group(name)
   for _, autocmd in ipairs(vim.api.nvim_get_autocmds({})) do
-    if autocmd.group_name == name then
-      return true
-    end
+    if autocmd.group_name == name then return true end
   end
   return false
 end
@@ -93,10 +87,7 @@ check(type(left_mouse_command) == "function", "bufferline click should use the g
 vim.api.nvim_set_current_win(locked_result_win)
 if type(left_mouse_command) == "function" then left_mouse_command(source_for_result) end
 check(vim.api.nvim_get_current_win() == editor_win, "clicking the result source should reuse its existing editor pane")
-check(
-  #vim.api.nvim_tabpage_list_wins(0) == pane_count,
-  "clicking the result source must not create a third pane"
-)
+check(#vim.api.nvim_tabpage_list_wins(0) == pane_count, "clicking the result source must not create a third pane")
 check(not vim.wo[editor_win].winfixbuf, "the reused source editor pane should be unlocked")
 check(
   vim.api.nvim_win_get_buf(locked_result_win) == locked_result and vim.wo[locked_result_win].winfixbuf,
@@ -173,10 +164,7 @@ vim.api.nvim_set_current_buf(isolated_buf)
 local delete_isolated = keymap("n", " bd")
 if delete_isolated and type(delete_isolated.callback) == "function" then delete_isolated.callback() end
 local replacement_buf = vim.api.nvim_get_current_buf()
-check(
-  not vim.bo[isolated_buf].buflisted,
-  "deleting the final worktree buffer should remove the requested buffer"
-)
+check(not vim.bo[isolated_buf].buflisted, "deleting the final worktree buffer should remove the requested buffer")
 check(replacement_buf ~= owner_buf, "deleting the final worktree buffer must not reveal another tab's buffer")
 check(
   workspace_tabs.buffer_root(replacement_buf) == isolated_root,
@@ -256,9 +244,7 @@ local cached_items = {
 }
 resume.capture("files", {
   init_opts = { source = "files" },
-  selected = function()
-    return {}
-  end,
+  selected = function() return {} end,
   list = { cursor = 2, top = 1, items = cached_items },
   input = { filter = { pattern = "", search = "" } },
   finder = { items = cached_items },
@@ -272,9 +258,7 @@ local previous_live_state = resume.state.live_grep
 resume.capture("live_grep", {
   opts = { live = true },
   init_opts = { source = "live_grep", live = true },
-  selected = function()
-    return {}
-  end,
+  selected = function() return {} end,
   list = { cursor = 1, top = 1, items = cached_items },
   input = { filter = { pattern = "needle", search = "needle" } },
   finder = { items = cached_items },
@@ -319,11 +303,9 @@ check(local_branches[1].text:find("/repo", 1, true) ~= nil, "worktree path shoul
 check(remote_branches[1].worktree == nil, "remote refs must not be treated as attached worktree branches")
 
 if #failures > 0 then
-  io.stderr:write(("characterization failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("characterization failed (%d/%d):\n- %s\n"):format(#failures, assertions, table.concat(failures, "\n- "))
+  )
   vim.cmd("cquit 1")
 end
 

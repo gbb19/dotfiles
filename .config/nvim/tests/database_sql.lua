@@ -8,9 +8,7 @@ local assertions = 0
 
 local function check(condition, message)
   assertions = assertions + 1
-  if not condition then
-    failures[#failures + 1] = message
-  end
+  if not condition then failures[#failures + 1] = message end
 end
 
 local bufnr = vim.api.nvim_create_buf(false, true)
@@ -29,44 +27,72 @@ local function check_block(lines, cursor_row, expected_start, expected_end, expe
   check(vim.deep_equal(block_lines, expected_lines), label .. " contents changed")
 end
 
-check_block({
-  "SELECT first_value",
-  "FROM first_table;",
-  "SELECT second_value",
-  "FROM second_table;",
-}, 3, 3, 4, {
-  "SELECT second_value",
-  "FROM second_table;",
-}, "semicolon boundary")
+check_block(
+  {
+    "SELECT first_value",
+    "FROM first_table;",
+    "SELECT second_value",
+    "FROM second_table;",
+  },
+  3,
+  3,
+  4,
+  {
+    "SELECT second_value",
+    "FROM second_table;",
+  },
+  "semicolon boundary"
+)
 
-check_block({
-  "SELECT ignored;",
-  "",
-  "SELECT active_value",
-  "FROM active_table",
-  "-- next statement",
-  "SELECT ignored_again;",
-}, 4, 3, 4, {
-  "SELECT active_value",
-  "FROM active_table",
-}, "blank and comment boundary")
+check_block(
+  {
+    "SELECT ignored;",
+    "",
+    "SELECT active_value",
+    "FROM active_table",
+    "-- next statement",
+    "SELECT ignored_again;",
+  },
+  4,
+  3,
+  4,
+  {
+    "SELECT active_value",
+    "FROM active_table",
+  },
+  "blank and comment boundary"
+)
 
-check_block({
-  "/* block heading",
-  "SELECT active_value",
-  "FROM active_table;",
-}, 2, 2, 3, {
-  "SELECT active_value",
-  "FROM active_table;",
-}, "block comment boundary")
+check_block(
+  {
+    "/* block heading",
+    "SELECT active_value",
+    "FROM active_table;",
+  },
+  2,
+  2,
+  3,
+  {
+    "SELECT active_value",
+    "FROM active_table;",
+  },
+  "block comment boundary"
+)
 
-check_block({
-  "SELECT ';' AS literal_value",
-  "FROM active_table;",
-}, 1, 1, 2, {
-  "SELECT ';' AS literal_value",
-  "FROM active_table;",
-}, "non-trailing semicolon")
+check_block(
+  {
+    "SELECT ';' AS literal_value",
+    "FROM active_table;",
+  },
+  1,
+  1,
+  2,
+  {
+    "SELECT ';' AS literal_value",
+    "FROM active_table;",
+  },
+  "non-trailing semicolon"
+)
 
 set_sql({
   "SELECT old_alias.id",
@@ -107,24 +133,21 @@ check(
 )
 local decoded_json = vim.json.decode(ordered_json)
 check(
-  decoded_json[1].payload.notes == ""
-    and decoded_json[1].items[1] == 1
-    and decoded_json[1].items[2].ok == true,
+  decoded_json[1].payload.notes == "" and decoded_json[1].items[1] == 1 and decoded_json[1].items[2].ok == true,
   "JSON object and array cells should be embedded instead of escaped as strings"
 )
-check(
-  not ordered_json:find('\\"notes\\"', 1, true),
-  "JSON object cells should not be double-encoded"
-)
+check(not ordered_json:find('\\"notes\\"', 1, true), "JSON object cells should not be double-encoded")
 
 vim.api.nvim_buf_delete(bufnr, { force = true })
 
 if #failures > 0 then
-  io.stderr:write(("Database SQL characterization failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Database SQL characterization failed (%d/%d):\n- %s\n"):format(
+      #failures,
+      assertions,
+      table.concat(failures, "\n- ")
+    )
+  )
   vim.cmd("cquit 1")
 end
 

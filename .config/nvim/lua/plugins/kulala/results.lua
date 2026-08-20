@@ -37,9 +37,7 @@ local pane_buffers = {}
 ---@type table<integer, boolean>
 local released_panes = {}
 
-local function notify(key, detail)
-  require("core.notify").notify(key, detail, { title = "Kulala Results" })
-end
+local function notify(key, detail) require("core.notify").notify(key, detail, { title = "Kulala Results" }) end
 
 local function source_path(response)
   if type(response._kulala_source_path) == "string" and response._kulala_source_path ~= "" then
@@ -58,9 +56,7 @@ local function source_buffer(response, path)
   local bufnr = tonumber(response._kulala_source_buf)
   if bufnr and vim.api.nvim_buf_is_valid(bufnr) then
     local name = vim.api.nvim_buf_get_name(bufnr)
-    if path == "" or (name ~= "" and vim.fs.normalize(vim.fn.fnamemodify(name, ":p")) == path) then
-      return bufnr
-    end
+    if path == "" or (name ~= "" and vim.fs.normalize(vim.fn.fnamemodify(name, ":p")) == path) then return bufnr end
   end
   if type(response._kulala_source_path) == "string" and response._kulala_source_path ~= "" then
     bufnr = vim.fn.bufnr(path)
@@ -111,20 +107,14 @@ end
 local function result_uri(entry)
   local owner = entry.owner
   local source = slug(owner.source_label)
-  return ("kulala-result://%s-%d/%03d-%s"):format(
-    source,
-    owner.source_buf or 0,
-    entry.counter,
-    slug(entry.title)
-  )
+  return ("kulala-result://%s-%d/%03d-%s"):format(source, owner.source_buf or 0, entry.counter, slug(entry.title))
 end
 
 local function duration_text(duration)
   duration = tonumber(duration)
   if not duration or duration <= 0 then return nil end
   local milliseconds = duration / 1e6
-  return milliseconds >= 1000 and ("%.2fs"):format(milliseconds / 1000)
-    or ("%.0fms"):format(milliseconds)
+  return milliseconds >= 1000 and ("%.2fs"):format(milliseconds / 1000) or ("%.0fms"):format(milliseconds)
 end
 
 local function history_position(entry)
@@ -142,9 +132,7 @@ local function close_history_popup()
     end
     history_timer = nil
   end
-  if history_win and vim.api.nvim_win_is_valid(history_win) then
-    vim.api.nvim_win_close(history_win, true)
-  end
+  if history_win and vim.api.nvim_win_is_valid(history_win) then vim.api.nvim_win_close(history_win, true) end
   history_win = nil
 end
 
@@ -201,16 +189,18 @@ local function show_history_popup(owner, current)
   local timer = vim.uv.new_timer()
   history_timer = timer
   if timer then
-    timer:start(2500, 0, vim.schedule_wrap(function()
-      if history_timer == timer then
-        history_timer = nil
-        if history_win and vim.api.nvim_win_is_valid(history_win) then
-          vim.api.nvim_win_close(history_win, true)
+    timer:start(
+      2500,
+      0,
+      vim.schedule_wrap(function()
+        if history_timer == timer then
+          history_timer = nil
+          if history_win and vim.api.nvim_win_is_valid(history_win) then vim.api.nvim_win_close(history_win, true) end
+          history_win = nil
         end
-        history_win = nil
-      end
-      if not timer:is_closing() then timer:close() end
-    end))
+        if not timer:is_closing() then timer:close() end
+      end)
+    )
   end
 end
 
@@ -284,9 +274,7 @@ local function render(entry, view)
 end
 
 local function protect_result_window(bufnr)
-  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) or vim.bo[bufnr].filetype ~= "kulala_result" then
-    return
-  end
+  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) or vim.bo[bufnr].filetype ~= "kulala_result" then return end
   for _, win in ipairs(vim.fn.win_findbuf(bufnr)) do
     if vim.api.nvim_win_is_valid(win) then
       released_panes[win] = nil
@@ -312,9 +300,7 @@ local function set_win_buf_safely(win, bufnr)
 end
 
 local function restore_result_pane(bufnr)
-  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) or vim.bo[bufnr].filetype ~= "kulala_result" then
-    return
-  end
+  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) or vim.bo[bufnr].filetype ~= "kulala_result" then return end
   for _, win in ipairs(vim.fn.win_findbuf(bufnr)) do
     if released_panes[win] then
       released_panes[win] = nil
@@ -344,9 +330,7 @@ local function restore_result_pane(bufnr)
   end
 end
 
-local function close_upstream_ui()
-  upstream.close_response_ui()
-end
+local function close_upstream_ui() upstream.close_response_ui() end
 
 local function result_window()
   for win, expected in pairs(pane_buffers) do
@@ -420,44 +404,78 @@ end
 
 local function setup_result_buffer(entry)
   local bufnr = entry.bufnr
-  local opts = { buffer = bufnr, silent = true }
+  local opts = { buf = bufnr, silent = true }
   vim.b[bufnr].kulala_source_buf = entry.owner.source_buf or 0
   vim.b[bufnr].kulala_source_path = entry.owner.source_path
 
-  vim.keymap.set("n", "[b", function() M.cycle(-1) end,
-    vim.tbl_extend("force", opts, { desc = "Kulala: Previous Result History" }))
-  vim.keymap.set("n", "]b", function() M.cycle(1) end,
-    vim.tbl_extend("force", opts, { desc = "Kulala: Next Result History" }))
-  vim.keymap.set("n", "<leader>kh", M.select_history,
-    vim.tbl_extend("force", opts, { desc = "Kulala: Result History" }))
-  vim.keymap.set("n", "<leader>kx", function()
-    M.clear_buffer_results(bufnr)
-  end, vim.tbl_extend("force", opts, { desc = "Kulala: Clear Buffer Results" }))
-  vim.keymap.set("n", "<leader>kv", function()
-    require("plugins.kulala.examples").browse(bufnr)
-  end, vim.tbl_extend("force", opts, { desc = "Kulala: View Examples" }))
+  vim.keymap.set(
+    "n",
+    "[b",
+    function() M.cycle(-1) end,
+    vim.tbl_extend("force", opts, { desc = "Kulala: Previous Result History" })
+  )
+  vim.keymap.set(
+    "n",
+    "]b",
+    function() M.cycle(1) end,
+    vim.tbl_extend("force", opts, { desc = "Kulala: Next Result History" })
+  )
+  vim.keymap.set(
+    "n",
+    "<leader>kh",
+    M.select_history,
+    vim.tbl_extend("force", opts, { desc = "Kulala: Result History" })
+  )
+  vim.keymap.set(
+    "n",
+    "<leader>kx",
+    function() M.clear_buffer_results(bufnr) end,
+    vim.tbl_extend("force", opts, { desc = "Kulala: Clear Buffer Results" })
+  )
+  vim.keymap.set(
+    "n",
+    "<leader>kv",
+    function() require("plugins.kulala.examples").browse(bufnr) end,
+    vim.tbl_extend("force", opts, { desc = "Kulala: View Examples" })
+  )
   vim.keymap.set("n", "<leader>kd", function()
     local current = entries_by_buf[bufnr]
     if current then require("plugins.kulala.examples").save_response(current.response, current.owner.source_buf) end
   end, vim.tbl_extend("force", opts, { desc = "Kulala: Save Result as Example" }))
-  vim.keymap.set("n", "<leader>bd", M.delete_current,
-    vim.tbl_extend("force", opts, { desc = "Delete Buffer" }))
-  vim.keymap.set("n", "<leader>br", M.rename_current,
-    vim.tbl_extend("force", opts, { desc = "Rename Buffer/File" }))
-  vim.keymap.set("n", "B", function() render(entries_by_buf[bufnr], "body") end,
-    vim.tbl_extend("force", opts, { desc = "Kulala: Show Body" }))
-  vim.keymap.set("n", "H", function() render(entries_by_buf[bufnr], "headers") end,
-    vim.tbl_extend("force", opts, { desc = "Kulala: Show Response Headers" }))
-  vim.keymap.set("n", "A", function() render(entries_by_buf[bufnr], "all") end,
-    vim.tbl_extend("force", opts, { desc = "Kulala: Show Headers and Body" }))
-  vim.keymap.set("n", "O", function() render(entries_by_buf[bufnr], "script") end,
-    vim.tbl_extend("force", opts, { desc = "Kulala: Show Script Output" }))
-  vim.keymap.set("n", "S", function() render(entries_by_buf[bufnr], "stats") end,
-    vim.tbl_extend("force", opts, { desc = "Kulala: Show Stats" }))
-  vim.keymap.set("n", "<CR>", M.jump_to_source,
-    vim.tbl_extend("force", opts, { desc = "Kulala: Jump to Request" }))
-  vim.keymap.set("n", "q", M.close_current,
-    vim.tbl_extend("force", opts, { desc = "Kulala: Close Result Window" }))
+  vim.keymap.set("n", "<leader>bd", M.delete_current, vim.tbl_extend("force", opts, { desc = "Delete Buffer" }))
+  vim.keymap.set("n", "<leader>br", M.rename_current, vim.tbl_extend("force", opts, { desc = "Rename Buffer/File" }))
+  vim.keymap.set(
+    "n",
+    "B",
+    function() render(entries_by_buf[bufnr], "body") end,
+    vim.tbl_extend("force", opts, { desc = "Kulala: Show Body" })
+  )
+  vim.keymap.set(
+    "n",
+    "H",
+    function() render(entries_by_buf[bufnr], "headers") end,
+    vim.tbl_extend("force", opts, { desc = "Kulala: Show Response Headers" })
+  )
+  vim.keymap.set(
+    "n",
+    "A",
+    function() render(entries_by_buf[bufnr], "all") end,
+    vim.tbl_extend("force", opts, { desc = "Kulala: Show Headers and Body" })
+  )
+  vim.keymap.set(
+    "n",
+    "O",
+    function() render(entries_by_buf[bufnr], "script") end,
+    vim.tbl_extend("force", opts, { desc = "Kulala: Show Script Output" })
+  )
+  vim.keymap.set(
+    "n",
+    "S",
+    function() render(entries_by_buf[bufnr], "stats") end,
+    vim.tbl_extend("force", opts, { desc = "Kulala: Show Stats" })
+  )
+  vim.keymap.set("n", "<CR>", M.jump_to_source, vim.tbl_extend("force", opts, { desc = "Kulala: Jump to Request" }))
+  vim.keymap.set("n", "q", M.close_current, vim.tbl_extend("force", opts, { desc = "Kulala: Close Result Window" }))
 end
 
 ---@param response table
@@ -521,11 +539,7 @@ function M.capture(response, opts)
       close_upstream_ui()
       local visible_owner = visible_key and owners[visible_key] or nil
       local visible_entry = visible_owner and visible_owner.active or nil
-      if
-        visible_entry
-        and not visible_owner.closed
-        and vim.api.nvim_buf_is_valid(visible_entry.bufnr)
-      then
+      if visible_entry and not visible_owner.closed and vim.api.nvim_buf_is_valid(visible_entry.bufnr) then
         show_entry(visible_entry, false)
       end
     end
@@ -650,9 +664,7 @@ function M.clear_buffer_results(bufnr)
           pcall(vim.api.nvim_win_close, win, false)
         end
       end
-      if vim.api.nvim_buf_is_valid(item.bufnr) then
-        pcall(vim.api.nvim_buf_delete, item.bufnr, { force = true })
-      end
+      if vim.api.nvim_buf_is_valid(item.bufnr) then pcall(vim.api.nvim_buf_delete, item.bufnr, { force = true }) end
     end
   end
 
@@ -672,9 +684,7 @@ function M.close_current()
   end
 end
 
-function M.current_entry()
-  return entries_by_buf[vim.api.nvim_get_current_buf()]
-end
+function M.current_entry() return entries_by_buf[vim.api.nvim_get_current_buf()] end
 
 function M.sync_source(bufnr)
   if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return end
@@ -826,9 +836,7 @@ function M.setup()
   local group = vim.api.nvim_create_augroup("KulalaResultBuffers", { clear = true })
   vim.api.nvim_create_autocmd({ "BufDelete", "BufUnload", "BufWipeout" }, {
     group = group,
-    callback = function(args)
-      remove_entry(entries_by_buf[args.buf])
-    end,
+    callback = function(args) remove_entry(entries_by_buf[args.buf]) end,
   })
   vim.api.nvim_create_autocmd("BufEnter", {
     group = group,
@@ -843,15 +851,11 @@ function M.setup()
   })
   vim.api.nvim_create_autocmd({ "BufWinEnter", "WinEnter" }, {
     group = group,
-    callback = function(args)
-      protect_result_window(args.buf)
-    end,
+    callback = function(args) protect_result_window(args.buf) end,
   })
   vim.api.nvim_create_autocmd("BufWinLeave", {
     group = group,
-    callback = function(args)
-      restore_result_pane(args.buf)
-    end,
+    callback = function(args) restore_result_pane(args.buf) end,
   })
   vim.api.nvim_create_autocmd("WinClosed", {
     group = group,

@@ -21,9 +21,7 @@ local function normalize(path)
   return vim.uv.fs_realpath(absolute) or absolute
 end
 
-local function database_path()
-  return vim.fs.joinpath(vim.fn.stdpath("state"), "workspace-trust.json")
-end
+local function database_path() return vim.fs.joinpath(vim.fn.stdpath("state"), "workspace-trust.json") end
 
 local function read_database(path)
   local file = io.open(path, "rb")
@@ -152,9 +150,7 @@ end
 
 local function is_within(path, root)
   local relative = vim.fs.relpath(root, path)
-  return relative ~= nil
-    and relative ~= ".."
-    and not relative:match("^%.%.[/\\]")
+  return relative ~= nil and relative ~= ".." and not relative:match("^%.%.[/\\]")
 end
 
 local function is_internal_runtime_path(path)
@@ -164,17 +160,12 @@ local function is_internal_runtime_path(path)
   -- directory does not inherit this exception.
   -- `tempname()` may point at a not-yet-created file through macOS's `/var`
   -- symlink, so resolve both lexical paths before applying the boundary.
-  return is_within(
-    vim.fn.resolve(path),
-    vim.fn.resolve(vim.fn.stdpath("run"))
-  )
+  return is_within(vim.fn.resolve(path), vim.fn.resolve(vim.fn.stdpath("run")))
 end
 
 local function normalize_metadata_path(value, relative_to)
   if type(value) ~= "string" or value == "" then return nil end
-  local absolute = value:sub(1, 1) == "/"
-    or value:match("^%a:[/\\]") ~= nil
-    or value:sub(1, 2) == "\\\\"
+  local absolute = value:sub(1, 1) == "/" or value:match("^%a:[/\\]") ~= nil or value:sub(1, 2) == "\\\\"
   if not absolute then value = vim.fs.joinpath(relative_to, value) end
   return normalize(value)
 end
@@ -217,9 +208,7 @@ function M.is_git_editor_artifact(path, root)
 
   local worktrees_dir = vim.fs.dirname(gitdir)
   local common_dir = vim.fs.dirname(worktrees_dir)
-  if vim.fs.basename(worktrees_dir) ~= "worktrees" or vim.fs.basename(common_dir) ~= ".git" then
-    return false
-  end
+  if vim.fs.basename(worktrees_dir) ~= "worktrees" or vim.fs.basename(common_dir) ~= ".git" then return false end
   local common_stat = vim.uv.fs_stat(common_dir)
   if not common_stat or common_stat.type ~= "directory" then return false end
 
@@ -241,9 +230,7 @@ function M.workspace_for_path(path, current_root)
   local root = M.resolve_root(directory)
   current_root = normalize(current_root or M.current_root() or M.root or vim.fn.getcwd())
 
-  if not vim.uv.fs_stat(vim.fs.joinpath(root, ".git")) and is_within(path, current_root) then
-    return current_root
-  end
+  if not vim.uv.fs_stat(vim.fs.joinpath(root, ".git")) and is_within(path, current_root) then return current_root end
   return root
 end
 
@@ -280,7 +267,8 @@ local function protect_git_editor_artifact(bufnr)
 end
 
 local function fallback_buffer(target, preferred)
-  if preferred >= 0
+  if
+    preferred >= 0
     and preferred ~= target
     and vim.api.nvim_buf_is_valid(preferred)
     and vim.api.nvim_buf_is_loaded(preferred)
@@ -290,7 +278,8 @@ local function fallback_buffer(target, preferred)
   end
 
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-    if bufnr ~= target
+    if
+      bufnr ~= target
       and vim.api.nvim_buf_is_valid(bufnr)
       and vim.api.nvim_buf_is_loaded(bufnr)
       and vim.bo[bufnr].buflisted
@@ -311,9 +300,7 @@ local function open_nested_nvim(target, source, path, root)
         pcall(vim.api.nvim_win_set_buf, win, replacement)
       end
     end
-    if vim.api.nvim_buf_is_valid(target) then
-      pcall(vim.api.nvim_buf_delete, target, { force = true })
-    end
+    if vim.api.nvim_buf_is_valid(target) then pcall(vim.api.nvim_buf_delete, target, { force = true }) end
 
     local ok, terminal = pcall(require, "plugins.snacks.terminal")
     if not ok then
@@ -343,9 +330,7 @@ local function enter_global_quarantine()
     pcall(function() require("gitsigns").detach_all() end)
     pcall(vim.api.nvim_del_augroup_by_name, "gitsigns")
   end
-  if package.loaded["treesitter-context"] then
-    pcall(function() require("treesitter-context").disable() end)
-  end
+  if package.loaded["treesitter-context"] then pcall(function() require("treesitter-context").disable() end) end
 end
 
 local function transition_workspace(target_cwd, command)
@@ -388,9 +373,7 @@ local function register_buffer_boundary()
       end
 
       local fullpath = normalize(path)
-      if pending_launch_path
-        and normalize_file_path(fullpath) == normalize_file_path(pending_launch_path)
-      then
+      if pending_launch_path and normalize_file_path(fullpath) == normalize_file_path(pending_launch_path) then
         local target_cwd = pending_launch_cwd
         pending_launch_path, pending_launch_cwd = nil, nil
         local function align_cwd()
@@ -405,7 +388,7 @@ local function register_buffer_boundary()
           -- matching BufReadPost alignment still runs before they attach.
           vim.api.nvim_create_autocmd("BufReadPost", {
             group = "WorkspaceSecurityBuffer",
-            buffer = args.buf,
+            buf = args.buf,
             once = true,
             callback = align_cwd,
           })
@@ -435,11 +418,9 @@ local function register_buffer_boundary()
         open_nested_nvim(args.buf, source, fullpath, target_root)
       else
         vim.api.nvim_create_autocmd("BufReadPost", {
-          buffer = args.buf,
+          buf = args.buf,
           once = true,
-          callback = function()
-            open_nested_nvim(args.buf, source, fullpath, target_root)
-          end,
+          callback = function() open_nested_nvim(args.buf, source, fullpath, target_root) end,
         })
       end
     end,
@@ -548,9 +529,7 @@ function M.is_trusted(root)
 end
 
 ---@return boolean
-function M.is_safe()
-  return not M.is_trusted()
-end
+function M.is_safe() return not M.is_trusted() end
 
 ---@param root string
 ---@return boolean
@@ -574,9 +553,7 @@ function M.admit_root(root, opts)
     trusted_roots[root] = "persistent"
     return true, nil
   end
-  if not M.is_root_trusted(root) and not (opts and opts.once) then
-    return false, "target workspace is not trusted"
-  end
+  if not M.is_root_trusted(root) and not (opts and opts.once) then return false, "target workspace is not trusted" end
   trusted_roots[root] = M.is_persistently_trusted(root) and "persistent" or "tab-session"
   return true, nil
 end
@@ -643,9 +620,7 @@ end
 ---Restart while preserving session-only trust through a fresh single-use grant.
 ---@param command? string
 ---@return boolean
-function M.restart(command)
-  return restart(command)
-end
+function M.restart(command) return restart(command) end
 
 ---Persist trust for the current canonical workspace and restart.
 ---@return boolean
@@ -812,9 +787,7 @@ function M.setup()
   vim.api.nvim_create_autocmd("DirChangedPre", {
     group = vim.api.nvim_create_augroup("WorkspaceSecurityDirectory", { clear = true }),
     callback = function(args)
-      if testing or managed_directory_change then
-        return
-      end
+      if testing or managed_directory_change then return end
       local requested = normalize(args.file)
       local next_root = M.resolve_root(requested)
       if next_root == M.current_root() then return end

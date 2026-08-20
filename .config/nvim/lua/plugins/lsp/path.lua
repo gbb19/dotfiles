@@ -1,8 +1,6 @@
 local M = {}
 
-local function path_separator(directory_separator)
-  return directory_separator == "\\" and ";" or ":"
-end
+local function path_separator(directory_separator) return directory_separator == "\\" and ";" or ":" end
 
 --- Prepend a directory to PATH using the host platform's list separator.
 --- @param entry string

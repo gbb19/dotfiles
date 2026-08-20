@@ -28,9 +28,7 @@ check(not vim.api.nvim_win_is_valid(help_win), "contextual Git help should close
 
 local function run(command, cwd)
   local result = vim.system(command, { cwd = cwd, text = true }):wait()
-  if result.code ~= 0 then
-    error(vim.trim(result.stderr or result.stdout or "command failed"), 2)
-  end
+  if result.code ~= 0 then error(vim.trim(result.stderr or result.stdout or "command failed"), 2) end
   return result
 end
 
@@ -77,8 +75,7 @@ check(
   "primary checkout should not spend statusline space on a redundant badge"
 )
 check(
-  worktree_statusline.format("/repo-picker", "/repo/.git", "feature/picker")
-    == "picker",
+  worktree_statusline.format("/repo-picker", "/repo/.git", "feature/picker") == "picker",
   "linked checkout should show its directory name in lualine"
 )
 check(
@@ -90,10 +87,7 @@ check(
   worktree_statusline.compact_branch(long_branch) == long_branch,
   "lualine branch helper should preserve full branch name"
 )
-check(
-  worktree_statusline.compact_branch("main") == "main",
-  "short branch names should remain unchanged"
-)
+check(worktree_statusline.compact_branch("main") == "main", "short branch names should remain unchanged")
 check(
   require("core.git.display").compact("feature/ปรับปรุง/very-long-branch-name", 20):find("…", 1, true)
     ~= nil,
@@ -106,12 +100,12 @@ check(
   lualine_config.options.component_separators.left == "" and lualine_config.options.component_separators.right == "",
   "minimal lualine should not draw pipe separators"
 )
-local worktree_component = vim.iter(lualine_config.sections.lualine_b):find(function(component)
-  return type(component) == "table" and component[1] == worktree_statusline.status
-end)
-local branch_component = vim.iter(lualine_config.sections.lualine_b):find(function(component)
-  return type(component) == "table" and component[1] == worktree_statusline.branch
-end)
+local worktree_component = vim.iter(lualine_config.sections.lualine_b):find(
+  function(component) return type(component) == "table" and component[1] == worktree_statusline.status end
+)
+local branch_component = vim.iter(lualine_config.sections.lualine_b):find(
+  function(component) return type(component) == "table" and component[1] == worktree_statusline.branch end
+)
 check(
   worktree_component and branch_component and worktree_component.color == branch_component.color,
   "worktree and branch should inherit the same subdued lualine section color"
@@ -150,15 +144,86 @@ local ok, err = xpcall(function()
   check(context.root == context.primary, "current root should initially be the primary worktree")
   check(context.relative_cwd == vim.fs.joinpath(".config", "nvim"), "context should preserve subproject cwd")
   check(context.worktrees[1].primary and context.worktrees[1].current, "primary/current flags should be set")
-  check(worktrees.display_name(context.worktrees[1]) == "primary", "primary worktree should keep its stable display name")
+  check(
+    worktrees.display_name(context.worktrees[1]) == "primary",
+    "primary worktree should keep its stable display name"
+  )
+
+  do
+    local original_system = vim.system
+    local pending_context = {}
+    local function fake_context_system(command, opts, callback)
+      local process = { command = command, opts = opts, killed = false, signal = nil }
+      function process:kill(signal)
+        self.killed = true
+        self.signal = signal
+      end
+      pending_context[#pending_context + 1] = { process = process, callback = callback }
+      return process
+    end
+    vim.system = fake_context_system
+    local async_context, async_context_error, async_context_calls
+    local async_cancel = worktrees.context_async(vim.fs.joinpath(temp_root, ".config", "nvim"), function(value, err)
+      async_context, async_context_error, async_context_calls = value, err, (async_context_calls or 0) + 1
+    end)
+    check(#pending_context == 1, "worktree context should start with root discovery")
+    check(
+      pending_context[1].process.opts.cwd == vim.fs.joinpath(temp_root, ".config", "nvim"),
+      "worktree root discovery should use the captured cwd"
+    )
+    pending_context[1].callback({ code = 0, stdout = temp_root .. "\n", stderr = "" })
+    check(
+      vim.wait(1000, function() return #pending_context == 2 end, 10),
+      "worktree context should discover common metadata next"
+    )
+    check(
+      pending_context[2].process.opts.cwd == temp_root,
+      "worktree common metadata should run from the discovered root"
+    )
+    pending_context[2].callback({ code = 0, stdout = temp_root .. "/.git\n", stderr = "" })
+    check(
+      vim.wait(1000, function() return #pending_context == 3 end, 10),
+      "worktree context should list worktrees last"
+    )
+    check(pending_context[3].process.opts.cwd == temp_root, "worktree listing should run from the discovered root")
+    pending_context[3].callback({
+      code = 0,
+      stdout = table.concat({ "worktree " .. temp_root, "HEAD deadbeef", "branch refs/heads/main", "" }, "\0"),
+      stderr = "",
+    })
+    check(vim.wait(1000, function() return async_context_calls == 1 end, 10), "worktree context should callback once")
+    check(async_context and async_context.root == temp_root, "async worktree context should preserve its root")
+    check(async_context_error == nil, "successful async worktree context should not report an error")
+    pending_context[3].callback({ code = 0, stdout = "late\n", stderr = "" })
+    vim.wait(100)
+    check(async_context_calls == 1, "late context completion should not invoke the callback twice")
+    pending_context = {}
+    local cancelled_context_calls
+    local cancelled_context_cancel = worktrees.context_async(temp_root, function() cancelled_context_calls = true end)
+    check(#pending_context == 1, "cancel test should start root discovery")
+    cancelled_context_cancel()
+    check(
+      pending_context[1].process.killed and pending_context[1].process.signal == 15,
+      "context cancellation should kill Git"
+    )
+    pending_context[1].callback({ code = 0, stdout = temp_root .. "\n", stderr = "" })
+    vim.wait(100)
+    check(not cancelled_context_calls, "cancelled context should suppress late callbacks")
+    vim.system = original_system
+  end
 
   local branch_create_done, branch_created, branch_create_error = false, false, nil
-  local branch_create_started = git_branches.create_async("feature/managed", {
-    branch = "base/topic",
-    is_remote = false,
-  }, temp_root, function(created_ok, create_err)
-    branch_created, branch_create_error, branch_create_done = created_ok, create_err, true
-  end)
+  local branch_create_started = git_branches.create_async(
+    "feature/managed",
+    {
+      branch = "base/topic",
+      is_remote = false,
+    },
+    temp_root,
+    function(created_ok, create_err)
+      branch_created, branch_create_error, branch_create_done = created_ok, create_err, true
+    end
+  )
   check(branch_create_started, "managed branch creation should start asynchronously")
   check(not branch_create_done, "managed branch creation must not block")
   check(vim.wait(3000, function() return branch_create_done end, 20), "managed branch creation should complete")
@@ -174,27 +239,37 @@ local ok, err = xpcall(function()
   run({ "git", "switch", "-q", "main" }, temp_root)
 
   local rename_done, renamed, rename_error = false, false, nil
-  git_branches.rename_async({
-    branch = "feature/managed",
-    is_remote = false,
-    current = false,
-  }, "feature/managed-renamed", temp_root, function(rename_ok, rename_err)
-    renamed, rename_error, rename_done = rename_ok, rename_err, true
-  end)
+  git_branches.rename_async(
+    {
+      branch = "feature/managed",
+      is_remote = false,
+      current = false,
+    },
+    "feature/managed-renamed",
+    temp_root,
+    function(rename_ok, rename_err)
+      renamed, rename_error, rename_done = rename_ok, rename_err, true
+    end
+  )
   check(not rename_done, "branch rename must not block")
   check(vim.wait(3000, function() return rename_done end, 20), "branch rename should complete")
   check(renamed, "branch rename failed: " .. tostring(rename_error))
   run({ "git", "show-ref", "--verify", "refs/heads/feature/managed-renamed" }, temp_root)
 
   local attached_rename_done, attached_rename_error = false, nil
-  local attached_rename_started = git_branches.rename_async({
-    branch = "feature/attached",
-    is_remote = false,
-    current = false,
-    worktree = { current = false },
-  }, "feature/attached-renamed", temp_root, function(_, rename_err)
-    attached_rename_error, attached_rename_done = rename_err, true
-  end)
+  local attached_rename_started = git_branches.rename_async(
+    {
+      branch = "feature/attached",
+      is_remote = false,
+      current = false,
+      worktree = { current = false },
+    },
+    "feature/attached-renamed",
+    temp_root,
+    function(_, rename_err)
+      attached_rename_error, attached_rename_done = rename_err, true
+    end
+  )
   check(not attached_rename_started, "rename should reject a branch attached elsewhere before starting Git")
   check(vim.wait(1000, function() return attached_rename_done end, 20), "attached rename rejection should callback")
   check(
@@ -204,46 +279,57 @@ local ok, err = xpcall(function()
 
   run({ "git", "branch", "feature/delete-safe", "main" }, temp_root)
   local delete_done, deleted, delete_error = false, false, nil
-  git_branches.delete_async({
-    branch = "feature/delete-safe",
-    is_remote = false,
-    current = false,
-  }, temp_root, function(delete_ok, delete_err)
-    deleted, delete_error, delete_done = delete_ok, delete_err, true
-  end)
+  git_branches.delete_async(
+    {
+      branch = "feature/delete-safe",
+      is_remote = false,
+      current = false,
+    },
+    temp_root,
+    function(delete_ok, delete_err)
+      deleted, delete_error, delete_done = delete_ok, delete_err, true
+    end
+  )
   check(not delete_done, "safe branch deletion must not block")
   check(vim.wait(3000, function() return delete_done end, 20), "safe branch deletion should complete")
   check(deleted, "safe branch deletion failed: " .. tostring(delete_error))
-  check(
-    vim.system({ "git", "show-ref", "--verify", "refs/heads/feature/delete-safe" }, {
+  check(vim
+    .system({ "git", "show-ref", "--verify", "refs/heads/feature/delete-safe" }, {
       cwd = temp_root,
       text = true,
-    }):wait().code ~= 0,
-    "safe branch deletion should remove the local ref"
-  )
+    })
+    :wait().code ~= 0, "safe branch deletion should remove the local ref")
 
   local unmerged_delete_done, unmerged_deleted, unmerged_delete_reason = false, nil, nil
-  git_branches.delete_async({
-    branch = "feature/managed-renamed",
-    is_remote = false,
-    current = false,
-  }, temp_root, function(delete_ok, _, reason)
-    unmerged_deleted, unmerged_delete_reason, unmerged_delete_done = delete_ok, reason, true
-  end)
+  git_branches.delete_async(
+    {
+      branch = "feature/managed-renamed",
+      is_remote = false,
+      current = false,
+    },
+    temp_root,
+    function(delete_ok, _, reason)
+      unmerged_deleted, unmerged_delete_reason, unmerged_delete_done = delete_ok, reason, true
+    end
+  )
   check(vim.wait(3000, function() return unmerged_delete_done end, 20), "unmerged deletion should complete")
   check(not unmerged_deleted, "safe deletion must preserve an unmerged branch")
   check(unmerged_delete_reason == "not_merged", "safe deletion should identify the archive fallback case")
   run({ "git", "show-ref", "--verify", "refs/heads/feature/managed-renamed" }, temp_root)
 
   local attached_archive_done, attached_archive_error = false, nil
-  local attached_archive_started = git_branches.archive_and_force_delete_async({
-    branch = "feature/managed-renamed",
-    is_remote = false,
-    current = false,
-    worktree = { current = false },
-  }, temp_root, function(_, archive_err)
-    attached_archive_error, attached_archive_done = archive_err, true
-  end)
+  local attached_archive_started = git_branches.archive_and_force_delete_async(
+    {
+      branch = "feature/managed-renamed",
+      is_remote = false,
+      current = false,
+      worktree = { current = false },
+    },
+    temp_root,
+    function(_, archive_err)
+      attached_archive_error, attached_archive_done = archive_err, true
+    end
+  )
   check(not attached_archive_started, "archived force-delete must reject an attached branch before starting Git")
   check(vim.wait(1000, function() return attached_archive_done end, 20), "attached archive rejection should callback")
   check(
@@ -259,37 +345,45 @@ local ok, err = xpcall(function()
   local archive_head = vim.trim(run({ "git", "rev-parse", "feature/archive-delete" }, temp_root).stdout)
   run({ "git", "switch", "-q", "main" }, temp_root)
   local unique_done, unique_commits, unique_error = false, nil, nil
-  git_branches.unique_commits_async({
-    branch = "feature/archive-delete",
-    is_remote = false,
-    current = false,
-  }, temp_root, function(commits, unique_err)
-    unique_commits, unique_error, unique_done = commits, unique_err, true
-  end)
+  git_branches.unique_commits_async(
+    {
+      branch = "feature/archive-delete",
+      is_remote = false,
+      current = false,
+    },
+    temp_root,
+    function(commits, unique_err)
+      unique_commits, unique_error, unique_done = commits, unique_err, true
+    end
+  )
   check(not unique_done, "unique-commit review must not block")
   check(vim.wait(3000, function() return unique_done end, 20), "unique-commit review should complete")
   check(unique_commits and #unique_commits > 0, "archive review failed: " .. tostring(unique_error))
 
   local archive_done, archived, archive_error, recovery_tag = false, false, nil, nil
-  git_branches.archive_and_force_delete_async({
-    branch = "feature/archive-delete",
-    is_remote = false,
-    current = false,
-  }, temp_root, function(archive_ok, archive_err, tag)
-    archived, archive_error, recovery_tag, archive_done = archive_ok, archive_err, tag, true
-  end)
+  git_branches.archive_and_force_delete_async(
+    {
+      branch = "feature/archive-delete",
+      is_remote = false,
+      current = false,
+    },
+    temp_root,
+    function(archive_ok, archive_err, tag)
+      archived, archive_error, recovery_tag, archive_done = archive_ok, archive_err, tag, true
+    end
+  )
   check(not archive_done, "archive-and-force-delete must not block")
   check(vim.wait(3000, function() return archive_done end, 20), "archive-and-force-delete should complete")
   check(archived, "archive-and-force-delete failed: " .. tostring(archive_error))
-  check(
-    vim.system({ "git", "show-ref", "--verify", "refs/heads/feature/archive-delete" }, {
+  check(vim
+    .system({ "git", "show-ref", "--verify", "refs/heads/feature/archive-delete" }, {
       cwd = temp_root,
       text = true,
-    }):wait().code ~= 0,
-    "archive-and-force-delete should remove the local branch"
-  )
+    })
+    :wait().code ~= 0, "archive-and-force-delete should remove the local branch")
   check(
-    recovery_tag and vim.trim(run({ "git", "rev-parse", "refs/tags/" .. recovery_tag }, temp_root).stdout) == archive_head,
+    recovery_tag
+      and vim.trim(run({ "git", "rev-parse", "refs/tags/" .. recovery_tag }, temp_root).stdout) == archive_head,
     "recovery tag should preserve the deleted branch tip"
   )
 
@@ -308,9 +402,14 @@ local ok, err = xpcall(function()
   check(archive and archive.commit == archive_head, "archive listing should retain the archived commit")
 
   local recovery_done, recovered, recovery_error, recovered_branch = false, false, nil, nil
-  git_branches.recover_archive_async(archive, "feature/archive-delete", temp_root, function(recover_ok, recover_err, branch)
-    recovered, recovery_error, recovered_branch, recovery_done = recover_ok, recover_err, branch, true
-  end)
+  git_branches.recover_archive_async(
+    archive,
+    "feature/archive-delete",
+    temp_root,
+    function(recover_ok, recover_err, branch)
+      recovered, recovery_error, recovered_branch, recovery_done = recover_ok, recover_err, branch, true
+    end
+  )
   check(not recovery_done, "branch recovery must not block")
   check(vim.wait(3000, function() return recovery_done end, 20), "branch recovery should complete")
   check(recovered, "branch recovery failed: " .. tostring(recovery_error))
@@ -337,12 +436,17 @@ local ok, err = xpcall(function()
 
   vim.fn.writefile({ "return false" }, source_file)
   local dirty_create_done, dirty_create_error = false, nil
-  git_branches.create_async("feature/dirty-create", {
-    branch = "main",
-    is_remote = false,
-  }, temp_root, function(_, create_err)
-    dirty_create_error, dirty_create_done = create_err, true
-  end)
+  git_branches.create_async(
+    "feature/dirty-create",
+    {
+      branch = "main",
+      is_remote = false,
+    },
+    temp_root,
+    function(_, create_err)
+      dirty_create_error, dirty_create_done = create_err, true
+    end
+  )
   check(vim.wait(3000, function() return dirty_create_done end, 20), "dirty create rejection should complete")
   check(
     dirty_create_error == "current worktree has uncommitted changes",
@@ -354,12 +458,17 @@ local ok, err = xpcall(function()
   vim.api.nvim_buf_set_lines(modified_buf, 0, -1, false, { "modified" })
   vim.bo[modified_buf].modified = true
   local modified_create_done, modified_create_error = false, nil
-  local modified_create_started = git_branches.create_async("feature/modified-create", {
-    branch = "main",
-    is_remote = false,
-  }, temp_root, function(_, create_err)
-    modified_create_error, modified_create_done = create_err, true
-  end)
+  local modified_create_started = git_branches.create_async(
+    "feature/modified-create",
+    {
+      branch = "main",
+      is_remote = false,
+    },
+    temp_root,
+    function(_, create_err)
+      modified_create_error, modified_create_done = create_err, true
+    end
+  )
   check(not modified_create_started, "branch creation should reject modified buffers before starting Git")
   check(vim.wait(1000, function() return modified_create_done end, 20), "modified-buffer rejection should callback")
   check(
@@ -391,8 +500,7 @@ local ok, err = xpcall(function()
   check(worktrees.display_name(created) == "picker01", "linked worktree display name should come from its directory")
 
   run({ "git", "branch", "feature/other" }, temp_root)
-  local collision, collision_error =
-    worktrees.add("feature/other", context, { mode = "existing", name = "picker01" })
+  local collision, collision_error = worktrees.add("feature/other", context, { mode = "existing", name = "picker01" })
   check(not collision, "duplicate worktree directory names must be rejected")
   check(collision_error == "worktree name already exists: picker01", "name collisions should be actionable")
 
@@ -459,9 +567,11 @@ local ok, err = xpcall(function()
   check(status_context ~= nil, "status context failed: " .. tostring(status_context_error))
   local statuses_done = false
   local updated = 0
-  local cancel_status = worktrees.statuses_async(status_context, function() updated = updated + 1 end, function()
-    statuses_done = true
-  end)
+  local cancel_status = worktrees.statuses_async(
+    status_context,
+    function() updated = updated + 1 end,
+    function() statuses_done = true end
+  )
   check(type(cancel_status) == "function", "status scan should return a cancellation function")
   check(not statuses_done, "status scan must not block while Git runs")
   check(vim.wait(3000, function() return statuses_done end, 20), "status scan should complete")
@@ -484,12 +594,19 @@ local ok, err = xpcall(function()
   }
   local original_picker = Snacks.picker
   local original_branch_fetch = worktrees.fetch_async
+  local original_context_async = worktrees.context_async
   local picker_fetch_called = false
   local picker_fetch_callback
+  local branch_context_async_called = false
   worktrees.fetch_async = function(_, callback)
     picker_fetch_called = true
     picker_fetch_callback = callback
     return {}
+  end
+  worktrees.context_async = function(cwd, callback)
+    branch_context_async_called = true
+    callback(worktrees.context(cwd))
+    return function() end
   end
   Snacks.picker = function(config)
     picker_config = config
@@ -499,7 +616,58 @@ local ok, err = xpcall(function()
   Snacks.picker = original_picker
   check(picker_opened, "Git branch picker should open: " .. tostring(opened_picker))
   check(opened_picker == fake_picker and picker_config ~= nil, "Git branch picker should return its picker")
+  check(branch_context_async_called, "Git branch picker should discover worktrees asynchronously")
   check(not picker_fetch_called, "Git branch picker should open from local refs without fetching")
+  local original_branch_list_async = git_branches.list_async
+  local branch_list_callback
+  local branch_list_cancelled
+  git_branches.list_async = function(_, callback)
+    branch_list_callback = callback
+    branch_list_cancelled = false
+    return function() branch_list_cancelled = true end
+  end
+  local picker_async = require("snacks.picker.util.async")
+  local finder_context = {
+    picker = fake_picker,
+    filter = { filter = function(_, items) return items end },
+    git_root = function() return temp_root end,
+  }
+  local finder = picker_config.finder(picker_config, finder_context)
+  local finder_items = {}
+  local finder_task = picker_async.new(function()
+    finder_context.async = picker_async.running()
+    finder(function(item) finder_items[#finder_items + 1] = item end)
+  end)
+  check(
+    vim.wait(1000, function() return branch_list_callback ~= nil end, 10),
+    "Git branch picker finder should start branch discovery asynchronously"
+  )
+  check(#finder_items == 0, "Git branch picker finder should not block or yield items before Git completes")
+  branch_list_callback({ { branch = "main", text = "main", commit = "main", is_remote = false } })
+  check(
+    vim.wait(1000, function() return #finder_items == 1 end, 10),
+    "Git branch picker finder should resume after asynchronous discovery"
+  )
+  check(not finder_task:running(), "Git branch picker finder task should finish after yielding its items")
+  check(finder_items[1].branch == "main", "Git branch picker finder should preserve discovered branches")
+
+  branch_list_callback = nil
+  local aborted_items = {}
+  local aborted_finder = picker_config.finder(picker_config, finder_context)
+  local aborted_task = picker_async.new(function()
+    finder_context.async = picker_async.running()
+    aborted_finder(function(item) aborted_items[#aborted_items + 1] = item end)
+  end)
+  check(
+    vim.wait(1000, function() return branch_list_callback ~= nil end, 10),
+    "Git branch picker abort case should start branch discovery"
+  )
+  aborted_task:abort()
+  check(vim.wait(1000, function() return branch_list_cancelled end, 10), "picker abort should cancel branch discovery")
+  branch_list_callback({ { branch = "late", text = "late", commit = "late", is_remote = false } })
+  vim.wait(100)
+  check(#aborted_items == 0, "aborted branch discovery should suppress late finder items")
+  git_branches.list_async = original_branch_list_async
   check(picker_config.title == "Git Branches  [?] keymaps", "Git branch picker should keep its title compact")
   check(
     picker_config.win.input.keys["?"][1] == "git_branch_keymaps"
@@ -527,10 +695,7 @@ local ok, err = xpcall(function()
       ("Git branch help should group %s as a branch action"):format(action)
     )
   end
-  check(
-    picker_config.win.input.keys["<M-a>"] == nil,
-    "Git branch picker should not require a custom Meta shortcut"
-  )
+  check(picker_config.win.input.keys["<M-a>"] == nil, "Git branch picker should not require a custom Meta shortcut")
   local original_input = vim.ui.input
   local create_prompt_opened = false
   local original_picker_spinner = package.loaded["snacks.picker.util.spinner"]
@@ -556,10 +721,7 @@ local ok, err = xpcall(function()
   )
   picker_fetch_callback(true, nil)
   check(create_prompt_opened, "branch creation should continue after fetch succeeds")
-  check(
-    fetch_progress.stopped,
-    "successful branch fetch should stop its picker progress"
-  )
+  check(fetch_progress.stopped, "successful branch fetch should stop its picker progress")
   package.loaded["snacks.picker.util.spinner"] = original_picker_spinner
   vim.ui.input = original_input
   worktrees.fetch_async = original_branch_fetch
@@ -614,10 +776,7 @@ local ok, err = xpcall(function()
       and long_branch_text:find(long_branch, 1, true) < long_branch_text:find("[clean]", 1, true),
     "branch picker should place full long branch before worktree status"
   )
-  check(
-    long_branch_text:find(long_branch, 1, true) ~= nil,
-    "long branch rows should display full branch name"
-  )
+  check(long_branch_text:find(long_branch, 1, true) ~= nil, "long branch rows should display full branch name")
   local remote_text = formatted_text({
     branch = "origin/" .. long_branch,
     current = false,
@@ -629,16 +788,89 @@ local ok, err = xpcall(function()
   )
   picker_config.on_close(fake_picker)
   check(list_updates > 0, "Git branch picker status should render asynchronously")
+  worktrees.context_async = original_context_async
+
+  do
+    local original_worktree_context = worktrees.context
+    local original_branch_context_async = worktrees.context_async
+    local branch_context_request
+    local branch_async_picker_config
+    local branch_async_refreshes = 0
+    local branch_async_picker = {
+      closed = false,
+      list = { update = function() end },
+      refresh = function() branch_async_refreshes = branch_async_refreshes + 1 end,
+      close = function(self)
+        self.closed = true
+        if branch_async_picker_config and branch_async_picker_config.on_close then
+          branch_async_picker_config.on_close(self)
+        end
+      end,
+    }
+    worktrees.context = function() error("branch picker must not call synchronous worktree context") end
+    worktrees.context_async = function(cwd, callback)
+      branch_context_request = { cwd = cwd, callback = callback, cancelled = false }
+      return function() branch_context_request.cancelled = true end
+    end
+    Snacks.picker = function(config)
+      branch_async_picker_config = config
+      return branch_async_picker
+    end
+    local branch_async_open = branch_picker.open()
+    check(branch_async_open == branch_async_picker, "branch picker should open before worktree context completes")
+    check(
+      branch_context_request and not branch_context_request.cancelled,
+      "branch picker should request context asynchronously"
+    )
+    branch_async_picker_config.on_close(branch_async_picker)
+    check(branch_context_request.cancelled, "closing the branch picker should cancel pending worktree context")
+    branch_context_request.callback(context, nil)
+    vim.wait(100)
+    check(branch_async_refreshes == 0, "late branch context should not refresh a closed picker")
+    Snacks.picker = original_picker
+    worktrees.context = original_worktree_context
+    worktrees.context_async = original_branch_context_async
+  end
 
   local worktree_picker_config
+  local worktree_on_close_calls = 0
   local fake_worktree_picker = {
     closed = false,
     list = {
       win = { win = vim.api.nvim_get_current_win() },
       update = function() end,
     },
-    close = function(self) self.closed = true end,
+    close = function(self)
+      self.closed = true
+      if worktree_picker_config and worktree_picker_config.on_close then
+        worktree_on_close_calls = worktree_on_close_calls + 1
+        worktree_picker_config.on_close(self)
+      end
+    end,
   }
+  local original_worktree_fetch = worktrees.fetch_async
+  local worktree_context_async = worktrees.context_async
+  local original_select = vim.ui.select
+  local original_input = vim.ui.input
+  local original_branch_menu_list_async = git_branches.list_async
+  local worktree_fetch_callback
+  local add_menu_opened = false
+  local add_menu_choices
+  local add_menu_callback
+  local branch_menu_callback
+  local branch_menu_cancelled = false
+  local existing_branch_select_opened = false
+  local base_revision_select_opened = false
+  worktrees.fetch_async = function(_, callback)
+    worktree_fetch_callback = callback
+    return {}
+  end
+  worktrees.context_async = function(cwd, callback) callback(worktrees.context(cwd)) end
+  git_branches.list_async = function(_, callback)
+    branch_menu_callback = callback
+    branch_menu_cancelled = false
+    return function() branch_menu_cancelled = true end
+  end
   Snacks.picker = function(config)
     worktree_picker_config = config
     return fake_worktree_picker
@@ -670,8 +902,7 @@ local ok, err = xpcall(function()
   }
   for key, action in pairs(worktree_action_keys) do
     check(
-      worktree_picker_config.win.input.keys[key][1] == action
-        and worktree_picker_config.actions[action] ~= nil,
+      worktree_picker_config.win.input.keys[key][1] == action and worktree_picker_config.actions[action] ~= nil,
       ("Worktree picker should bind %s to %s"):format(key, action)
     )
     check(
@@ -685,17 +916,16 @@ local ok, err = xpcall(function()
       ("Worktree picker should not define custom Meta mapping %s"):format(key)
     )
   end
-  local original_worktree_fetch = worktrees.fetch_async
-  local original_context_async = worktrees.context_async
-  local original_select = vim.ui.select
-  local worktree_fetch_callback
-  local add_menu_opened = false
-  worktrees.fetch_async = function(_, callback)
-    worktree_fetch_callback = callback
-    return {}
+  vim.ui.select = function(choices, opts, callback)
+    add_menu_opened = true
+    if opts.prompt == "Add worktree: " then
+      add_menu_choices, add_menu_callback = choices, callback
+    elseif opts.prompt == "Create worktree from existing branch: " then
+      existing_branch_select_opened = true
+    elseif opts.prompt == "Base revision (Enter keeps HEAD): " then
+      base_revision_select_opened = true
+    end
   end
-  worktrees.context_async = function(cwd, callback) callback(worktrees.context(cwd)) end
-  vim.ui.select = function() add_menu_opened = true end
   worktree_picker_config.actions.worktree_add_menu.action(fake_worktree_picker)
   check(not add_menu_opened, "worktree creation should fetch before opening its add menu")
   check(type(worktree_fetch_callback) == "function", "worktree creation should start an automatic fetch")
@@ -704,9 +934,59 @@ local ok, err = xpcall(function()
     vim.wait(1000, function() return add_menu_opened end, 20),
     "worktree creation should open its add menu after refreshed Git context"
   )
+  check(worktree_on_close_calls > 0, "picker close should invalidate its menu before scheduled branch selection")
+  check(
+    #add_menu_choices == 2 and type(add_menu_callback) == "function",
+    "worktree add menu should expose both branch modes"
+  )
+  add_menu_callback(add_menu_choices[1])
+  check(
+    vim.wait(1000, function() return type(branch_menu_callback) == "function" end, 20),
+    "existing worktree mode should start asynchronous branch discovery"
+  )
+  local reopened_picker_config
+  local reopened_picker = {
+    closed = false,
+    list = { update = function() end },
+    close = function(self)
+      self.closed = true
+      if reopened_picker_config and reopened_picker_config.on_close then reopened_picker_config.on_close(self) end
+    end,
+  }
+  local saved_picker = Snacks.picker
+  Snacks.picker = function(config)
+    reopened_picker_config = config
+    return reopened_picker
+  end
+  local reopened, reopen_error = pcall(worktree_picker.open)
+  Snacks.picker = saved_picker
+  check(reopened, "reopening the worktree picker should succeed: " .. tostring(reopen_error))
+  check(branch_menu_cancelled, "closing the worktree picker should cancel stale branch discovery")
+  branch_menu_callback({ { branch = "main", commit = "main", is_remote = false } })
+  vim.wait(100)
+  check(not existing_branch_select_opened, "stale existing-branch discovery must not open a selection prompt")
+
+  branch_menu_callback = nil
+  add_menu_opened = false
+  vim.ui.input = function(opts, callback)
+    if opts.prompt == "New branch: " then callback("feature/menu") end
+  end
+  reopened_picker_config.actions.worktree_new.action(reopened_picker)
+  check(
+    vim.wait(1000, function() return type(branch_menu_callback) == "function" end, 20),
+    "new worktree mode should start asynchronous branch discovery"
+  )
+  branch_menu_callback({ { branch = "main", commit = "main", is_remote = false } })
+  check(
+    vim.wait(1000, function() return base_revision_select_opened end, 20),
+    "new worktree mode should open its base selection after discovery"
+  )
+  reopened_picker_config.on_close(reopened_picker)
+  git_branches.list_async = original_branch_menu_list_async
   worktrees.fetch_async = original_worktree_fetch
-  worktrees.context_async = original_context_async
+  worktrees.context_async = worktree_context_async
   vim.ui.select = original_select
+  vim.ui.input = original_input
   local long_worktree = {
     path = vim.fs.joinpath(vim.fs.dirname(temp_root), "extremely-long-worktree-display-name"),
     branch = long_branch,
@@ -718,8 +998,7 @@ local ok, err = xpcall(function()
     ahead = 2,
   }
   local long_worktree_chunks = worktree_picker_config.format({ worktree = long_worktree })
-  local long_worktree_text =
-    table.concat(vim.tbl_map(function(chunk) return chunk[1] end, long_worktree_chunks))
+  local long_worktree_text = table.concat(vim.tbl_map(function(chunk) return chunk[1] end, long_worktree_chunks))
   check(
     long_worktree_text:find(long_branch, 1, true) < long_worktree_text:find("[extremely", 1, true)
       and long_worktree_text:find(long_branch, 1, true) < long_worktree_text:find("[clean]", 1, true),
@@ -729,29 +1008,28 @@ local ok, err = xpcall(function()
     not long_worktree_text:find(long_worktree.path, 1, true),
     "worktree rows should omit the long path while retaining the full branch"
   )
-  local primary_worktree_text = table.concat(vim.tbl_map(function(chunk)
-    return chunk[1]
-  end, worktree_picker_config.format({
-    worktree = {
-      path = temp_root,
-      branch = "main",
-      head = base_head,
-      primary = true,
-      current = true,
-      status_loading = false,
-      dirty = false,
-    },
-  })))
+  local primary_worktree_text =
+    table.concat(vim.tbl_map(
+      function(chunk) return chunk[1] end,
+      worktree_picker_config.format({
+        worktree = {
+          path = temp_root,
+          branch = "main",
+          head = base_head,
+          primary = true,
+          current = true,
+          status_loading = false,
+          dirty = false,
+        },
+      })
+    ))
   local _, primary_count = primary_worktree_text:gsub("%[primary%]", "")
   check(
-    primary_count == 1 and primary_worktree_text:find("main", 1, true)
-      < primary_worktree_text:find("[primary]", 1, true),
+    primary_count == 1
+      and primary_worktree_text:find("main", 1, true) < primary_worktree_text:find("[primary]", 1, true),
     "primary worktree rows should show the branch first and the primary role only once"
   )
-  check(
-    vim.startswith(primary_worktree_text, "● "),
-    "current worktrees should use the shared active marker"
-  )
+  check(vim.startswith(primary_worktree_text, "● "), "current worktrees should use the shared active marker")
   local preview_lines
   local preview_buf = vim.api.nvim_create_buf(false, true)
   worktree_picker_config.preview({
@@ -769,6 +1047,53 @@ local ok, err = xpcall(function()
   )
   vim.api.nvim_buf_delete(preview_buf, { force = true })
   worktree_picker_config.on_close(fake_worktree_picker)
+
+  do
+    local original_open_context_async = worktrees.context_async
+    local original_open_picker = Snacks.picker
+    local pending_open_context = {}
+    local open_picker_configs = {}
+    worktrees.context_async = function(cwd, callback)
+      local request = { cwd = cwd, callback = callback, cancelled = false }
+      pending_open_context[#pending_open_context + 1] = request
+      return function() request.cancelled = true end
+    end
+    Snacks.picker = function(config)
+      open_picker_configs[#open_picker_configs + 1] = config
+      local picker = {
+        closed = false,
+        list = { update = function() end },
+        close = function(self)
+          self.closed = true
+          if config.on_close then config.on_close(self) end
+        end,
+      }
+      return picker
+    end
+    local pending_open = worktree_picker.open()
+    check(pending_open == nil, "worktree picker should return before async context is ready")
+    check(
+      #pending_open_context == 1 and #open_picker_configs == 0,
+      "worktree picker should not block or build UI before context"
+    )
+    local reopened_open = worktree_picker.open()
+    check(reopened_open == nil and pending_open_context[1].cancelled, "reopening should cancel stale worktree context")
+    check(
+      #pending_open_context == 2 and #open_picker_configs == 0,
+      "reopening should begin a fresh async context request"
+    )
+    pending_open_context[1].callback(context, nil)
+    vim.wait(100)
+    check(#open_picker_configs == 0, "stale worktree context must not open a picker")
+    pending_open_context[2].callback(context, nil)
+    check(
+      vim.wait(1000, function() return #open_picker_configs == 1 end, 10),
+      "current context should open the worktree picker"
+    )
+    open_picker_configs[1].on_close({ closed = true })
+    Snacks.picker = original_open_picker
+    worktrees.context_async = original_open_context_async
+  end
 
   local removed_dirty, dirty_error = worktrees.remove(created, context)
   check(not removed_dirty, "dirty worktree removal must be refused")
@@ -824,9 +1149,7 @@ local ok, err = xpcall(function()
   local removal_started = worktrees.remove_async(new_worktree, context, function(removed, removal_error)
     async_removed = removed
     async_remove_error = removal_error
-  end, function(stage)
-    removal_stages[#removal_stages + 1] = stage
-  end)
+  end, function(stage) removal_stages[#removal_stages + 1] = stage end)
   check(removal_started, "clean worktree removal should start asynchronously")
   check(async_removed == nil, "async worktree removal must not block until Git exits")
   check(
@@ -858,12 +1181,16 @@ local ok, err = xpcall(function()
   run({ "git", "show-ref", "--verify", "refs/remotes/origin/" .. remote_only_branch }, temp_root)
 
   local checkout_done, checkout_ok, checkout_error, checked_out_branch = false, false, nil, nil
-  git_branches.checkout_async({
-    branch = "origin/" .. remote_only_branch,
-    is_remote = true,
-  }, temp_root, function(switched, checkout_err, branch)
-    checkout_ok, checkout_error, checked_out_branch, checkout_done = switched, checkout_err, branch, true
-  end)
+  git_branches.checkout_async(
+    {
+      branch = "origin/" .. remote_only_branch,
+      is_remote = true,
+    },
+    temp_root,
+    function(switched, checkout_err, branch)
+      checkout_ok, checkout_error, checked_out_branch, checkout_done = switched, checkout_err, branch, true
+    end
+  )
   check(not checkout_done, "remote branch checkout must not block")
   check(vim.wait(3000, function() return checkout_done end, 20), "remote branch checkout should complete")
   check(checkout_ok, "remote branch checkout failed: " .. tostring(checkout_error))
@@ -881,12 +1208,17 @@ local ok, err = xpcall(function()
   run({ "git", "branch", "-d", remote_only_branch }, temp_root)
 
   local tracking_done, tracking_created, tracking_error = false, false, nil
-  git_branches.create_async("feature/tracking-test", {
-    branch = "origin/" .. remote_only_branch,
-    is_remote = true,
-  }, temp_root, function(created_ok, create_err)
-    tracking_created, tracking_error, tracking_done = created_ok, create_err, true
-  end)
+  git_branches.create_async(
+    "feature/tracking-test",
+    {
+      branch = "origin/" .. remote_only_branch,
+      is_remote = true,
+    },
+    temp_root,
+    function(created_ok, create_err)
+      tracking_created, tracking_error, tracking_done = created_ok, create_err, true
+    end
+  )
   check(vim.wait(3000, function() return tracking_done end, 20), "tracking branch creation should complete")
   check(tracking_created, "tracking branch creation failed: " .. tostring(tracking_error))
   check(

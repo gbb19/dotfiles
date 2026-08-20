@@ -11,9 +11,10 @@ local function check(condition, message)
 end
 
 local function normal_windows(tabpage)
-  return vim.tbl_filter(function(win)
-    return vim.api.nvim_win_get_config(win).relative == ""
-  end, vim.api.nvim_tabpage_list_wins(tabpage or 0))
+  return vim.tbl_filter(
+    function(win) return vim.api.nvim_win_get_config(win).relative == "" end,
+    vim.api.nvim_tabpage_list_wins(tabpage or 0)
+  )
 end
 
 local function leaf_paths(node, paths)
@@ -21,13 +22,17 @@ local function leaf_paths(node, paths)
   if node.kind == "leaf" then
     paths[#paths + 1] = node.path
   else
-    for _, child in ipairs(node.children) do leaf_paths(child, paths) end
+    for _, child in ipairs(node.children) do
+      leaf_paths(child, paths)
+    end
   end
   return paths
 end
 
 local function first_leaf(node)
-  while node.kind ~= "leaf" do node = node.children[1] end
+  while node.kind ~= "leaf" do
+    node = node.children[1]
+  end
   return node
 end
 
@@ -41,7 +46,9 @@ vim.fn.mkdir(vim.fs.joinpath(target_root, ".git"), "p")
 vim.fn.mkdir(target_cwd, "p")
 for _, name in ipairs({ "a.lua", "b.lua", "c.lua", "d.lua" }) do
   local lines = {}
-  for index = 1, 40 do lines[index] = ("-- %s line %d"):format(name, index) end
+  for index = 1, 40 do
+    lines[index] = ("-- %s line %d"):format(name, index)
+  end
   vim.fn.writefile(lines, vim.fs.joinpath(target_root, name))
 end
 target_root = vim.uv.fs_realpath(target_root)
@@ -61,7 +68,10 @@ local ok, err = xpcall(function()
   vim.cmd("enew")
   vim.b.workspace_security_root = primary_root
   local primary_restored, primary_restore_error = session.restore({ quiet = true })
-  check(primary_restored, "the launch workspace should restore into its existing tab: " .. tostring(primary_restore_error))
+  check(
+    primary_restored,
+    "the launch workspace should restore into its existing tab: " .. tostring(primary_restore_error)
+  )
   check(vim.deep_equal(vim.api.nvim_list_tabpages(), primary_tabs), "primary restore must not create another tab")
   check(vim.api.nvim_buf_get_name(0) == primary_file, "primary restore should recover its saved file")
   check(vim.api.nvim_win_get_cursor(0)[1] == 17, "primary restore should recover its cursor")
@@ -126,10 +136,7 @@ local ok, err = xpcall(function()
     vim.deep_equal(buffer_paths, { "a.lua", "b.lua", "c.lua", "d.lua" }),
     "state should include visible and hidden listed workspace buffers"
   )
-  check(
-    not vim.tbl_contains(decoded.buffers, ".git/COMMIT_EDITMSG"),
-    "state should exclude Git editor artifacts"
-  )
+  check(not vim.tbl_contains(decoded.buffers, ".git/COMMIT_EDITMSG"), "state should exclude Git editor artifacts")
   check(vim.deep_equal(decoded.pinned, { "d.lua" }), "state should persist pinned buffers by relative path")
   check(
     first_leaf(decoded.layout).width == nil and first_leaf(decoded.layout).height == nil,
@@ -157,7 +164,10 @@ local ok, err = xpcall(function()
   check(vim.deep_equal(vim.api.nvim_list_tabpages(), tabs_before), "restore must not create, close, or reorder tabs")
   check(vim.api.nvim_get_current_tabpage() == target_tab, "restore should remain in the current worktree tab")
   check(#normal_windows(target_tab) == 3, "restore should recreate all saved editor windows")
-  check(vim.fn.winlayout()[1] == "row" and vim.fn.winlayout()[2][2][1] == "col", "restore should recreate nested split topology")
+  check(
+    vim.fn.winlayout()[1] == "row" and vim.fn.winlayout()[2][2][1] == "col",
+    "restore should recreate nested split topology"
+  )
   check(vim.api.nvim_buf_get_name(0) == active_path, "restore should focus the saved active file")
   check(vim.api.nvim_win_get_cursor(0)[1] == 24, "restore should recover the active window cursor")
   check(vim.fn.getcwd() == target_cwd, "restore should recover the tab-local cwd")
@@ -174,10 +184,7 @@ local ok, err = xpcall(function()
   check(pins.is_pinned(restored_hidden), "restore should recover a hidden buffer's pinned state")
   check(not pins.is_pinned(stale_pin_buf), "restore should remove a stale pin absent from the saved workspace state")
   local buffer_filter = require("bufferline.config").get().options.custom_filter
-  check(
-    buffer_filter(restored_hidden),
-    "restored hidden buffers should be eligible for the workspace Bufferline"
-  )
+  check(buffer_filter(restored_hidden), "restored hidden buffers should be eligible for the workspace Bufferline")
 
   vim.api.nvim_set_current_tabpage(original_tab)
   check(vim.api.nvim_buf_get_name(owner_buffer) == owner_name, "restore must not replace another tab's buffer")
@@ -186,7 +193,10 @@ local ok, err = xpcall(function()
   local window_count = #normal_windows(target_tab)
   vim.bo.modified = true
   local modified_restore, modified_error = session.restore({ quiet = true })
-  check(not modified_restore and modified_error:find("modified buffer", 1, true), "restore should refuse modified worktree buffers")
+  check(
+    not modified_restore and modified_error:find("modified buffer", 1, true),
+    "restore should refuse modified worktree buffers"
+  )
   check(#normal_windows(target_tab) == window_count, "a blocked restore must leave the current layout intact")
   vim.bo.modified = false
 
@@ -200,11 +210,14 @@ local ok, err = xpcall(function()
   else
     terminal_command = { vim.o.shell, "-c", "sleep 10 & wait" }
   end
-  local terminal_job = vim.fn.termopen(terminal_command, { cwd = target_root })
+  local terminal_job = vim.fn.jobstart(terminal_command, { term = true, cwd = target_root })
   check(terminal_job > 0, "the active-terminal fixture should start")
   vim.b[terminal_buf].snacks_terminal = { cwd = target_root }
   local active_restore, active_error = session.restore({ quiet = true })
-  check(not active_restore and active_error:find("terminal", 1, true), "restore should refuse an active worktree terminal command")
+  check(
+    not active_restore and active_error:find("terminal", 1, true),
+    "restore should refuse an active worktree terminal command"
+  )
   check(#normal_windows(target_tab) == window_count, "an active-process refusal must leave the layout intact")
   pcall(vim.fn.jobstop, terminal_job)
   pcall(vim.fn.jobwait, { terminal_job }, 1000)
@@ -216,7 +229,10 @@ local ok, err = xpcall(function()
   tampered.root = original_cwd
   vim.fn.writefile({ vim.json.encode(tampered) }, state_path, "b")
   local wrong_root = session.restore({ quiet = true })
-  check(not wrong_root and #normal_windows(target_tab) == window_count, "a mismatched root should fail before UI mutation")
+  check(
+    not wrong_root and #normal_windows(target_tab) == window_count,
+    "a mismatched root should fail before UI mutation"
+  )
 
   if is_windows then
     tampered = vim.deepcopy(valid_state)
@@ -230,7 +246,10 @@ local ok, err = xpcall(function()
   first_leaf(tampered.layout).path = "../outside.lua"
   vim.fn.writefile({ vim.json.encode(tampered) }, state_path, "b")
   local traversal = session.restore({ quiet = true })
-  check(not traversal and #normal_windows(target_tab) == window_count, "a traversal path should fail before UI mutation")
+  check(
+    not traversal and #normal_windows(target_tab) == window_count,
+    "a traversal path should fail before UI mutation"
+  )
 
   tampered = vim.deepcopy(valid_state)
   tampered.buffers[1] = "../outside.lua"
@@ -284,9 +303,15 @@ local ok, err = xpcall(function()
   local original_is_trusted = security.is_trusted
   security.is_trusted = function() return false end
   local saved_untrusted, untrusted_reason = session.save({ quiet = true })
-  check(saved_untrusted and untrusted_reason == "untrusted", "quiet session save in an untrusted workspace should succeed as no-op")
+  check(
+    saved_untrusted and untrusted_reason == "untrusted",
+    "quiet session save in an untrusted workspace should succeed as no-op"
+  )
   local manual_saved, manual_reason = session.save()
-  check(not manual_saved and manual_reason == "the current workspace is not trusted", "explicit session save in an untrusted workspace should notify failure")
+  check(
+    not manual_saved and manual_reason == "the current workspace is not trusted",
+    "explicit session save in an untrusted workspace should notify failure"
+  )
   security.is_trusted = original_is_trusted
   check(session.save_all({ quiet = true }), "all open workspace tabs should save independently")
   check(

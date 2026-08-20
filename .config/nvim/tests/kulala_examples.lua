@@ -19,7 +19,9 @@ local dependency_names = {
   "snacks",
 }
 local originals = {}
-for _, name in ipairs(dependency_names) do originals[name] = package.loaded[name] end
+for _, name in ipairs(dependency_names) do
+  originals[name] = package.loaded[name]
+end
 
 local after_request
 local input_value
@@ -39,9 +41,7 @@ package.loaded["plugins.kulala.upstream"] = {
 package.loaded["plugins.kulala.environment"] = {
   project_root = function() return project_root end,
   get = function() return "dev" end,
-  with_active = function(bufnr, callback)
-    vim.api.nvim_buf_call(bufnr, callback)
-  end,
+  with_active = function(bufnr, callback) vim.api.nvim_buf_call(bufnr, callback) end,
 }
 package.loaded["plugins.kulala.request_context"] = nil
 package.loaded["plugins.kulala.examples"] = nil
@@ -125,22 +125,49 @@ for _, item in ipairs(items) do
   if item.metadata.name == "normal dev" then initial_item = item end
 end
 check(#items == 1, "a completed request should persist one response example")
-check(initial_item and initial_item.metadata.name == "normal dev", "the persisted example should retain its display name")
-check(initial_item and initial_item.metadata.request_name == "DailyActiveMachines", "the example should belong to its named block")
 check(
-  initial_item and initial_item.metadata_path:find(project_root .. "/.kulala/examples/requests/a.http/DailyActiveMachines/normal-dev/metadata.json", 1, true) ~= nil,
+  initial_item and initial_item.metadata.name == "normal dev",
+  "the persisted example should retain its display name"
+)
+check(
+  initial_item and initial_item.metadata.request_name == "DailyActiveMachines",
+  "the example should belong to its named block"
+)
+check(
+  initial_item
+    and initial_item.metadata_path:find(
+        project_root .. "/.kulala/examples/requests/a.http/DailyActiveMachines/normal-dev/metadata.json",
+        1,
+        true
+      )
+      ~= nil,
   "repo examples should use source-file/request/example directory structure"
 )
-check(initial_item and initial_item.metadata.environment == "dev", "the example should record the active environment name")
-check(initial_item and initial_item.metadata.body_file == "response.json", "valid JSON responses should use a JSON body file")
-check(initial_item and initial_item.body == '{"machineCount":12}', "the persisted body should match the completed response")
-check(initial_item and not initial_item.body:find("should-never-be-persisted", 1, true), "response headers must not leak into the body")
+check(
+  initial_item and initial_item.metadata.environment == "dev",
+  "the example should record the active environment name"
+)
+check(
+  initial_item and initial_item.metadata.body_file == "response.json",
+  "valid JSON responses should use a JSON body file"
+)
+check(
+  initial_item and initial_item.body == '{"machineCount":12}',
+  "the persisted body should match the completed response"
+)
+check(
+  initial_item and not initial_item.body:find("should-never-be-persisted", 1, true),
+  "response headers must not leak into the body"
+)
 
 delay_bind = true
 input_value = "delayed bind"
 examples.run_and_save(source_a)
 check(#examples._test.armed == 1, "run-and-save should keep its arm while Kulala queues the request")
-check(delayed and examples._test.pending[delayed.context.id] == nil, "queued requests should not bind before before_request")
+check(
+  delayed and examples._test.pending[delayed.context.id] == nil,
+  "queued requests should not bind before before_request"
+)
 examples.bind(delayed.context, delayed.request)
 check(#examples._test.armed == 0, "delayed before_request should consume the matching arm")
 check(examples._test.pending[delayed.context.id] ~= nil, "delayed before_request should bind the exact context")
@@ -168,7 +195,9 @@ complete(context_a, '{"source":"a"}')
 
 items = examples.list(project_root)
 local bodies = {}
-for _, item in ipairs(items) do bodies[item.metadata.name] = item.body end
+for _, item in ipairs(items) do
+  bodies[item.metadata.name] = item.body
+end
 check(#items == 4, "concurrent named captures should persist independently")
 check(bodies["slow a"] == '{"source":"a"}', "late response A should retain example A ownership")
 check(bodies["fast b"] == '{"source":"b"}', "early response B should retain example B ownership")
@@ -237,7 +266,10 @@ check(
 )
 local other_source
 for _, item in ipairs(picker_options.items) do
-  if item.metadata.source == "requests/b.http" then other_source = item break end
+  if item.metadata.source == "requests/b.http" then
+    other_source = item
+    break
+  end
 end
 local other_formatted = other_source and picker_options.format(other_source) or {}
 check(
@@ -278,15 +310,15 @@ local from_result
 for _, item in ipairs(examples.list(project_root)) do
   if item.metadata.name == "from-result" then from_result = item end
 end
-check(from_result and from_result.body == '{"from":"result"}', "an existing result should be saveable without rerunning")
+check(
+  from_result and from_result.body == '{"from":"result"}',
+  "an existing result should be saveable without rerunning"
+)
 local renamed = from_result and examples.rename_item(from_result, "renamed-result")
 check(renamed and renamed.metadata.name == "renamed-result", "picker rename should move and update metadata")
 check(renamed and vim.uv.fs_stat(renamed.metadata_path) ~= nil, "renamed example metadata should remain readable")
 check(renamed and examples.delete_item(renamed), "picker delete should remove a confirmed example directory")
-check(
-  not (renamed and vim.uv.fs_stat(renamed.metadata_path)),
-  "deleted examples should no longer exist on disk"
-)
+check(not (renamed and vim.uv.fs_stat(renamed.metadata_path)), "deleted examples should no longer exist on disk")
 
 vim.api.nvim_set_current_buf(source_a)
 vim.api.nvim_buf_set_lines(source_a, -1, -1, false, {
@@ -295,18 +327,11 @@ vim.api.nvim_buf_set_lines(source_a, -1, -1, false, {
   "GET {{URL}}/empty",
 })
 examples.refresh(source_a)
-local indicator_marks = vim.api.nvim_buf_get_extmarks(
-  source_a,
-  vim.api.nvim_get_namespaces().kulala_examples,
-  0,
-  -1,
-  { details = true }
-)
+local indicator_marks =
+  vim.api.nvim_buf_get_extmarks(source_a, vim.api.nvim_get_namespaces().kulala_examples, 0, -1, { details = true })
 check(#indicator_marks == 1, "only request blocks with saved examples should receive an indicator")
 check(
-  indicator_marks[1]
-    and indicator_marks[1][4]
-    and indicator_marks[1][4].virt_text[1][1] == "  Examples: 3",
+  indicator_marks[1] and indicator_marks[1][4] and indicator_marks[1][4].virt_text[1][1] == "  Examples: 3",
   "request indicator should show the saved example count"
 )
 check(
@@ -319,15 +344,15 @@ vim.ui.select = original_select
 for _, bufnr in ipairs({ source_a, source_b, unnamed }) do
   if vim.api.nvim_buf_is_valid(bufnr) then vim.api.nvim_buf_delete(bufnr, { force = true }) end
 end
-for _, name in ipairs(dependency_names) do package.loaded[name] = originals[name] end
+for _, name in ipairs(dependency_names) do
+  package.loaded[name] = originals[name]
+end
 vim.fn.delete(test_root, "rf")
 
 if #failures > 0 then
-  io.stderr:write(("Kulala examples test failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Kulala examples test failed (%d/%d):\n- %s\n"):format(#failures, assertions, table.concat(failures, "\n- "))
+  )
   vim.cmd("cquit 1")
 end
 

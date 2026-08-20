@@ -1,21 +1,23 @@
 local M = {}
 
 function M.setup(utils)
-  vim.keymap.set("n", "[d", function()
-    vim.diagnostic.jump({ count = -1 })
-  end, { desc = "Go to Previous Diagnostic" })
+  vim.keymap.set("n", "[d", function() vim.diagnostic.jump({ count = -1 }) end, { desc = "Go to Previous Diagnostic" })
 
-  vim.keymap.set("n", "]d", function()
-    vim.diagnostic.jump({ count = 1 })
-  end, { desc = "Go to Next Diagnostic" })
+  vim.keymap.set("n", "]d", function() vim.diagnostic.jump({ count = 1 }) end, { desc = "Go to Next Diagnostic" })
 
-  vim.keymap.set("n", "[e", function()
-    vim.diagnostic.jump({ count = -1, severity = vim.diagnostic.severity.ERROR })
-  end, { desc = "Go to Previous Error" })
+  vim.keymap.set(
+    "n",
+    "[e",
+    function() vim.diagnostic.jump({ count = -1, severity = vim.diagnostic.severity.ERROR }) end,
+    { desc = "Go to Previous Error" }
+  )
 
-  vim.keymap.set("n", "]e", function()
-    vim.diagnostic.jump({ count = 1, severity = vim.diagnostic.severity.ERROR })
-  end, { desc = "Go to Next Error" })
+  vim.keymap.set(
+    "n",
+    "]e",
+    function() vim.diagnostic.jump({ count = 1, severity = vim.diagnostic.severity.ERROR }) end,
+    { desc = "Go to Next Error" }
+  )
 
   vim.keymap.set("n", "<leader>cy", function()
     local line_diags = vim.diagnostic.get(0, { lnum = vim.fn.line(".") - 1 })

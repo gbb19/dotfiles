@@ -8,7 +8,7 @@ return {
         autoSearchPaths = true,
         useLibraryCodeForTypes = true,
         diagnosticMode = "openFilesOnly", -- "workspace" can be slow on large projects
-        typeCheckingMode = "basic",      -- "off", "basic", "standard", "strict"
+        typeCheckingMode = "basic", -- "off", "basic", "standard", "strict"
         -- Enable inlay hints natively in Basedpyright
         inlayHints = {
           variableTypes = true,

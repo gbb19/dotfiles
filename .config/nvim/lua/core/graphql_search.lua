@@ -2,9 +2,7 @@
 
 local M = {}
 
-local function regex_escape(value)
-  return tostring(value):gsub("([\\%^%$%.%[%]%*%+%-%?%(%)|{}])", "\\%1")
-end
+local function regex_escape(value) return tostring(value):gsub("([\\%^%$%.%[%]%*%+%-%?%(%)|{}])", "\\%1") end
 
 ---@param line string
 ---@return table|nil
@@ -40,16 +38,12 @@ local function workspace_cwd(bufnr)
         if type(root) == "string" and root ~= "" then return root end
       end
       local ok_security, security = pcall(require, "core.workspace_security")
-      if ok_security and type(security.resolve_root) == "function" then
-        return security.resolve_root(path)
-      end
+      if ok_security and type(security.resolve_root) == "function" then return security.resolve_root(path) end
       return vim.fs.dirname(path)
     end
   end
   local ok_security, security = pcall(require, "core.workspace_security")
-  if ok_security and type(security.resolve_root) == "function" then
-    return security.resolve_root(vim.fn.getcwd())
-  end
+  if ok_security and type(security.resolve_root) == "function" then return security.resolve_root(vim.fn.getcwd()) end
   return vim.fn.getcwd()
 end
 
@@ -84,7 +78,10 @@ end
 function M.search(opts, callback)
   opts = opts or {}
   local pattern = tostring(opts.pattern or "")
-  if pattern == "" then callback({}, nil); return end
+  if pattern == "" then
+    callback({}, nil)
+    return
+  end
 
   local tool
   if vim.fn.executable("rg") == 1 then
@@ -98,31 +95,34 @@ function M.search(opts, callback)
 
   local command = build_command(tool, opts, pattern)
 
-  local ok, process = pcall(vim.system, command, {
-    text = true,
-    cwd = opts.cwd or workspace_cwd(opts.bufnr),
-  }, vim.schedule_wrap(function(result)
-    result = result or {}
-    local items = {}
-    for _, line in ipairs(vim.split(result.stdout or "", "\n", { plain = true, trimempty = true })) do
-      local item = tool == "rg" and M.parse_vimgrep(line) or parse_grep(line)
-      if item and (tool == "rg" or item.filename:match("%.graphql$")) then
-        if not vim.startswith(item.filename, "/") then
-          item.filename = vim.fs.normalize(vim.fs.joinpath(opts.cwd or workspace_cwd(opts.bufnr), item.filename))
+  local ok, process = pcall(
+    vim.system,
+    command,
+    {
+      text = true,
+      cwd = opts.cwd or workspace_cwd(opts.bufnr),
+    },
+    vim.schedule_wrap(function(result)
+      result = result or {}
+      local items = {}
+      for _, line in ipairs(vim.split(result.stdout or "", "\n", { plain = true, trimempty = true })) do
+        local item = tool == "rg" and M.parse_vimgrep(line) or parse_grep(line)
+        if item and (tool == "rg" or item.filename:match("%.graphql$")) then
+          if not vim.startswith(item.filename, "/") then
+            item.filename = vim.fs.normalize(vim.fs.joinpath(opts.cwd or workspace_cwd(opts.bufnr), item.filename))
+          end
+          items[#items + 1] = item
         end
-        items[#items + 1] = item
       end
-    end
-    if (result.code or 0) > 1 and #items == 0 then
-      callback(nil, { message = vim.trim(result.stderr or "Search failed"), code = result.code })
-      return
-    end
-    callback(items, nil)
-  end))
+      if (result.code or 0) > 1 and #items == 0 then
+        callback(nil, { message = vim.trim(result.stderr or "Search failed"), code = result.code })
+        return
+      end
+      callback(items, nil)
+    end)
+  )
 
-  if not ok then
-    callback(nil, { message = tostring(process), unavailable = true })
-  end
+  if not ok then callback(nil, { message = tostring(process), unavailable = true }) end
   return process
 end
 
@@ -130,9 +130,7 @@ function M.definition_pattern(symbol)
   return "^(type|input|enum|interface|scalar|union)[[:space:]]+" .. regex_escape(symbol) .. "\\b"
 end
 
-function M.reference_pattern(symbol)
-  return symbol
-end
+function M.reference_pattern(symbol) return symbol end
 
 function M.quickfix(items, title)
   local qf = {}
@@ -168,7 +166,11 @@ function M.read_file_async(path, callback)
       uv.fs_read(fd, size, 0, function(read_error, data)
         uv.fs_close(fd)
         vim.schedule(function()
-          if read_error then callback(nil, tostring(read_error)) else callback(data or "", nil) end
+          if read_error then
+            callback(nil, tostring(read_error))
+          else
+            callback(data or "", nil)
+          end
         end)
       end)
     end)

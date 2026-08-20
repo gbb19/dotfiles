@@ -1,11 +1,11 @@
 -- lua/plugins/autopairs.lua
 -- Add nvim-autopairs using built-in vim.pack
-vim.pack.add({ "https://github.com/windwp/nvim-autopairs" })
+require("core.packages").add("autopairs")
 
 local ok, autopairs = pcall(require, "nvim-autopairs")
 if ok then
   autopairs.setup({
-    check_ts = true,                   -- Enable Treesitter integration as Treesitter is loaded
-    enable_check_bracket_line = true,  -- Don't add pairs if it already has a closing bracket on the line
+    check_ts = true, -- Enable Treesitter integration as Treesitter is loaded
+    enable_check_bracket_line = true, -- Don't add pairs if it already has a closing bracket on the line
   })
 end

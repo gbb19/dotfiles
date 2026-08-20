@@ -4,9 +4,7 @@ local M = {}
 
 -- Checks if a window's buffer is a sidebar or utility buffer
 function M.is_sidebar(bufnr)
-  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then
-    return false
-  end
+  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return false end
   local buftype = vim.bo[bufnr].buftype
   local filetype = vim.bo[bufnr].filetype
 
@@ -25,9 +23,7 @@ function M.jump_to_normal_window()
   local current_win = vim.api.nvim_get_current_win()
   local current_buf = vim.api.nvim_win_get_buf(current_win)
 
-  if not M.is_sidebar(current_buf) then
-    return
-  end
+  if not M.is_sidebar(current_buf) then return end
 
   -- Find a normal window in the current tabpage
   for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
@@ -44,8 +40,8 @@ end
 -- Rules for resizing specific plugin windows directly
 local layout_rules = {
   ["OverseerList"] = { type = "height", size = 14 },
-  ["neo-tree"]     = { type = "width", size = 30 },
-  ["qf"]           = { type = "height", size = 8 },
+  ["neo-tree"] = { type = "width", size = 30 },
+  ["qf"] = { type = "height", size = 8 },
 }
 
 -- Checks if DAP UI is open and resizes it using its internal reset engine,
@@ -67,9 +63,7 @@ function M.resize_layout()
         end
       end
 
-      if is_dap_open then
-        pcall(dapui.open, { reset = true })
-      end
+      if is_dap_open then pcall(dapui.open, { reset = true }) end
     end
 
     -- 2. Handle other utility windows using layout rules

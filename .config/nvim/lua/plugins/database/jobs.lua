@@ -108,9 +108,7 @@ vim.api.nvim_create_autocmd("VimLeavePre", {
 })
 
 vim.api.nvim_create_autocmd("BufDelete", {
-  callback = function(args)
-    M.kill_for_buf(args.buf)
-  end,
+  callback = function(args) M.kill_for_buf(args.buf) end,
 })
 
 return M

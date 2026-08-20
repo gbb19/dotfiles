@@ -53,6 +53,12 @@ these tools instead of assuming that all plugins use prebuilt binaries.
 - Formatters are intentionally resolved from the project or system `PATH`;
   examples include `prettier`/`prettierd`, `stylua`, `gofumpt`, `rustfmt`,
   `ruff`, `black`, `oxfmt`, and `sql-formatter`.
+- LuaLS (`lua_ls`) is installed through Mason. On Neovim 0.12, the Neovim
+  runtime supplies the Neovim API types; `lazydev.nvim` dynamically updates
+  plugin/workspace libraries, so a `.luarc.json` or manual
+  `Lua.diagnostics.globals = { "vim" }` workaround is not needed.
+- StyLua 2.x is the recommended Lua formatter. Run this read-only repository
+  check with: `stylua --check init.lua lua ftplugin tests`.
 - Mason itself may require `git`, `curl` or `wget`, `unzip`, `tar`, and `gzip`;
   individual packages may invoke ecosystems such as npm, cargo, or Python.
 

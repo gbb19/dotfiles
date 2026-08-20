@@ -28,22 +28,16 @@ function M.find_block(total_lines, cursor_row, get_line)
   local start_line = cursor_row
   while start_line > 1 do
     local prev_line = get_line(start_line - 1)
-    if not prev_line or M.is_empty_or_comment(prev_line) or M.has_valid_semicolon(prev_line) then
-      break
-    end
+    if not prev_line or M.is_empty_or_comment(prev_line) or M.has_valid_semicolon(prev_line) then break end
     start_line = start_line - 1
   end
 
   local end_line = cursor_row
   while end_line < total_lines do
     local curr_line = get_line(end_line)
-    if curr_line and M.has_valid_semicolon(curr_line) then
-      break
-    end
+    if curr_line and M.has_valid_semicolon(curr_line) then break end
     local next_line = get_line(end_line + 1)
-    if not next_line or M.is_empty_or_comment(next_line) then
-      break
-    end
+    if not next_line or M.is_empty_or_comment(next_line) then break end
     end_line = end_line + 1
   end
 
@@ -57,15 +51,15 @@ end
 function M.resolve_alias(lines, alias)
   local content = table.concat(lines, "\n")
 
-  for tbl, al in content:gmatch("([%w_\"][%w_%.%-\"]*)%s+[Aa][Ss]%s+([%w_]+)") do
+  for tbl, al in content:gmatch('([%w_"][%w_%.%-"]*)%s+[Aa][Ss]%s+([%w_]+)') do
     if al == alias then return tbl end
   end
 
-  for tbl, al in content:gmatch("[Ff][Rr][Oo][Mm]%s+([%w_\"][%w_%.%-\"]*)%s+([%w_]+)") do
+  for tbl, al in content:gmatch('[Ff][Rr][Oo][Mm]%s+([%w_"][%w_%.%-"]*)%s+([%w_]+)') do
     if al == alias then return tbl end
   end
 
-  for tbl, al in content:gmatch("[Jj][Oo][Ii][Nn]%s+([%w_\"][%w_%.%-\"]*)%s+([%w_]+)") do
+  for tbl, al in content:gmatch('[Jj][Oo][Ii][Nn]%s+([%w_"][%w_%.%-"]*)%s+([%w_]+)') do
     if al == alias then return tbl end
   end
 
@@ -80,7 +74,7 @@ function M.split_table_name(table_name)
 
   local function strip_quotes(str)
     if not str then return nil end
-    return str:gsub('^"', ''):gsub('"$', '')
+    return str:gsub('^"', ""):gsub('"$', "")
   end
 
   if table_name:find(".", 1, true) then

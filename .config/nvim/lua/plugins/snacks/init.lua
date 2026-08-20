@@ -1,12 +1,12 @@
 -- Snacks entry point: package registration, setup, and domain orchestration.
 
-vim.pack.add({ "https://github.com/folke/snacks.nvim" })
+require("core.packages").add("snacks")
 local cached_startup_time = nil
 vim.api.nvim_create_autocmd("VimEnter", {
   once = true,
   callback = function()
     if _G.startup_start_time then cached_startup_time = (vim.uv.hrtime() - _G.startup_start_time) / 1e6 end
-  end
+  end,
 })
 
 local ok, snacks = pcall(require, "snacks")
@@ -40,8 +40,8 @@ local function dashboard_key(icon, key, desc, action)
     desc = desc,
     action = action,
     text = {
-      { icon,       hl = "SnacksDashboardIcon" },
-      { desc,       hl = "SnacksDashboardDesc", width = 68 },
+      { icon, hl = "SnacksDashboardIcon" },
+      { desc, hl = "SnacksDashboardDesc", width = 68 },
       { " " .. key, hl = "SnacksDashboardKey" },
     },
   }
@@ -62,7 +62,7 @@ local function dashboard_file(item, ctx)
   directory = directory == "." and "" or directory .. "/"
   directory = truncate_left(directory, math.max((ctx.width or dashboard_width) - 4, 20))
   return {
-    { name,              hl = "SnacksDashboardFileName" },
+    { name, hl = "SnacksDashboardFileName" },
     { "\n" .. directory, hl = "SnacksDashboardPath" },
   }
 end
@@ -95,10 +95,8 @@ local function dashboard_footer(dashboard)
     text[#text + 1] = { duration, hl = "SnacksDashboardDesc" }
   end
 
-  local panes = math.max(
-    1,
-    math.floor((dashboard:size().width + dashboard_pane_gap) / (dashboard_width + dashboard_pane_gap))
-  )
+  local panes =
+    math.max(1, math.floor((dashboard:size().width + dashboard_pane_gap) / (dashboard_width + dashboard_pane_gap)))
   if panes < 2 then return { align = "center", padding = 1, text = text } end
 
   local content_width = 0
@@ -164,9 +162,12 @@ snacks.setup({
         dashboard_key(" ", "f", "Find File", ":lua Snacks.dashboard.pick('files')"),
         dashboard_key(" ", "r", "Recent Files", ":lua Snacks.dashboard.pick('recent')"),
         dashboard_key(" ", "g", "Find Text", ":lua Snacks.dashboard.pick('live_grep')"),
-        dashboard_key(" ", "s", "Restore Workspace Session", function()
-          require("core.workspace_session").restore()
-        end),
+        dashboard_key(
+          " ",
+          "s",
+          "Restore Workspace Session",
+          function() require("core.workspace_session").restore() end
+        ),
         dashboard_key(" ", "c", "Config", ":lua Snacks.dashboard.pick('files', {cwd = vim.fn.stdpath('config')})"),
         dashboard_key(" ", "q", "Quit", ":qa"),
       },
@@ -214,8 +215,8 @@ snacks.setup({
             box = "vertical",
             border = true,
             title = "{title} {live} {flags}",
-            { win = "input", height = 1,     border = "bottom" },
-            { win = "list",  border = "none" },
+            { win = "input", height = 1, border = "bottom" },
+            { win = "list", border = "none" },
           },
           { win = "preview", title = "{preview}", border = true, width = 0.44 },
         },
@@ -230,9 +231,9 @@ snacks.setup({
           box = "vertical",
           border = true,
           title = "{title} {live} {flags}",
-          { win = "input",   height = 1,          border = "bottom" },
-          { win = "list",    border = "none" },
-          { win = "preview", title = "{preview}", height = 0.4,     border = "top" },
+          { win = "input", height = 1, border = "bottom" },
+          { win = "list", border = "none" },
+          { win = "preview", title = "{preview}", height = 0.4, border = "top" },
         },
       },
     },
@@ -248,8 +249,8 @@ snacks.setup({
           ["<M-h>"] = { "preview_scroll_left", mode = { "i", "n" } },
           ["<M-l>"] = { "preview_scroll_right", mode = { "i", "n" } },
           ["<C-l>"] = { "clear_search", mode = { "i", "n" } },
-        }
-      }
+        },
+      },
     },
     actions = { clear_search = function(picker) picker.input:set("", "") end },
   },

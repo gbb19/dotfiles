@@ -6,9 +6,7 @@ local M = {
 
 local config_names = { ".nvim.lua", ".nvimrc", ".exrc" }
 
-local function trust_file()
-  return vim.fs.joinpath(vim.fn.stdpath("state"), "trust")
-end
+local function trust_file() return vim.fs.joinpath(vim.fn.stdpath("state"), "trust") end
 
 local function read_file(path)
   local file = io.open(path, "rb")
@@ -29,9 +27,7 @@ local function read_trust(path)
   return entries
 end
 
-local function notify(key, detail)
-  require("core.notify").notify(key, detail, { title = "Project Config" })
-end
+local function notify(key, detail) require("core.notify").notify(key, detail, { title = "Project Config" }) end
 
 ---Find project-local configuration files using Neovim's native search order.
 ---@param cwd? string
@@ -268,10 +264,15 @@ function M.review(path, opts)
     notify_user("project_config_denied", display_path)
   end
 
-  local map_opts = { buffer = buf, nowait = true }
+  local map_opts = { buf = buf, nowait = true }
   vim.keymap.set("n", "t", trust_and_restart, vim.tbl_extend("force", map_opts, { desc = "Trust and Restart" }))
   vim.keymap.set("n", "d", deny, vim.tbl_extend("force", map_opts, { desc = "Deny Project Config" }))
-  vim.keymap.set("n", "<Esc>", function() finish(true) end, vim.tbl_extend("force", map_opts, { desc = "Decide Later" }))
+  vim.keymap.set(
+    "n",
+    "<Esc>",
+    function() finish(true) end,
+    vim.tbl_extend("force", map_opts, { desc = "Decide Later" })
+  )
   vim.keymap.set("n", "q", function() finish(true) end, vim.tbl_extend("force", map_opts, { desc = "Decide Later" }))
 
   win_closed_autocmd = vim.api.nvim_create_autocmd("WinClosed", {

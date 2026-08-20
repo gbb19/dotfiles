@@ -38,16 +38,16 @@ check(
 check(statusline.color() == "DiagnosticError", "production databases should use the error highlight")
 
 local lualine_config = require("lualine").get_config()
-local configured_status = vim.iter(lualine_config.sections.lualine_x):any(function(component)
-  return type(component) == "table"
-    and component[1] == statusline.status
-    and component.color == statusline.color
-end)
+local configured_status = vim.iter(lualine_config.sections.lualine_x):any(
+  function(component)
+    return type(component) == "table" and component[1] == statusline.status and component.color == statusline.color
+  end
+)
 check(configured_status, "lualine_x should contain the Database status component")
 
-local configured_runtime = vim.iter(lualine_config.winbar.lualine_c):any(function(component)
-  return type(component) == "table" and component[1] == statusline.runtime
-end)
+local configured_runtime = vim.iter(lualine_config.winbar.lualine_c):any(
+  function(component) return type(component) == "table" and component[1] == statusline.runtime end
+)
 check(configured_runtime, "the winbar should contain the Database runtime component")
 
 local result_buf = vim.api.nvim_create_buf(false, true)
@@ -83,11 +83,9 @@ vim.api.nvim_buf_delete(result_buf, { force = true })
 vim.api.nvim_buf_delete(sql_buf, { force = true })
 
 if #failures > 0 then
-  io.stderr:write(("Database statusline test failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Database statusline test failed (%d/%d):\n- %s\n"):format(#failures, assertions, table.concat(failures, "\n- "))
+  )
   vim.cmd("cquit 1")
 end
 

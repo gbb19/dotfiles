@@ -6,20 +6,14 @@ local PROJECT_ENVIRONMENTS = "KulalaProjectEnvironments"
 local states = {}
 
 local function normalize(path)
-  if not path or path == "" then
-    return nil
-  end
+  if not path or path == "" then return nil end
   return vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
 end
 
 local function source_path(bufnr)
-  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then
-    return nil
-  end
+  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return nil end
   local name = vim.api.nvim_buf_get_name(bufnr)
-  if name == "" then
-    return nil
-  end
+  if name == "" then return nil end
   return normalize(name)
 end
 
@@ -33,9 +27,7 @@ end
 
 local function project_key(bufnr)
   local path = source_path(bufnr)
-  if not path then
-    return nil
-  end
+  if not path then return nil end
 
   local directory = vim.fs.dirname(path)
   local environment_file = vim.fs.find({
@@ -49,9 +41,7 @@ local function project_key(bufnr)
     limit = 1,
   })[1]
 
-  if environment_file then
-    return normalize(vim.fs.dirname(environment_file))
-  end
+  if environment_file then return normalize(vim.fs.dirname(environment_file)) end
 
   return normalize(vim.fs.root(directory, ".git") or directory)
 end
@@ -62,9 +52,7 @@ local function persisted()
 end
 
 local function persist(project, environment)
-  if not project then
-    return
-  end
+  if not project then return end
   local environments = persisted()
   environments[project] = environment
   vim.g[PROJECT_ENVIRONMENTS] = environments
@@ -90,9 +78,7 @@ end
 local function environment_names(catalog)
   local names = {}
   for name, value in pairs(catalog or {}) do
-    if type(name) == "string" and name:sub(1, 1) ~= "$" and type(value) == "table" then
-      names[#names + 1] = name
-    end
+    if type(name) == "string" and name:sub(1, 1) ~= "$" and type(value) == "table" then names[#names + 1] = name end
   end
   table.sort(names)
   return names
@@ -103,12 +89,8 @@ local function real_environment(catalog, name)
 end
 
 local function choose(catalog, preferred, default)
-  if real_environment(catalog, preferred) then
-    return preferred
-  end
-  if real_environment(catalog, default) then
-    return default
-  end
+  if real_environment(catalog, preferred) then return preferred end
+  if real_environment(catalog, default) then return default end
 
   local production
   for _, name in ipairs(environment_names(catalog)) do
@@ -121,15 +103,16 @@ local function choose(catalog, preferred, default)
   return production
 end
 
-local function refresh_statusline()
-  pcall(vim.cmd, "redrawstatus")
-end
+local function refresh_statusline() pcall(vim.cmd, "redrawstatus") end
 
 local function refresh_inlay_hints(bufnr)
   if not vim.api.nvim_buf_is_valid(bufnr) then return end
   local has_kulala_lsp = false
   for _, client in ipairs(vim.lsp.get_clients({ bufnr = bufnr })) do
-    if client.name == "kulala-core-lsp" then has_kulala_lsp = true break end
+    if client.name == "kulala-core-lsp" then
+      has_kulala_lsp = true
+      break
+    end
   end
   if not has_kulala_lsp then return end
   vim.lsp.inlay_hint.enable(false, { bufnr = bufnr })
@@ -139,9 +122,7 @@ local function refresh_inlay_hints(bufnr)
 end
 
 local function activate(bufnr, state)
-  if bufnr ~= vim.api.nvim_get_current_buf() then
-    return
-  end
+  if bufnr ~= vim.api.nvim_get_current_buf() then return end
 
   if state.environment then
     upstream.select_environment(state.environment)
@@ -161,9 +142,7 @@ local function drain_waiters(bufnr, state)
 end
 
 local function apply_catalog(bufnr, state, catalog)
-  if not vim.api.nvim_buf_is_valid(bufnr) or states[bufnr] ~= state then
-    return
-  end
+  if not vim.api.nvim_buf_is_valid(bufnr) or states[bufnr] ~= state then return end
 
   state.catalog = type(catalog) == "table" and catalog or {}
   state.loaded = true
@@ -173,9 +152,7 @@ local function apply_catalog(bufnr, state, catalog)
   local default = upstream.config().default_env
   state.environment = choose(state.catalog, saved or state.environment, default)
 
-  if state.project_key then
-    persist(state.project_key, state.environment)
-  end
+  if state.project_key then persist(state.project_key, state.environment) end
 
   activate(bufnr, state)
   drain_waiters(bufnr, state)
@@ -189,37 +166,27 @@ function M.refresh(bufnr, force, callback)
   end
 
   local state = state_for(bufnr)
-  if callback then
-    table.insert(state.waiters, callback)
-  end
+  if callback then table.insert(state.waiters, callback) end
 
   if state.loaded and not force then
     activate(bufnr, state)
     drain_waiters(bufnr, state)
     return
   end
-  if state.loading then
-    return
-  end
+  if state.loading then return end
 
   state.loading = true
   upstream.refresh_environment_catalog(bufnr, force, function(catalog)
-    vim.schedule(function()
-      apply_catalog(bufnr, state, catalog)
-    end)
+    vim.schedule(function() apply_catalog(bufnr, state, catalog) end)
   end)
 end
 
 function M.get(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  if not is_request_buffer(bufnr) then
-    return nil
-  end
+  if not is_request_buffer(bufnr) then return nil end
 
   local state = state_for(bufnr)
-  if real_environment(state.catalog, state.environment) then
-    return state.environment
-  end
+  if real_environment(state.catalog, state.environment) then return state.environment end
   return nil
 end
 
@@ -230,21 +197,15 @@ end
 
 function M.activate(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  if not vim.api.nvim_buf_is_valid(bufnr) then
-    return
-  end
+  if not vim.api.nvim_buf_is_valid(bufnr) then return end
   activate(bufnr, state_for(bufnr))
 end
 
 function M.set(bufnr, environment)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  if not vim.api.nvim_buf_is_valid(bufnr) then
-    return false
-  end
+  if not vim.api.nvim_buf_is_valid(bufnr) then return false end
   local state = state_for(bufnr)
-  if not real_environment(state.catalog, environment) then
-    return false
-  end
+  if not real_environment(state.catalog, environment) then return false end
   if state.project_key then
     persist(state.project_key, environment)
     for candidate_buf, candidate in pairs(states) do
@@ -267,9 +228,7 @@ end
 function M.with_active(bufnr, callback)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
   M.refresh(bufnr, false, function()
-    if not vim.api.nvim_buf_is_valid(bufnr) then
-      return
-    end
+    if not vim.api.nvim_buf_is_valid(bufnr) then return end
     local previous_buf = vim.api.nvim_get_current_buf()
     vim.api.nvim_buf_call(bufnr, function()
       activate(bufnr, state_for(bufnr))
@@ -297,13 +256,9 @@ function M.select(bufnr)
 
     vim.ui.select(names, {
       prompt = "Kulala environment",
-      format_item = function(name)
-        return name == state.environment and (name .. " (active)") or name
-      end,
+      format_item = function(name) return name == state.environment and (name .. " (active)") or name end,
     }, function(choice)
-      if not choice or not vim.api.nvim_buf_is_valid(source_buf) then
-        return
-      end
+      if not choice or not vim.api.nvim_buf_is_valid(source_buf) then return end
       M.set(source_buf, choice)
     end)
   end)
@@ -315,9 +270,7 @@ function M.setup()
   vim.api.nvim_create_autocmd({ "BufEnter", "FileType" }, {
     group = group,
     callback = function(args)
-      if is_request_buffer(args.buf) then
-        M.refresh(args.buf, false)
-      end
+      if is_request_buffer(args.buf) then M.refresh(args.buf, false) end
     end,
   })
 
@@ -327,9 +280,7 @@ function M.setup()
     callback = function()
       upstream.invalidate_environment_catalog()
       for bufnr, state in pairs(states) do
-        if
-          is_request_buffer(bufnr)
-        then
+        if is_request_buffer(bufnr) then
           state.loaded = false
           M.refresh(bufnr, true)
         end
@@ -339,15 +290,11 @@ function M.setup()
 
   vim.api.nvim_create_autocmd("BufWipeout", {
     group = group,
-    callback = function(args)
-      states[args.buf] = nil
-    end,
+    callback = function(args) states[args.buf] = nil end,
   })
 
   local current = vim.api.nvim_get_current_buf()
-  if is_request_buffer(current) then
-    M.refresh(current, false)
-  end
+  if is_request_buffer(current) then M.refresh(current, false) end
 end
 
 M._test = {

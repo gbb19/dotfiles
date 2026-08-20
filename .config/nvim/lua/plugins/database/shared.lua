@@ -14,8 +14,8 @@ local runner = require("plugins.database.runner")
 
 local adapters = {
   postgres = require("plugins.database.adapters.postgres"),
-  mysql    = require("plugins.database.adapters.mysql"),
-  sqlite   = require("plugins.database.adapters.sqlite"),
+  mysql = require("plugins.database.adapters.mysql"),
+  sqlite = require("plugins.database.adapters.sqlite"),
 }
 
 --- Detect the database adapter from the db_url scheme.
@@ -24,9 +24,12 @@ local adapters = {
 function M.get_adapter(db_url)
   local url_str = type(db_url) == "table" and (db_url.url or db_url[1] or "") or tostring(db_url)
   local scheme = (url_str:match("^([%w%+%-]+)://") or ""):lower()
-  if scheme == "postgresql" or scheme == "postgres" then return "postgres"
-  elseif scheme == "mysql"  or scheme == "mariadb"  then return "mysql"
-  elseif scheme == "sqlite" or scheme == "sqlite3"  then return "sqlite"
+  if scheme == "postgresql" or scheme == "postgres" then
+    return "postgres"
+  elseif scheme == "mysql" or scheme == "mariadb" then
+    return "mysql"
+  elseif scheme == "sqlite" or scheme == "sqlite3" then
+    return "sqlite"
   end
   return nil
 end
@@ -44,20 +47,14 @@ function M.get_service_name(db_url, profile_name)
 
   -- 1. Check for explicit service= parameter in URL query string (e.g. postgresql://?service=user-service-dev)
   local service = url_str:match("[?&]service=([^&#]+)")
-  if service and service ~= "" then
-    return service
-  end
+  if service and service ~= "" then return service end
 
   -- 2. Extract database name from URL path (e.g. postgresql://user:pass@host:5432/user_db)
   local dbname = url_str:match("^[^?#]*/([^/?#]+)")
-  if dbname and dbname ~= "" and dbname ~= "postgres" and dbname ~= "mysql" then
-    return dbname
-  end
+  if dbname and dbname ~= "" and dbname ~= "postgres" and dbname ~= "mysql" then return dbname end
 
   -- 3. Fallback to profile_name if available and not generic "default"
-  if profile_name and profile_name ~= "" and profile_name:lower() ~= "default" then
-    return profile_name
-  end
+  if profile_name and profile_name ~= "" and profile_name:lower() ~= "default" then return profile_name end
 
   return (dbname and dbname ~= "") and dbname or "DB"
 end
@@ -69,9 +66,7 @@ end
 --- Split "schema.table" into (schema, table).  Returns (nil, table) if no dot.
 --- @param table_name string
 --- @return string|nil, string
-function M.split_table_name(table_name)
-  return sql.split_table_name(table_name)
-end
+function M.split_table_name(table_name) return sql.split_table_name(table_name) end
 
 --- Scan the buffer and resolve an alias to its full table name.
 --- e.g. "sp" -> "warehousing.spare_part_inventory_aggregate"
@@ -87,9 +82,11 @@ function M.resolve_alias_in_buf(bufnr, alias)
   end
 
   local total_lines = vim.api.nvim_buf_line_count(bufnr)
-  local start_line, end_line = sql.find_block(total_lines, cursor_row, function(line)
-    return vim.api.nvim_buf_get_lines(bufnr, line - 1, line, false)[1]
-  end)
+  local start_line, end_line = sql.find_block(
+    total_lines,
+    cursor_row,
+    function(line) return vim.api.nvim_buf_get_lines(bufnr, line - 1, line, false)[1] end
+  )
   local block_lines = vim.api.nvim_buf_get_lines(bufnr, start_line - 1, end_line, false)
   return sql.resolve_alias(block_lines, alias)
 end
@@ -99,11 +96,25 @@ end
 -- ---------------------------------------------------------------------------
 
 local reserved_keywords = {
-  ["select"] = true, ["table"] = true, ["group"] = true, ["order"] = true,
-  ["user"] = true, ["date"] = true, ["time"] = true, ["index"] = true,
-  ["from"] = true, ["where"] = true, ["join"] = true, ["left"] = true,
-  ["right"] = true, ["inner"] = true, ["outer"] = true, ["on"] = true,
-  ["default"] = true, ["key"] = true, ["value"] = true,
+  ["select"] = true,
+  ["table"] = true,
+  ["group"] = true,
+  ["order"] = true,
+  ["user"] = true,
+  ["date"] = true,
+  ["time"] = true,
+  ["index"] = true,
+  ["from"] = true,
+  ["where"] = true,
+  ["join"] = true,
+  ["left"] = true,
+  ["right"] = true,
+  ["inner"] = true,
+  ["outer"] = true,
+  ["on"] = true,
+  ["default"] = true,
+  ["key"] = true,
+  ["value"] = true,
 }
 
 --- Wraps an SQL identifier (column/table/schema name) in the database-specific quote character
@@ -118,13 +129,9 @@ function M.quote_identifier(name, adapter)
   local q = a and a.quote_char or '"'
 
   -- If it's already quoted, don't double quote
-  if name:sub(1, 1) == q and name:sub(-1, -1) == q then
-    return name
-  end
+  if name:sub(1, 1) == q and name:sub(-1, -1) == q then return name end
 
-  if reserved_keywords[name:lower()] or not name:match("^[a-z0-9_]+$") then
-    return q .. name .. q
-  end
+  if reserved_keywords[name:lower()] or not name:match("^[a-z0-9_]+$") then return q .. name .. q end
   return name
 end
 
@@ -218,7 +225,14 @@ function M.fetch_tables_async(db_url, bufnr, opts, on_done)
     timeout_ms = 10000,
   }, function(result)
     result = result or { code = -1, stderr = "Database metadata process returned no result" }
-    if result.code ~= 0 or result.output_limit or result.timed_out or result.cancelled or result.missing or result.busy then
+    if
+      result.code ~= 0
+      or result.output_limit
+      or result.timed_out
+      or result.cancelled
+      or result.missing
+      or result.busy
+    then
       on_done(nil, result)
       return
     end
@@ -249,14 +263,14 @@ function M.rows_to_display_lines(rows)
   for _, r in ipairs(rows) do
     local typ = r.detail:gsub("%s*|%s*nullable", "")
     local nullable = (r.detail:match("nullable") and "YES" or "NO")
-    w_col  = math.max(w_col,  vim.fn.strdisplaywidth(r.col))
+    w_col = math.max(w_col, vim.fn.strdisplaywidth(r.col))
     w_type = math.max(w_type, vim.fn.strdisplaywidth(typ))
     w_null = math.max(w_null, vim.fn.strdisplaywidth(nullable))
     table.insert(processed, {
       col = r.col,
       typ = typ,
       nullable = nullable,
-      desc = r.desc
+      desc = r.desc,
     })
   end
 
@@ -269,13 +283,14 @@ function M.rows_to_display_lines(rows)
   end
 
   table.insert(lines, pad("column", w_col) .. "  " .. pad("type", w_type) .. "  " .. pad("null", w_null))
-  table.insert(lines, string.rep("─", w_col) .. "  " .. string.rep("─", w_type) .. "  " .. string.rep("─", w_null))
+  table.insert(
+    lines,
+    string.rep("─", w_col) .. "  " .. string.rep("─", w_type) .. "  " .. string.rep("─", w_null)
+  )
 
   for _, r in ipairs(processed) do
     local line = pad(r.col, w_col) .. "  " .. pad(r.typ, w_type) .. "  " .. pad(r.nullable, w_null)
-    if r.desc and r.desc ~= "" then
-      line = line .. "  -- " .. r.desc
-    end
+    if r.desc and r.desc ~= "" then line = line .. "  -- " .. r.desc end
     table.insert(lines, line)
   end
   return lines
@@ -290,13 +305,12 @@ function M.rows_to_completion_items(rows, adapter)
   for _, r in ipairs(rows) do
     local q_col = M.quote_identifier(r.col, adapter)
     table.insert(items, {
-      label         = q_col,
-      kind          = vim.lsp.protocol.CompletionItemKind.Field,
-      detail        = r.detail,
-      documentation = (r.desc and r.desc ~= "")
-        and { kind = "plaintext", value = r.desc } or nil,
-      insertText    = q_col,
-      sortText      = q_col,
+      label = q_col,
+      kind = vim.lsp.protocol.CompletionItemKind.Field,
+      detail = r.detail,
+      documentation = (r.desc and r.desc ~= "") and { kind = "plaintext", value = r.desc } or nil,
+      insertText = q_col,
+      sortText = q_col,
     })
   end
   return items
@@ -312,9 +326,7 @@ end
 
 M.user_closed_by_sql = state.user_closed_by_sql
 
-function M.is_user_closed(sql_path)
-  return require("plugins.database.results").is_user_closed(sql_path)
-end
+function M.is_user_closed(sql_path) return require("plugins.database.results").is_user_closed(sql_path) end
 
 function M.set_user_closed(sql_path, closed)
   return require("plugins.database.results").set_user_closed(sql_path, closed)
@@ -334,9 +346,7 @@ end
 
 return setmetatable(M, {
   __index = function(_, key)
-    if key == "is_deleting_result" then
-      return state.is_deleting_result
-    end
+    if key == "is_deleting_result" then return state.is_deleting_result end
   end,
   __newindex = function(_, key, value)
     if key == "is_deleting_result" then

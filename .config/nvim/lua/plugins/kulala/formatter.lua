@@ -26,7 +26,9 @@ local function format_json(text)
         return table.concat(parts)
       else
         local keys = {}
-        for k in pairs(val) do table.insert(keys, k) end
+        for k in pairs(val) do
+          table.insert(keys, k)
+        end
         table.sort(keys)
         if #keys == 0 then return "{}" end
         local parts = { "{" }
@@ -52,20 +54,20 @@ local function format_graphql(lines_in)
     local trimmed = vim.trim(line)
     if trimmed ~= "" then
       local closes = 0
-      for _ in trimmed:gmatch("}") do closes = closes + 1 end
-      local opens = 0
-      for _ in trimmed:gmatch("{") do opens = opens + 1 end
-
-      if trimmed:sub(1, 1) == "}" then
-        depth = math.max(0, depth - 1)
+      for _ in trimmed:gmatch("}") do
+        closes = closes + 1
       end
+      local opens = 0
+      for _ in trimmed:gmatch("{") do
+        opens = opens + 1
+      end
+
+      if trimmed:sub(1, 1) == "}" then depth = math.max(0, depth - 1) end
 
       local pad = string.rep("  ", depth)
       table.insert(out, pad .. trimmed)
 
-      if trimmed:sub(1, 1) ~= "}" then
-        depth = depth + (opens - closes)
-      end
+      if trimmed:sub(1, 1) ~= "}" then depth = depth + (opens - closes) end
     end
   end
   return out
@@ -102,19 +104,23 @@ function M.format_lines(lines_in)
 
       if #gql_part > 0 then
         local gql_formatted = format_graphql(gql_part)
-        for _, l in ipairs(gql_formatted) do table.insert(result, l) end
+        for _, l in ipairs(gql_formatted) do
+          table.insert(result, l)
+        end
       end
 
       if #json_part > 0 then
         local j_str = table.concat(json_part, "\n")
         local j_fmt = format_json(j_str)
         if j_fmt then
-          if #result > 0 and result[#result] ~= "" then
-            table.insert(result, "")
+          if #result > 0 and result[#result] ~= "" then table.insert(result, "") end
+          for l in j_fmt:gmatch("[^\r\n]+") do
+            table.insert(result, l)
           end
-          for l in j_fmt:gmatch("[^\r\n]+") do table.insert(result, l) end
         else
-          for _, l in ipairs(json_part) do table.insert(result, l) end
+          for _, l in ipairs(json_part) do
+            table.insert(result, l)
+          end
         end
       end
     end
@@ -126,9 +132,7 @@ function M.format_lines(lines_in)
     if tr:sub(1, 3) == "###" then
       flush_body()
       in_body = false
-      if #result > 0 and result[#result] ~= "" then
-        table.insert(result, "")
-      end
+      if #result > 0 and result[#result] ~= "" then table.insert(result, "") end
       table.insert(result, tr)
     elseif tr:match("^[A-Z]+%s+") then
       flush_body()

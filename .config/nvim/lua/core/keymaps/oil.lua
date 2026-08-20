@@ -32,6 +32,4 @@ vim.api.nvim_create_user_command("Oil", function(opts)
 end, { nargs = "*" })
 
 -- Map minus (-) to open oil for the current file's directory (standard keymap)
-vim.keymap.set("n", "-", function()
-  safe_open_oil()
-end, { desc = "Open parent directory" })
+vim.keymap.set("n", "-", function() safe_open_oil() end, { desc = "Open parent directory" })

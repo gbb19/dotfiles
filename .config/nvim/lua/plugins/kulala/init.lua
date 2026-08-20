@@ -2,12 +2,7 @@
 
 if not require("core.workspace_security").require_trusted("HTTP tooling") then return end
 
-vim.pack.add({
-  {
-    src = "https://github.com/mistweaverco/kulala.nvim",
-    version = vim.version.range("6"),
-  },
-})
+require("core.packages").add("kulala")
 
 local kulala = require("kulala")
 local progress = require("plugins.kulala.progress")

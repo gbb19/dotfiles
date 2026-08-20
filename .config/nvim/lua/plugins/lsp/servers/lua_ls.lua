@@ -5,9 +5,6 @@ M.settings = {
     runtime = {
       version = "LuaJIT",
     },
-    diagnostics = {
-      globals = { "vim" },
-    },
     workspace = {
       checkThirdParty = false,
     },

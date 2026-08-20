@@ -50,16 +50,10 @@ end
 ---@return boolean, string|nil
 function M.rename_buffer_to(bufnr, new_path, opts)
   opts = opts or {}
-  if type(bufnr) ~= "number" or not vim.api.nvim_buf_is_valid(bufnr) then
-    return false, "Invalid buffer"
-  end
-  if type(new_path) ~= "string" or vim.trim(new_path) == "" then
-    return false, "Invalid target path"
-  end
+  if type(bufnr) ~= "number" or not vim.api.nvim_buf_is_valid(bufnr) then return false, "Invalid buffer" end
+  if type(new_path) ~= "string" or vim.trim(new_path) == "" then return false, "Invalid target path" end
   local current_path = vim.api.nvim_buf_get_name(bufnr)
-  if current_path == "" then
-    return false, "Buffer has no name"
-  end
+  if current_path == "" then return false, "Buffer has no name" end
   current_path = vim.fs.normalize(current_path)
   new_path = vim.fs.normalize(new_path)
   if new_path == current_path then return false, "same path" end
@@ -115,9 +109,7 @@ function M.rename_current_buffer(opts)
   end
 
   local current_filename = vim.fn.fnamemodify(current_path, ":t")
-  local display_name = opts.display_name
-      and opts.display_name(current_filename)
-    or current_filename
+  local display_name = opts.display_name and opts.display_name(current_filename) or current_filename
 
   vim.ui.input({
     prompt = opts.prompt or "Rename file/buffer to: ",

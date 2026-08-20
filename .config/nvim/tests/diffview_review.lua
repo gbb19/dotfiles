@@ -229,9 +229,7 @@ local original_goto_file_edit = diffview_actions.goto_file_edit
 local original_notify = notify.notify
 local notification
 diffview_actions.goto_file_edit = function() error("forced Diffview action failure") end
-notify.notify = function(...)
-  notification = { n = select("#", ...), ... }
-end
+notify.notify = function(...) notification = { n = select("#", ...), ... } end
 local callback_ok, callback_error = pcall(view_gf[3])
 diffview_actions.goto_file_edit = original_goto_file_edit
 notify.notify = original_notify
@@ -249,9 +247,7 @@ check(
 local source_tab = vim.api.nvim_get_current_tabpage()
 local workspace_tabs = require("core.workspace_tabs")
 local source_root = workspace_tabs.root(source_tab)
-local opened, open_error = pcall(function()
-  require("plugins.diffview.actions").open_command("DiffviewOpen")
-end)
+local opened, open_error = pcall(function() require("plugins.diffview.actions").open_command("DiffviewOpen") end)
 check(opened, "Diffview should open through the transient-tab wrapper: " .. tostring(open_error))
 local diffview_tab = vim.api.nvim_get_current_tabpage()
 check(diffview_tab ~= source_tab, "Diffview should retain its native child tab")
@@ -302,11 +298,9 @@ review._test.set_storage_root(nil)
 review._test.reset_runtime()
 
 if #failures > 0 then
-  io.stderr:write(("Diffview review test failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Diffview review test failed (%d/%d):\n- %s\n"):format(#failures, assertions, table.concat(failures, "\n- "))
+  )
   vim.cmd("cquit 1")
 end
 

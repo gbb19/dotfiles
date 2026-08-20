@@ -7,13 +7,7 @@ local lsp_root = require("plugins.lsp.root")
 
 vim.env.PATH = require("plugins.lsp.path").with_mason_bin(vim.env.PATH)
 
-vim.pack.add({
-  "https://github.com/neovim/nvim-lspconfig",
-  { src = "https://github.com/Saghen/blink.cmp", version = vim.version.range("1") },
-  "https://github.com/williamboman/mason.nvim",
-  "https://github.com/williamboman/mason-lspconfig.nvim",
-  "https://github.com/folke/lazydev.nvim",
-})
+require("core.packages").add("lsp")
 
 if vim.bo.filetype == "sql" then pcall(require, "plugins.database") end
 
@@ -37,9 +31,7 @@ end
 
 require("plugins.lsp.mason").setup(utils)
 
-local capabilities = blink_ok
-    and blink.get_lsp_capabilities()
-  or vim.lsp.protocol.make_client_capabilities()
+local capabilities = blink_ok and blink.get_lsp_capabilities() or vim.lsp.protocol.make_client_capabilities()
 
 local function get_executable(resolved)
   local cmd = resolved and resolved.cmd
@@ -50,11 +42,7 @@ end
 for _, server in ipairs(languages.lsp_servers) do
   local ok, config = pcall(require, "plugins.lsp.servers." .. server)
   local server_opts = ok and config or {}
-  server_opts.capabilities = vim.tbl_deep_extend(
-    "force",
-    capabilities,
-    server_opts.capabilities or {}
-  )
+  server_opts.capabilities = vim.tbl_deep_extend("force", capabilities, server_opts.capabilities or {})
   vim.lsp.config(server, server_opts)
 
   -- LSP servers generally expect file:// documents. Diffview revision/index
@@ -64,9 +52,7 @@ for _, server in ipairs(languages.lsp_servers) do
   vim.lsp.config(server, { root_dir = lsp_root.guard(resolved) })
 
   local executable = get_executable(vim.lsp.config[server])
-  if executable == nil or vim.fn.executable(executable) == 1 then
-    vim.lsp.enable(server)
-  end
+  if executable == nil or vim.fn.executable(executable) == 1 then vim.lsp.enable(server) end
 end
 
 require("plugins.lsp.attach").setup()

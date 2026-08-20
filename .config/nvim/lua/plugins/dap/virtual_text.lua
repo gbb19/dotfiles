@@ -12,9 +12,7 @@ function M.setup(virtual_text)
     only_first_definition = false,
     all_references = true,
     display_callback = function(variable, _, _, _, options)
-      if options.virt_text_pos == "inline" then
-        return " = " .. variable.value
-      end
+      if options.virt_text_pos == "inline" then return " = " .. variable.value end
       return variable.name .. " = " .. variable.value
     end,
     virt_text_pos = "eol",

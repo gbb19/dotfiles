@@ -12,9 +12,7 @@ local function path_within(path, root)
   path, root = normalize(path), normalize(root)
   if not path or not root then return false end
   local relative = vim.fs.relpath(root, path)
-  return relative ~= nil
-    and relative ~= ".."
-    and not relative:match("^%.%.[/\\]")
+  return relative ~= nil and relative ~= ".." and not relative:match("^%.%.[/\\]")
 end
 
 local function folder_path(folder)
@@ -54,7 +52,8 @@ function M.stop_orphaned(root, opts)
   local clients = opts and opts.clients or vim.lsp.get_clients()
   local stopped = 0
   for _, client in ipairs(clients) do
-    if belongs_to_root(client, root)
+    if
+      belongs_to_root(client, root)
       and next(client.attached_buffers or {}) == nil
       and not is_stopped(client)
       and type(client.stop) == "function"
@@ -90,9 +89,7 @@ function M.stop_all(opts)
   end
 
   if #active > 0 and grace_period > 0 then
-    vim.wait(grace_period, function()
-      return vim.iter(active):all(is_stopped)
-    end, 10)
+    vim.wait(grace_period, function() return vim.iter(active):all(is_stopped) end, 10)
   end
 
   for _, client in ipairs(active) do

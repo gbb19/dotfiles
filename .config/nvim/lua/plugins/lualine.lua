@@ -1,7 +1,5 @@
 -- Add lualine.nvim using built-in vim.pack
-vim.pack.add({
-  "https://github.com/nvim-lualine/lualine.nvim",
-})
+require("core.packages").add("lualine")
 
 local kulala_statusline = require("plugins.kulala.statusline")
 local database_statusline = require("plugins.database.statusline")
@@ -50,9 +48,7 @@ local lualine_theme = {
 -- Custom Git Blame component for statusline (displays quietly at the bottom)
 local function git_blame()
   local blame = vim.b.gitsigns_blame_line
-  if not blame or blame == "" then
-    return ""
-  end
+  if not blame or blame == "" then return "" end
   return blame
 end
 
@@ -63,7 +59,7 @@ if not ok then return end
 lualine.setup({
   options = {
     theme = lualine_theme,
-    globalstatus = true,   -- Force global statusline
+    globalstatus = true, -- Force global statusline
     icons_enabled = true,
     component_separators = { left = "", right = "" },
     section_separators = { left = "", right = "" },
@@ -140,8 +136,8 @@ lualine.setup({
     lualine_c = {
       {
         "filename",
-        path = 1,            -- Relative path
-        separator = "",      -- No separator needed in winbar
+        path = 1, -- Relative path
+        separator = "", -- No separator needed in winbar
         color = "WinbarPath",
       },
       {

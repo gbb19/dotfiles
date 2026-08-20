@@ -39,9 +39,7 @@ local function path_within(path, root)
   return normalized_path_within(path, root, vim.fn.has("win32") == 1)
 end
 
-local function notify(key, detail)
-  require("core.notify").notify(key, detail, { title = "Workspace Session" })
-end
+local function notify(key, detail) require("core.notify").notify(key, detail, { title = "Workspace Session" }) end
 
 local function state_directory(opts)
   return opts and opts.directory
@@ -55,7 +53,8 @@ end
 
 local function relative_path(root, path)
   local relative = vim.fs.relpath(root, path)
-  if type(relative) ~= "string"
+  if
+    type(relative) ~= "string"
     or relative == ""
     or relative == "."
     or relative == ".."
@@ -108,10 +107,7 @@ local function serialize_buffers(root)
   local seen = {}
   local pins = require("plugins.bufferline.pins")
   for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_is_valid(bufnr)
-      and vim.bo[bufnr].buflisted
-      and workspace_tabs.buffer_root(bufnr) == root
-    then
+    if vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].buflisted and workspace_tabs.buffer_root(bufnr) == root then
       local relative = eligible_buffer(bufnr, root)
       if relative and not seen[relative] then
         seen[relative] = true
@@ -148,9 +144,7 @@ local function current_context()
   local root = tabs.root(tabpage)
   if not root then return nil, nil, "the current tab has no workspace root" end
   root = normalize(root)
-  if not workspace_security.is_trusted(root) then
-    return nil, nil, "the current workspace is not trusted"
-  end
+  if not workspace_security.is_trusted(root) then return nil, nil, "the current workspace is not trusted" end
   return root, tabpage, nil
 end
 
@@ -183,9 +177,7 @@ end
 function M.save(opts)
   local root, tabpage, context_error = current_context()
   if not root then
-    if context_error == "the current workspace is not trusted" and opts and opts.quiet then
-      return true, "untrusted"
-    end
+    if context_error == "the current workspace is not trusted" and opts and opts.quiet then return true, "untrusted" end
     if not (opts and opts.quiet) then notify("worktree_tab_session_save_failed", context_error) end
     return false, context_error
   end
@@ -349,7 +341,8 @@ end
 
 local function validate_state(state, root)
   local is_windows = vim.fn.has("win32") == 1
-  if (state.version ~= 1 and state.version ~= 2 and state.version ~= state_version)
+  if
+    (state.version ~= 1 and state.version ~= 2 and state.version ~= state_version)
     or not paths_equal(state.root, root, is_windows)
   then
     return nil, "workspace session belongs to a different root"
@@ -372,7 +365,9 @@ local function validate_state(state, root)
     pinned, pin_error = validate_buffers(state.pinned, root)
     if not pinned then return nil, pin_error end
     local saved = {}
-    for _, path in ipairs(buffers) do saved[path] = true end
+    for _, path in ipairs(buffers) do
+      saved[path] = true
+    end
     for _, path in ipairs(pinned) do
       if not saved[path] then return nil, "workspace session pins a buffer outside its buffer list" end
     end
@@ -425,7 +420,9 @@ local function prepare_hidden_buffers(buffers, root)
 end
 
 local function first_leaf(node)
-  while node.kind ~= "leaf" do node = node.children[1] end
+  while node.kind ~= "leaf" do
+    node = node.children[1]
+  end
   return node
 end
 
@@ -441,7 +438,9 @@ local function build_layout(node, anchor, restored)
     local leaf = first_leaf(node.children[index])
     anchors[index] = vim.api.nvim_open_win(leaf.bufnr, false, { split = direction, win = anchors[index - 1] })
   end
-  for index, child in ipairs(node.children) do build_layout(child, anchors[index], restored) end
+  for index, child in ipairs(node.children) do
+    build_layout(child, anchors[index], restored)
+  end
 end
 
 local function restore_views(restored)
@@ -509,9 +508,10 @@ function M.restore(opts)
     return false, cwd_error
   end
 
-  local normal_windows = vim.tbl_filter(function(win)
-    return vim.api.nvim_win_get_config(win).relative == ""
-  end, vim.api.nvim_tabpage_list_wins(tabpage))
+  local normal_windows = vim.tbl_filter(
+    function(win) return vim.api.nvim_win_get_config(win).relative == "" end,
+    vim.api.nvim_tabpage_list_wins(tabpage)
+  )
   local anchor = vim.api.nvim_get_current_win()
   if vim.api.nvim_win_get_config(anchor).relative ~= "" then anchor = normal_windows[1] end
   if not anchor then return false, "the current tab has no normal window" end

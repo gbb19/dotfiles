@@ -1,6 +1,6 @@
 -- lua/plugins/bufferline.lua
 -- Add bufferline.nvim using built-in vim.pack (without web-devicons since icons are disabled)
-vim.pack.add({ "https://github.com/akinsho/bufferline.nvim" })
+require("core.packages").add("bufferline")
 local navigation = require("plugins.bufferline.navigation")
 local workspace_tabs = require("plugins.bufferline.workspace_tabs")
 
@@ -43,23 +43,23 @@ if ok then
     options = {
       mode = "buffers",
       style_preset = "minimal",
-      themable = false,                -- Keep custom colors stable after colorscheme reloads
+      themable = false, -- Keep custom colors stable after colorscheme reloads
       always_show_bufferline = true,
-      show_buffer_icons = false,       -- Disable icons to match our clean iconless theme
+      show_buffer_icons = false, -- Disable icons to match our clean iconless theme
       show_buffer_close_icons = false, -- Disable tab close buttons
-      show_close_icon = false,         -- Disable global close button
+      show_close_icon = false, -- Disable global close button
       -- Native indicators include plugin-owned tabs such as Diffview. Render
       -- only registered workspace tabs through Bufferline's public custom area.
       show_tab_indicators = false,
       custom_areas = {
         right = workspace_tabs.render,
       },
-      separator_style = "thin",        -- Edge-aligned separators without a full-cell gap
-      diagnostics = false,             -- Disable diagnostics on tabs to remove icons/numbers
+      separator_style = "thin", -- Edge-aligned separators without a full-cell gap
+      diagnostics = false, -- Disable diagnostics on tabs to remove icons/numbers
       indicator = {
-        style = "none",                -- Disable the highlighted color bar on the active tab
+        style = "none", -- Disable the highlighted color bar on the active tab
       },
-      modified_icon = "*",             -- Use clean asterisk '*' instead of circle icons for unsaved files
+      modified_icon = "*", -- Use clean asterisk '*' instead of circle icons for unsaved files
       name_formatter = function(buf)
         if vim.b[buf.bufnr].workspace_tab_placeholder == true then
           local tabs = require("core.workspace_tabs")
@@ -75,16 +75,13 @@ if ok then
         },
       },
       custom_filter = function(buf_number)
-        if not buf_number or not vim.api.nvim_buf_is_valid(buf_number) then
-          return false
-        end
+        if not buf_number or not vim.api.nvim_buf_is_valid(buf_number) then return false end
         -- Result panes own their navigation/history and should not mix with file buffers.
         local filetype = vim.bo[buf_number].filetype
         return filetype ~= "database_result"
           and filetype ~= "kulala_result"
           and require("core.workspace_tabs").buffer_belongs(buf_number)
       end,
-
     },
   })
 end
@@ -100,9 +97,12 @@ vim.keymap.set("n", "<leader><leader>", function() navigation.cycle("b#") end, {
 
 -- Direct jump to Buffer 1..9
 for i = 1, 9 do
-  vim.keymap.set("n", "<leader>" .. i, function()
-    navigation.cycle("BufferLineGoToBuffer " .. i)
-  end, { desc = "Go to Buffer " .. i })
+  vim.keymap.set(
+    "n",
+    "<leader>" .. i,
+    function() navigation.cycle("BufferLineGoToBuffer " .. i) end,
+    { desc = "Go to Buffer " .. i }
+  )
 end
 
 -- Buffer management keymaps (under <leader>b)

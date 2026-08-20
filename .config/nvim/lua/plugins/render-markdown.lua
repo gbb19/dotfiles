@@ -4,7 +4,7 @@
 if not require("core.workspace_security").require_trusted("Markdown rendering") then return end
 
 -- Add render-markdown.nvim using built-in vim.pack
-vim.pack.add({ "https://github.com/MeanderingProgrammer/render-markdown.nvim" })
+require("core.packages").add("render-markdown")
 
 local ok, render_markdown = pcall(require, "render-markdown")
 if ok then
@@ -43,7 +43,7 @@ if ok then
     local winid = vim.fn.bufwinid(current_buf)
     pcall(render_markdown.render, {
       buf = current_buf,
-      win = winid ~= -1 and winid or nil
+      win = winid ~= -1 and winid or nil,
     })
   end
 
@@ -52,7 +52,7 @@ if ok then
     vim.keymap.set("n", "<leader>cm", "<cmd>RenderMarkdown toggle<CR>", {
       desc = "Toggle Markdown Render",
       silent = true,
-      buffer = bufnr,
+      buf = bufnr,
     })
   end
 
@@ -61,8 +61,6 @@ if ok then
   vim.api.nvim_create_autocmd("FileType", {
     group = vim.api.nvim_create_augroup("RenderMarkdownKeymap", { clear = true }),
     pattern = "markdown",
-    callback = function(args)
-      set_keymap(args.buf)
-    end,
+    callback = function(args) set_keymap(args.buf) end,
   })
 end

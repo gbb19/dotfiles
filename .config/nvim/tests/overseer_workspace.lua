@@ -35,10 +35,7 @@ local ok, err = xpcall(function()
     workspace.find_tasks_file(child, worktree) == vim.uv.fs_realpath(local_tasks),
     "a worktree should discover its own tasks file"
   )
-  check(
-    workspace.find_tasks_file(primary, worktree) == nil,
-    "searches starting outside the workspace must be rejected"
-  )
+  check(workspace.find_tasks_file(primary, worktree) == nil, "searches starting outside the workspace must be rejected")
 
   local safe_cwd, escaped = workspace.task_cwd("packages/app", worktree)
   check(safe_cwd == vim.uv.fs_realpath(child) and not escaped, "relative task cwd should use the worktree root")
@@ -65,12 +62,8 @@ local ok, err = xpcall(function()
   }
   local fake_vs_util = {}
   local fake_variables = {
-    precalculate_vars = function()
-      return { workspaceFolder = primary, fileWorkspaceFolder = primary }
-    end,
-    replace_vars = function(value, _, precalculated)
-      return (value:gsub("%${([^}]+)}", precalculated))
-    end,
+    precalculate_vars = function() return { workspaceFolder = primary, fileWorkspaceFolder = primary } end,
+    replace_vars = function(value, _, precalculated) return (value:gsub("%${([^}]+)}", precalculated)) end,
   }
   workspace.install(fake_overseer, {
     root = worktree,

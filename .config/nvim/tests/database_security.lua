@@ -24,9 +24,8 @@ check(parsed and parsed.host == "::1" and parsed.port == "3307", "IPv6 host pars
 check(parsed and parsed.path == "my-db", "database path decoding changed")
 check(uri.sqlite_path("sqlite:///private/tmp/app.db") == "/private/tmp/app.db", "absolute SQLite path changed")
 check(uri.sqlite_path("sqlite://data/app.db") == "data/app.db", "relative SQLite path changed")
-local sanitized_query_password, query_password = uri.without_password(
-  "postgresql://alice@localhost/app?sslmode=require&password=s%3Aecret"
-)
+local sanitized_query_password, query_password =
+  uri.without_password("postgresql://alice@localhost/app?sslmode=require&password=s%3Aecret")
 check(query_password == "s:ecret", "PostgreSQL query password decoding changed")
 check(not sanitized_query_password:find("password=", 1, true), "PostgreSQL query password leaked into argv")
 
@@ -80,9 +79,15 @@ check(safety.is_production(safety_buf, "postgresql://localhost/app"), "productio
 vim.b[safety_buf].db_profile = "product-catalog"
 check(not safety.is_production(safety_buf, "postgresql://localhost/app"), "production detection became over-broad")
 check(safety.is_explain_safe("WITH x AS (SELECT 1) SELECT * FROM x"), "read-only CTE should be explainable")
-check(not safety.is_explain_safe("WITH gone AS (DELETE FROM users RETURNING *) SELECT * FROM gone"), "write CTE must not be explained with ANALYZE")
+check(
+  not safety.is_explain_safe("WITH gone AS (DELETE FROM users RETURNING *) SELECT * FROM gone"),
+  "write CTE must not be explained with ANALYZE"
+)
 check(not safety.is_explain_safe("UPDATE users SET active = true"), "write query must not be explained with ANALYZE")
-check(safety.is_explain_safe("SELECT 'delete from users' AS example"), "SQL string content should not trigger write detection")
+check(
+  safety.is_explain_safe("SELECT 'delete from users' AS example"),
+  "SQL string content should not trigger write detection"
+)
 vim.api.nvim_buf_delete(safety_buf, { force = true })
 
 local guarded_buf = vim.api.nvim_create_buf(false, true)
@@ -94,21 +99,13 @@ vim.system = function()
   guarded_system_calls = guarded_system_calls + 1
   return { kill = function() end }
 end
-require("plugins.database.query").run_query_async(
-  "postgresql://localhost/app",
-  "SELECT 1;",
-  guarded_buf,
-  "guarded"
-)
+require("plugins.database.query").run_query_async("postgresql://localhost/app", "SELECT 1;", guarded_buf, "guarded")
 vim.ui.input = original_input
 vim.system = original_system
 check(guarded_system_calls == 0, "direct query API bypassed the production guard")
 vim.api.nvim_buf_delete(guarded_buf, { force = true })
 
-local _, _, column_error = postgres.build_column(
-  "postgresql://localhost/app",
-  "public.user's"
-)
+local _, _, column_error = postgres.build_column("postgresql://localhost/app", "public.user's")
 check(column_error == nil, "PostgreSQL metadata process build changed")
 local column_spec = select(1, postgres.build_column("postgresql://localhost/app", "public.user's"))
 check(column_spec.stdin:find("user''s", 1, true) ~= nil, "metadata SQL literal was not escaped")
@@ -120,9 +117,11 @@ vim.system = function(_, opts, callback)
   callback({ code = 143, stdout = "", stderr = "" })
   return { kill = function() end }
 end
-runner.run({ cmd = { "sh" } }, { max_output_bytes = 16, timeout_ms = 1000 }, function(result)
-  capped = result.output_limit
-end)
+runner.run(
+  { cmd = { "sh" } },
+  { max_output_bytes = 16, timeout_ms = 1000 },
+  function(result) capped = result.output_limit end
+)
 vim.system = original_system
 vim.wait(500, function() return capped ~= nil end)
 check(capped == true, "streaming output cap changed")
@@ -139,20 +138,14 @@ vim.system = function(_, _, callback)
   return { kill = function() end }
 end
 for index = 1, 3 do
-  runner.run(
-    { cmd = { "sh" } },
-    { bufnr = source, scope = index == 3 and "explain" or "query" },
-    function() end
-  )
+  runner.run({ cmd = { "sh" } }, { bufnr = source, scope = index == 3 and "explain" or "query" }, function() end)
 end
-runner.run({ cmd = { "sh" } }, { bufnr = source, scope = "query" }, function(result)
-  fourth_busy = result.busy
-end)
+runner.run({ cmd = { "sh" } }, { bufnr = source, scope = "query" }, function(result) fourth_busy = result.busy end)
 check(fourth_busy == true, "concurrent user database processes should respect the configured cap")
-for _, callback in ipairs(process_callbacks) do callback({ code = 0, stdout = "", stderr = "" }) end
-vim.wait(500, function()
-  return not require("plugins.database.jobs").has_for_buf(source, { "query", "explain" })
-end)
+for _, callback in ipairs(process_callbacks) do
+  callback({ code = 0, stdout = "", stderr = "" })
+end
+vim.wait(500, function() return not require("plugins.database.jobs").has_for_buf(source, { "query", "explain" }) end)
 vim.system = original_system
 
 local timed_out
@@ -164,9 +157,7 @@ runner.run({
   bufnr = source,
   timeout_ms = 10,
   max_output_bytes = 1024,
-}, function(result)
-  timed_out = result.timed_out
-end)
+}, function(result) timed_out = result.timed_out end)
 vim.wait(1000, function() return timed_out ~= nil end)
 check(timed_out == true, "database process timeout changed")
 check(cleaned_up, "database process cleanup must run after timeout")
@@ -176,11 +167,7 @@ local profile_fd = assert(vim.uv.fs_open(insecure_profile, "w", 420)) -- 0644
 vim.uv.fs_write(profile_fd, "prod=postgresql://user:secret@localhost/app\n", 0)
 vim.uv.fs_close(profile_fd)
 vim.b[source].db_file_path = insecure_profile
-require("plugins.database.db").test_connection_async(
-  "postgresql://user:secret@localhost/app",
-  source,
-  "prod"
-)
+require("plugins.database.db").test_connection_async("postgresql://user:secret@localhost/app", source, "prod")
 check(vim.b[source].db_connection_status == "failed", "insecure inline-password profile should be blocked")
 vim.uv.fs_unlink(insecure_profile)
 vim.b[source].db_file_path = nil
@@ -221,11 +208,9 @@ vim.api.nvim_buf_delete(source, { force = true })
 vim.g.database_max_history = nil
 
 if #failures > 0 then
-  io.stderr:write(("Database security test failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Database security test failed (%d/%d):\n- %s\n"):format(#failures, assertions, table.concat(failures, "\n- "))
+  )
   vim.cmd("cquit 1")
 end
 

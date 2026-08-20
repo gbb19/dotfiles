@@ -141,10 +141,14 @@ end
 
 ---@param command string
 function M.cycle(command)
-  if route_kulala_result(function()
-    -- A newly created editor already contains the source buffer intended by b#.
-    if command ~= "b#" then vim.cmd(command) end
-  end) then return end
+  if
+    route_kulala_result(function()
+      -- A newly created editor already contains the source buffer intended by b#.
+      if command ~= "b#" then vim.cmd(command) end
+    end)
+  then
+    return
+  end
   use_unfixed_window(function()
     if command == "b#" then
       local state = current_history()

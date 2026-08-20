@@ -60,7 +60,7 @@ check(inspection_buffer() == nil, "toggle-close should remove the inspection buf
 
 inspect.toggle()
 local moving_buf = inspection_buffer()
-vim.api.nvim_exec_autocmds("CursorMoved", { buffer = source_buf })
+vim.api.nvim_exec_autocmds("CursorMoved", { buf = source_buf })
 check(
   vim.wait(500, function() return not vim.api.nvim_buf_is_valid(moving_buf) end),
   "moving in the source buffer should close the non-focusable preview"
@@ -76,11 +76,13 @@ package.loaded["plugins.kulala.inspect"] = original_inspect
 package.loaded["plugins.kulala.upstream"] = original_upstream
 
 if #failures > 0 then
-  io.stderr:write(("Kulala inspect lifecycle test failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Kulala inspect lifecycle test failed (%d/%d):\n- %s\n"):format(
+      #failures,
+      assertions,
+      table.concat(failures, "\n- ")
+    )
+  )
   vim.cmd("cquit 1")
 end
 

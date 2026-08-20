@@ -22,9 +22,7 @@ target = vim.uv.fs_realpath(target)
 local original_open_nvim = terminal.open_nvim
 local nested_call = nil
 local ok, err = xpcall(function()
-  terminal.open_nvim = function(path, root)
-    nested_call = { path = path, root = root }
-  end
+  terminal.open_nvim = function(path, root) nested_call = { path = path, root = root } end
 
   -- Config/plugin-owned runtime files are managed artifacts, not workspace
   -- transitions. Database results themselves are now in-memory nofile buffers.
@@ -101,7 +99,10 @@ local ok, err = xpcall(function()
   check(nested_call.root == target_root, "nested Neovim should use the external workspace root")
   check(vim.fn.getcwd() == source_cwd, "opening an external workspace must preserve the outer cwd")
   check(security.root == source_root, "opening an external workspace must preserve the outer trust identity")
-  check(not vim.api.nvim_buf_is_valid(quarantined_buf), "the external quarantine should be deleted from the outer process")
+  check(
+    not vim.api.nvim_buf_is_valid(quarantined_buf),
+    "the external quarantine should be deleted from the outer process"
+  )
   check(vim.api.nvim_get_current_buf() == source_buf, "the outer window should return to its original buffer")
   check(vim.api.nvim_buf_get_name(source_buf) == source_name, "the outer buffer should remain unchanged")
 

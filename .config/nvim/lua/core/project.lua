@@ -18,9 +18,7 @@ function M.get_formatter(filetype, default_formatter)
   end
 
   -- 2. Check global project formatter override
-  if vim.g.project_formatter and type(vim.g.project_formatter) == "string" then
-    return { vim.g.project_formatter }
-  end
+  if vim.g.project_formatter and type(vim.g.project_formatter) == "string" then return { vim.g.project_formatter } end
 
   -- 3. Fallback to default
   if type(default_formatter) == "function" then
@@ -35,9 +33,7 @@ end
 --- @return boolean
 function M.is_lsp_explicitly_enabled(server_name)
   local project_servers = vim.g.project_lsp_servers
-  if project_servers and type(project_servers) == "table" then
-    return vim.tbl_contains(project_servers, server_name)
-  end
+  if project_servers and type(project_servers) == "table" then return vim.tbl_contains(project_servers, server_name) end
   return false
 end
 
@@ -46,14 +42,10 @@ end
 --- @return table
 function M.get_dap_skip_files(default_skip_files)
   local skip_files = {}
-  if default_skip_files then
-    vim.list_extend(skip_files, default_skip_files)
-  end
+  if default_skip_files then vim.list_extend(skip_files, default_skip_files) end
   if vim.g.project_dap_skip_files and type(vim.g.project_dap_skip_files) == "table" then
     for _, file in ipairs(vim.g.project_dap_skip_files) do
-      if not vim.tbl_contains(skip_files, file) then
-        table.insert(skip_files, file)
-      end
+      if not vim.tbl_contains(skip_files, file) then table.insert(skip_files, file) end
     end
   end
   return skip_files
@@ -63,9 +55,7 @@ end
 --- @param default_smart_step boolean Fallback smartStep value
 --- @return boolean
 function M.get_dap_smart_step(default_smart_step)
-  if vim.g.project_dap_smart_step ~= nil then
-    return vim.g.project_dap_smart_step
-  end
+  if vim.g.project_dap_smart_step ~= nil then return vim.g.project_dap_smart_step end
   return default_smart_step
 end
 

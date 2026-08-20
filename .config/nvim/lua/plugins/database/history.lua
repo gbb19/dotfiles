@@ -9,9 +9,7 @@ local history_buf
 
 ---@param bufnr? integer
 ---@return DatabaseResultEntry[]
-function M.get_results(bufnr)
-  return results.entries(bufnr)
-end
+function M.get_results(bufnr) return results.entries(bufnr) end
 
 ---Compatibility name for callers that only need the ordered history list.
 M.get_result_files = M.get_results
@@ -39,7 +37,9 @@ function M.show_history_popup(entries, current_buf)
   vim.bo[history_buf].modifiable = false
 
   local width = 30
-  for _, line in ipairs(lines) do width = math.max(width, vim.fn.strdisplaywidth(line) + 4) end
+  for _, line in ipairs(lines) do
+    width = math.max(width, vim.fn.strdisplaywidth(line) + 4)
+  end
   width = math.min(width, math.max(20, vim.o.columns - 4))
   local height = math.min(#lines, math.max(1, vim.o.lines - 4))
   history_win = vim.api.nvim_open_win(history_buf, false, {
@@ -56,13 +56,18 @@ function M.show_history_popup(entries, current_buf)
 
   local namespace = vim.api.nvim_create_namespace("database_result_history_popup")
   vim.api.nvim_buf_clear_namespace(history_buf, namespace, 0, -1)
-  vim.api.nvim_buf_add_highlight(history_buf, namespace, "CursorLine", current_index - 1, 0, -1)
+  local row = current_index - 1
+  vim.hl.range(history_buf, namespace, "CursorLine", { row, 0 }, { row, -1 })
 
   local timer = vim.uv.new_timer()
-  timer:start(2500, 0, vim.schedule_wrap(function()
-    if history_win and vim.api.nvim_win_is_valid(history_win) then vim.api.nvim_win_close(history_win, true) end
-    if not timer:is_closing() then timer:close() end
-  end))
+  timer:start(
+    2500,
+    0,
+    vim.schedule_wrap(function()
+      if history_win and vim.api.nvim_win_is_valid(history_win) then vim.api.nvim_win_close(history_win, true) end
+      if not timer:is_closing() then timer:close() end
+    end)
+  )
 end
 
 ---@param direction -1|1

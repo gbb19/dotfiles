@@ -8,18 +8,18 @@ M.settings = {
   gopls = {
     analyses = {
       unusedparams = true,
-      shadow       = true,
+      shadow = true,
     },
     staticcheck = true,
-    gofumpt     = true, -- use gofumpt-compatible formatting inside gopls
+    gofumpt = true, -- use gofumpt-compatible formatting inside gopls
     hints = {
-      assignVariableTypes    = true,
+      assignVariableTypes = true,
       compositeLiteralFields = true,
-      compositeLiteralTypes  = true,
-      constantValues         = true,
+      compositeLiteralTypes = true,
+      constantValues = true,
       functionTypeParameters = true,
-      parameterNames         = true,
-      rangeVariableTypes     = true,
+      parameterNames = true,
+      rangeVariableTypes = true,
     },
   },
 }

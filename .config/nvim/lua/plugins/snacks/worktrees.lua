@@ -3,6 +3,75 @@ local ensure_unfixed_window = nil
 local removing = {}
 local creating = {}
 local git_help = require("plugins.snacks.git_help")
+local active_menu_state
+local active_open
+
+local function new_menu_state()
+  local generation = 0
+  local cancel = function() end
+  local completed = {}
+
+  local function cancel_current()
+    local pending = cancel
+    cancel = function() end
+    pending()
+  end
+
+  return {
+    begin = function(self)
+      cancel_current()
+      generation = generation + 1
+      completed[generation] = false
+      return generation
+    end,
+    active = function(_, token) return token == generation end,
+    track = function(_, token, handle)
+      if not handle then return end
+      if token ~= generation or completed[token] then
+        handle()
+        return
+      end
+      cancel = handle
+    end,
+    done = function(_, token)
+      completed[token] = true
+      if token == generation then cancel_current() end
+    end,
+    invalidate = function()
+      cancel_current()
+      generation = generation + 1
+    end,
+  }
+end
+
+local function activate_menu_state(menu_state)
+  if active_menu_state and active_menu_state ~= menu_state then active_menu_state:invalidate() end
+  active_menu_state = menu_state
+end
+
+local function normalize_cwd(cwd)
+  local absolute = vim.fs.normalize(vim.fn.fnamemodify(cwd, ":p"))
+  return vim.uv.fs_realpath(absolute) or absolute
+end
+
+local function cancel_open(state)
+  if not state or state.cancelled then return end
+  state.cancelled = true
+  local cancel = state.cancel
+  state.cancel = function() end
+  cancel()
+end
+
+local function open_active(state, root)
+  if active_open ~= state or state.cancelled then return false end
+  if not vim.api.nvim_tabpage_is_valid(state.tabpage) or vim.api.nvim_get_current_tabpage() ~= state.tabpage then
+    return false
+  end
+  if normalize_cwd(vim.fn.getcwd()) ~= state.cwd then return false end
+  local security = require("core.workspace_security")
+  if not security.is_trusted() then return false end
+  return not root or security.is_root_trusted(root)
+end
 
 local help_entries = {
   { key = "<CR>", desc = "Attach to the selected worktree in the current tab" },
@@ -15,9 +84,7 @@ local help_entries = {
   { key = "?", desc = "Close keymap help" },
 }
 
-local function notify(key, detail)
-  require("core.notify").notify(key, detail, { title = "Git Worktrees" })
-end
+local function notify(key, detail) require("core.notify").notify(key, detail, { title = "Git Worktrees" }) end
 
 local function start_progress(message)
   pcall(require, "plugins.fidget")
@@ -62,9 +129,7 @@ local function branch_label(item)
   return item.head and ("detached@" .. item.head:sub(1, 8)) or "detached"
 end
 
-local function worktree_name(item)
-  return require("core.git.worktrees").display_name(item)
-end
+local function worktree_name(item) return require("core.git.worktrees").display_name(item) end
 
 local function item_label(item)
   local name = worktree_name(item)
@@ -133,23 +198,31 @@ local function use_worktree(worktree, context, action, action_label)
 end
 
 local function open_tab(worktree, context)
-  use_worktree(worktree, context, function(root, target)
-    return require("core.workspace_tabs").open(root, target)
-  end, "opening a separate tab")
+  use_worktree(
+    worktree,
+    context,
+    function(root, target) return require("core.workspace_tabs").open(root, target) end,
+    "opening a separate tab"
+  )
 end
 
 local function attach_tab(worktree, context)
-  use_worktree(worktree, context, function(root, target)
-    return require("core.workspace_tabs").attach(root, target)
-  end, "attaching to the current tab")
+  use_worktree(
+    worktree,
+    context,
+    function(root, target) return require("core.workspace_tabs").attach(root, target) end,
+    "attaching to the current tab"
+  )
 end
 
-local function with_worktree_name(context, callback)
+local function with_worktree_name(context, callback, is_active)
+  if is_active and not is_active() then return end
   local core = require("core.git.worktrees")
   vim.ui.input({
     prompt = "Worktree name: ",
     default = core.suggest_name(context),
   }, function(name)
+    if is_active and not is_active() then return end
     if name == nil then return end
     name = vim.trim(name)
     local valid_name, err = core.validate_name(name)
@@ -197,67 +270,89 @@ local function add(branch, context, opts)
   end)
 end
 
-local function create_new(context)
+local function create_new(context, menu_state)
+  activate_menu_state(menu_state)
+  local token = menu_state:begin()
+  local is_active = function() return menu_state:active(token) end
   vim.ui.input({ prompt = "New branch: " }, function(branch)
+    if not is_active() then return end
     if not branch or vim.trim(branch) == "" then return end
-    local bases = {
-      { label = "HEAD (current commit)", ref = "HEAD" },
-    }
-    for _, item in ipairs(require("core.git.branches").list(context.primary)) do
-      bases[#bases + 1] = {
-        label = item.branch .. (item.is_remote and " [remote]" or ""),
-        ref = item.commit,
+    local cancel = require("core.git.branches").list_async(context.primary, function(items)
+      menu_state:done(token)
+      if not is_active() then return end
+      local bases = {
+        { label = "HEAD (current commit)", ref = "HEAD" },
       }
-    end
-    vim.ui.select(bases, {
-      prompt = "Base revision (Enter keeps HEAD): ",
-      format_item = function(item) return item.label end,
-    }, function(base)
-      if not base then return end
-      with_worktree_name(context, function(name)
-        add(branch, context, { mode = "new", name = name, base = base.ref })
+      for _, item in ipairs(items or {}) do
+        bases[#bases + 1] = {
+          label = item.branch .. (item.is_remote and " [remote]" or ""),
+          ref = item.commit,
+        }
+      end
+      vim.ui.select(bases, {
+        prompt = "Base revision (Enter keeps HEAD): ",
+        format_item = function(item) return item.label end,
+      }, function(base)
+        if not is_active() or not base then return end
+        with_worktree_name(
+          context,
+          function(name) add(branch, context, { mode = "new", name = name, base = base.ref }) end,
+          is_active
+        )
       end)
     end)
+    menu_state:track(token, cancel)
   end)
 end
 
-local function use_existing(context)
-  local branches = require("core.git.branches").list(context.primary)
-  if #branches == 0 then
-    notify("git_worktree_create_failed", "no local or remote branches found")
-    return
-  end
-
-  local attached = {}
-  for _, worktree in ipairs(context.worktrees) do
-    if worktree.branch then attached[worktree.branch] = worktree end
-  end
-
-  vim.ui.select(branches, {
-    prompt = "Create worktree from existing branch: ",
-    format_item = function(item)
-      local status = attached[item.branch] and " [open]" or (item.is_remote and " [remote]" or "")
-      return item.branch .. status
-    end,
-  }, function(branch)
-    if not branch then return end
-    if attached[branch.branch] then
-      jump(attached[branch.branch], context)
+local function use_existing(context, menu_state)
+  activate_menu_state(menu_state)
+  local token = menu_state:begin()
+  local is_active = function() return menu_state:active(token) end
+  local cancel = require("core.git.branches").list_async(context.primary, function(items)
+    menu_state:done(token)
+    if not is_active() then return end
+    local branches = items or {}
+    if #branches == 0 then
+      notify("git_worktree_create_failed", "no local or remote branches found")
       return
     end
 
-    with_worktree_name(context, function(name)
-      add(branch.branch, context, { mode = "existing", name = name })
+    local attached = {}
+    for _, worktree in ipairs(context.worktrees) do
+      if worktree.branch then attached[worktree.branch] = worktree end
+    end
+
+    vim.ui.select(branches, {
+      prompt = "Create worktree from existing branch: ",
+      format_item = function(item)
+        local status = attached[item.branch] and " [open]" or (item.is_remote and " [remote]" or "")
+        return item.branch .. status
+      end,
+    }, function(branch)
+      if not is_active() or not branch then return end
+      if attached[branch.branch] then
+        jump(attached[branch.branch], context)
+        return
+      end
+
+      with_worktree_name(
+        context,
+        function(name) add(branch.branch, context, { mode = "existing", name = name }) end,
+        is_active
+      )
     end)
   end)
+  menu_state:track(token, cancel)
 end
 
 local function remove(worktree, context, reopen)
   if not worktree then return end
   if worktree.primary or worktree.current then
-    notify("git_worktree_remove_failed", worktree.primary
-      and "the primary worktree cannot be removed"
-      or "cannot remove the active worktree")
+    notify(
+      "git_worktree_remove_failed",
+      worktree.primary and "the primary worktree cannot be removed" or "cannot remove the active worktree"
+    )
     return
   end
   if require("core.workspace_tabs").find(worktree.path) then
@@ -277,24 +372,28 @@ local function remove(worktree, context, reopen)
     removing[path] = true
     local handle = start_progress(("Checking %s..."):format(worktree_name(worktree)))
     if not handle then notify("git_worktree_removing", item_label(worktree)) end
-    require("core.git.worktrees").remove_async(worktree, context, function(ok, err)
-      removing[path] = nil
-      if not ok then
-        finish_progress(handle, "Removal failed")
-        notify("git_worktree_remove_failed", err)
-        return
+    require("core.git.worktrees").remove_async(
+      worktree,
+      context,
+      function(ok, err)
+        removing[path] = nil
+        if not ok then
+          finish_progress(handle, "Removal failed")
+          notify("git_worktree_remove_failed", err)
+          return
+        end
+        finish_progress(handle, ("Removed · %s"):format(worktree_name(worktree)))
+        notify("git_worktree_removed", item_label(worktree))
+        reopen()
+      end,
+      function(stage)
+        report_progress(
+          handle,
+          stage == "remove" and ("Removing %s..."):format(worktree_name(worktree))
+            or ("Checking %s..."):format(worktree_name(worktree))
+        )
       end
-      finish_progress(handle, ("Removed · %s"):format(worktree_name(worktree)))
-      notify("git_worktree_removed", item_label(worktree))
-      reopen()
-    end, function(stage)
-      report_progress(
-        handle,
-        stage == "remove"
-            and ("Removing %s..."):format(worktree_name(worktree))
-          or ("Checking %s..."):format(worktree_name(worktree))
-      )
-    end)
+    )
   end)
 end
 
@@ -350,10 +449,7 @@ local function prune(context, reopen)
         picker:close()
         vim.schedule(function()
           vim.ui.select({ "Prune metadata", "Cancel" }, {
-            prompt = ("Apply this dry-run result to %d metadata entr%s?"):format(
-              #lines,
-              #lines == 1 and "y" or "ies"
-            ),
+            prompt = ("Apply this dry-run result to %d metadata entr%s?"):format(#lines, #lines == 1 and "y" or "ies"),
           }, function(choice)
             if choice ~= "Prune metadata" then
               reopen()
@@ -382,10 +478,7 @@ local function prune(context, reopen)
                   return
                 end
                 finish_progress(prune_handle, "Pruned expired metadata")
-                notify("git_worktree_pruned", ("%d entr%s"):format(
-                  #lines,
-                  #lines == 1 and "y" or "ies"
-                ))
+                notify("git_worktree_pruned", ("%d entr%s"):format(#lines, #lines == 1 and "y" or "ies"))
                 reopen()
               end)
             end)
@@ -421,9 +514,7 @@ local function status_chunks(worktree)
   end
 
   if worktree.primary then add("[primary]", "Special") end
-  if require("core.workspace_tabs").find(worktree.path) and not worktree.current then
-    add("[tab]", "DiagnosticInfo")
-  end
+  if require("core.workspace_tabs").find(worktree.path) and not worktree.current then add("[tab]", "DiagnosticInfo") end
   if worktree.locked then add("[locked]", "DiagnosticWarn") end
   if worktree.prunable then add("[prunable]", "DiagnosticWarn") end
   if worktree.status_loading then
@@ -443,42 +534,23 @@ local function reason(value)
   return tostring(value)
 end
 
----Register and open the Git worktree picker.
-function M.open()
-  local security = require("core.workspace_security")
-  if security.is_safe() then
-    local core = require("core.git.worktrees")
-    local primary, err = core.safe_primary()
-    if not primary or primary == security.root then
-      notify("workspace_action_blocked", err or "Git worktree management is disabled in Safe Mode")
-      return
-    end
-    vim.ui.select({ primary }, {
-      prompt = "Safe Mode · return to primary worktree?",
-      format_item = function(path) return vim.fn.fnamemodify(path, ":~") end,
-    }, function(path)
-      if not path then return end
-      local ok, jump_error = core.jump(path)
-      if not ok then notify("git_worktree_jump_failed", jump_error) end
-    end)
-    return
-  end
-  if ensure_unfixed_window and not ensure_unfixed_window() then return end
-  local core = require("core.git.worktrees")
-  local context, err = core.context()
-  if not context then
-    notify("git_not_repo", err)
-    return
-  end
-
-  local function reopen()
-    vim.schedule(M.open)
-  end
+local function open_with_context(context, state, core)
+  local picker
+  local function reopen() vim.schedule(M.open) end
 
   local cancel_status = function() end
   local add_fetch_running = false
-  local picker
-  for _, worktree in ipairs(context.worktrees) do worktree.status_loading = true end
+  local menu_state = new_menu_state()
+  activate_menu_state(menu_state)
+  local function active(root) return picker and not picker.closed and open_active(state, root or context.root) end
+
+  state.cancel_status = function()
+    cancel_status()
+    cancel_status = function() end
+  end
+  for _, worktree in ipairs(context.worktrees) do
+    worktree.status_loading = true
+  end
 
   local function render_status()
     if not picker or picker.closed then return end
@@ -488,29 +560,31 @@ function M.open()
 
   local function scan_status()
     cancel_status()
-    cancel_status = core.statuses_async(context, function()
-      render_status()
-    end)
+    cancel_status = core.statuses_async(context, function() render_status() end)
     render_status()
   end
 
   local function refresh_context()
-    core.context_async(context.cwd, function(refreshed, refresh_error)
+    state.context_cancel()
+    state.context_cancel = function() end
+    state.context_cancel = core.context_async(context.cwd, function(refreshed, refresh_error)
+      state.context_cancel = function() end
       if not refreshed then
+        if not active() then return end
         notify("git_not_repo", refresh_error)
         return
       end
+      if not active(refreshed.root) then return end
       context = refreshed
-      if not picker or picker.closed then return end
       picker:refresh()
       scan_status()
-    end)
+    end) or function() end
   end
 
   local function add_menu(active_picker)
     local choices = {
-      { label = "Existing branch", run = function() use_existing(context) end },
-      { label = "New branch", run = function() create_new(context) end },
+      { label = "Existing branch", run = function() use_existing(context, menu_state) end },
+      { label = "New branch", run = function() create_new(context, menu_state) end },
     }
     active_picker:close()
     vim.schedule(function()
@@ -535,18 +609,22 @@ function M.open()
       if not ok then
         add_fetch_running = false
         stop_picker_progress(progress)
+        if not active(context.root) then return end
         notify("git_worktree_fetch_failed", fetch_error)
         return
       end
-      if not active_picker or active_picker.closed then
+      if not active_picker or active_picker.closed or not active(context.root) then
         add_fetch_running = false
         stop_picker_progress(progress)
         return
       end
 
-      core.context_async(context.cwd, function(refreshed, refresh_error)
+      state.context_cancel()
+      state.context_cancel = function() end
+      state.context_cancel = core.context_async(context.cwd, function(refreshed, refresh_error)
+        state.context_cancel = function() end
         add_fetch_running = false
-        if not active_picker or active_picker.closed then
+        if not active_picker or active_picker.closed or not active(context.root) then
           stop_picker_progress(progress)
           return
         end
@@ -558,7 +636,7 @@ function M.open()
         context = refreshed
         stop_picker_progress(progress)
         add_menu(active_picker)
-      end)
+      end) or function() end
     end)
   end
 
@@ -650,9 +728,7 @@ function M.open()
     end,
     confirm = function(picker, item)
       picker:close()
-      vim.schedule(function()
-        attach_tab(item and item.worktree, context)
-      end)
+      vim.schedule(function() attach_tab(item and item.worktree, context) end)
     end,
     actions = {
       worktree_add_menu = {
@@ -667,14 +743,14 @@ function M.open()
         desc = "Worktree · Add from existing branch",
         action = function(picker)
           picker:close()
-          vim.schedule(function() use_existing(context) end)
+          vim.schedule(function() use_existing(context, menu_state) end)
         end,
       },
       worktree_new = {
         desc = "Worktree · Create new branch and worktree",
         action = function(picker)
           picker:close()
-          vim.schedule(function() create_new(context) end)
+          vim.schedule(function() create_new(context, menu_state) end)
         end,
       },
       worktree_primary = {
@@ -688,9 +764,7 @@ function M.open()
         desc = "Worktree · Go and restore its session",
         action = function(picker, item)
           picker:close()
-          vim.schedule(function()
-            jump(item and item.worktree, context, { restore_session = true })
-          end)
+          vim.schedule(function() jump(item and item.worktree, context, { restore_session = true }) end)
         end,
       },
       worktree_open_tab = {
@@ -722,16 +796,12 @@ function M.open()
         desc = "Worktree · Remove clean inactive worktree",
         action = function(picker, item)
           picker:close()
-          vim.schedule(function()
-            remove(item and item.worktree, context, reopen)
-          end)
+          vim.schedule(function() remove(item and item.worktree, context, reopen) end)
         end,
       },
       worktree_keymaps = {
         desc = "Worktree · Toggle contextual keymap help",
-        action = function(active_picker)
-          git_help.toggle(active_picker, "Git Worktree Keymaps", help_entries)
-        end,
+        action = function(active_picker) git_help.toggle(active_picker, "Git Worktree Keymaps", help_entries) end,
       },
     },
     win = {
@@ -748,12 +818,95 @@ function M.open()
       },
     },
     on_close = function(closed_picker)
-      cancel_status()
+      menu_state:invalidate()
+      if active_menu_state == menu_state then active_menu_state = nil end
+      cancel_open(state)
       git_help.close(closed_picker)
     end,
   })
   scan_status()
   return picker
+end
+
+---Register and open the Git worktree picker.
+function M.open()
+  if active_open then
+    cancel_open(active_open)
+    active_open = nil
+  end
+  if active_menu_state then
+    active_menu_state:invalidate()
+    active_menu_state = nil
+  end
+
+  local security = require("core.workspace_security")
+  if security.is_safe() then
+    local core = require("core.git.worktrees")
+    local primary, err = core.safe_primary()
+    if not primary or primary == security.root then
+      notify("workspace_action_blocked", err or "Git worktree management is disabled in Safe Mode")
+      return
+    end
+    vim.ui.select({ primary }, {
+      prompt = "Safe Mode · return to primary worktree?",
+      format_item = function(path) return vim.fn.fnamemodify(path, ":~") end,
+    }, function(path)
+      if not path then return end
+      local ok, jump_error = core.jump(path)
+      if not ok then notify("git_worktree_jump_failed", jump_error) end
+    end)
+    return
+  end
+  if ensure_unfixed_window and not ensure_unfixed_window() then return end
+
+  local core = require("core.git.worktrees")
+  local state = {
+    tabpage = vim.api.nvim_get_current_tabpage(),
+    cwd = normalize_cwd(vim.fn.getcwd()),
+    cancelled = false,
+    cancel = function() end,
+    context_cancel = function() end,
+  }
+  active_open = state
+  local progress = start_progress("Loading worktrees...")
+  state.finish_progress = function(message)
+    if not progress then return end
+    finish_progress(progress, message)
+    progress = nil
+  end
+  state.cancel = function()
+    state.context_cancel()
+    state.context_cancel = function() end
+    if state.cancel_status then state.cancel_status() end
+    state.finish_progress("Cancelled")
+  end
+
+  local request_cancel = core.context_async(state.cwd, function(context, err)
+    state.context_cancel = function() end
+    if not open_active(state) then
+      state.finish_progress("Cancelled")
+      return
+    end
+    if not context then
+      state.finish_progress("Failed")
+      if active_open == state then active_open = nil end
+      notify("git_not_repo", err)
+      return
+    end
+    if not open_active(state, context.root) then
+      state.finish_progress("Cancelled")
+      return
+    end
+    state.finish_progress("Ready")
+    state.picker = open_with_context(context, state, core)
+  end)
+  request_cancel = request_cancel or function() end
+  if state.cancelled then
+    request_cancel()
+  else
+    state.context_cancel = request_cancel
+  end
+  return state.picker
 end
 
 ---@param opts? { ensure_unfixed_window?: function }

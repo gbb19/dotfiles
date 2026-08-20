@@ -6,7 +6,7 @@
 return {
   lsp = {
     servers = { "gopls" },
-    mason   = { "gopls" }, -- gopls is a Neovim-specific binary; Mason-managed is appropriate
+    mason = { "gopls" }, -- gopls is a Neovim-specific binary; Mason-managed is appropriate
   },
   formatters = {
     -- gofumpt is a superset of gofmt; run via system PATH (not Mason)

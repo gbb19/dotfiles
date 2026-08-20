@@ -10,9 +10,7 @@ local windows = setmetatable({}, { __mode = "k" })
 function M.close(owner)
   local state = windows[owner]
   windows[owner] = nil
-  if state and state.win and vim.api.nvim_win_is_valid(state.win) then
-    vim.api.nvim_win_close(state.win, true)
-  end
+  if state and state.win and vim.api.nvim_win_is_valid(state.win) then vim.api.nvim_win_close(state.win, true) end
 end
 
 ---@param entries SnacksGitHelpEntry[]
@@ -46,7 +44,9 @@ function M.toggle(owner, title, entries)
 
   local lines, key_width = M.format(entries)
   local width = vim.fn.strdisplaywidth(title) + 4
-  for _, line in ipairs(lines) do width = math.max(width, vim.fn.strdisplaywidth(line)) end
+  for _, line in ipairs(lines) do
+    width = math.max(width, vim.fn.strdisplaywidth(line))
+  end
   width = math.min(width, math.max(1, vim.o.columns - 4))
   local height = math.min(#lines, math.max(1, vim.o.lines - 4))
   local row = math.max(0, math.floor((vim.o.lines - height) / 2) - 1)

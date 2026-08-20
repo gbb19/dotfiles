@@ -161,7 +161,11 @@ Owner ของ notification คือ `lua/core/notify.lua`; `lua/core/utils.lu
 
 ## 4. Package management
 
-- ประกาศ plugin ด้วย `vim.pack.add()`
+- ประกาศ plugin ผ่าน `lua/core/packages.lua` ซึ่งเรียก `vim.pack.add()`
+- `lua/core/packages.lua` เป็น source of truth เดียวของ plugin names, URLs,
+  version ranges และ ownership; entrypoint modules ต้องเรียก
+  `require("core.packages").add(group)` ณ loading boundary เดิม และห้ามประกาศ
+  `vim.pack.add()` ตรงนอก registry
 - เก็บ `nvim-pack-lock.json` ใน Git และห้ามแก้ lockfile ด้วยมือ
 - หลังเปลี่ยน source/version ให้ใช้ `:PackUpdate` หรือ native `:packupdate`
   ตรวจ diff และ restart Neovim
@@ -169,7 +173,7 @@ Owner ของ notification คือ `lua/core/notify.lua`; `lua/core/utils.lu
 - ค่า `version = vim.version.range("1")` ของ blink.cmp ตั้งใจใช้ release
   binaries บน platform ที่รองรับ
 - `PackClean` เป็น destructive command ต้องตรวจรายการและขอ confirmation
-  ก่อนลบ
+  ก่อนลบ โดยอ่าน declared names จาก package registry แบบ deterministic
 
 อ้างอิง: `docs/upstream.md`
 
@@ -230,6 +234,12 @@ Language module contract:
   `rust-analyzer`; mason-lspconfig ทำหน้าที่แปลงชื่อ
 - formatter ใช้ project-local executable หรือ system `PATH` เพื่อให้ version
   ตรงกับ project; นี่เป็น repository policy ไม่ใช่ข้อจำกัดของ Mason
+- `web.lua` เป็นเจ้าของ formatter และ parser ที่ใช้ร่วมกันของ CSS, SCSS และ
+  HTML; `typescript.lua` เป็นเจ้าของเฉพาะ JavaScript/TypeScript, ส่วน JSON
+  และ Markdown เป็นเจ้าของ formatter ของตัวเอง
+- Tailwind เป็น opt-in เฉพาะ LSP และไม่เป็นเจ้าของ CSS parser; parser ที่จำเป็น
+  ต่อ editor เช่น `regex` อยู่ใน `required_treesitter_parsers` ของ registry
+  และรวมเฉพาะ aggregate ของ `PackLspInstall` แบบไม่มี target
 - GraphQL และ Tailwind เป็น opt-in ผ่าน `vim.g.project_lsp_servers`
 - GraphQL ใน `.graphql` ใช้ project GraphQL LSP; GraphQL ที่ฝังใน `.http`
   ใช้ Kulala built-in LSP อย่า attach ทั้งสอง client ทับ HTTP buffer

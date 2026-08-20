@@ -87,7 +87,10 @@ local other_sql_buf = vim.api.nvim_create_buf(true, false)
 vim.api.nvim_buf_set_name(other_sql_buf, "/tmp/project/queries/no-results.sql")
 vim.bo[other_sql_buf].filetype = "sql"
 vim.api.nvim_set_current_buf(other_sql_buf)
-check(vim.wait(500, function() return results.result_window() == nil end), "a source without history should hide the result pane")
+check(
+  vim.wait(500, function() return results.result_window() == nil end),
+  "a source without history should hide the result pane"
+)
 check(not results.is_user_closed(sql_buf), "automatic pane synchronization must not count as a user close")
 
 vim.api.nvim_set_current_buf(sql_buf)
@@ -146,9 +149,7 @@ local out_of_order_one = results.create({
 })
 local ordered = history.get_results(sql_buf)
 check(
-  ordered[1] == out_of_order_one
-    and ordered[2] == out_of_order_two
-    and ordered[3] == out_of_order_three,
+  ordered[1] == out_of_order_one and ordered[2] == out_of_order_two and ordered[3] == out_of_order_three,
   "concurrent results should retain launch order instead of completion order"
 )
 check(
@@ -192,7 +193,10 @@ vim.cmd("normal! Vj")
 local visual_ok, visual_error = pcall(require("plugins.database.query").run_visual_selection)
 check(visual_ok, "visual SQL execution should use the custom runner: " .. tostring(visual_error))
 check(captured_stdin == "SELECT 1;\nSELECT 2;", "visual execution should pass only the selected SQL to stdin")
-check(vim.wait(500, function() return #history.get_results(sql_buf) == 1 end), "visual execution should register history")
+check(
+  vim.wait(500, function() return #history.get_results(sql_buf) == 1 end),
+  "visual execution should register history"
+)
 local visual_entry = history.get_results(sql_buf)[1]
 check(
   visual_entry and vim.bo[visual_entry.bufnr].buftype == "nofile",
@@ -229,11 +233,13 @@ vim.api.nvim_set_current_buf(original_buf)
 vim.api.nvim_buf_delete(sql_buf, { force = true })
 
 if #failures > 0 then
-  io.stderr:write(("Database in-memory state test failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Database in-memory state test failed (%d/%d):\n- %s\n"):format(
+      #failures,
+      assertions,
+      table.concat(failures, "\n- ")
+    )
+  )
   vim.cmd("cquit 1")
 end
 

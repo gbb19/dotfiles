@@ -17,11 +17,11 @@ local function run_overseer_visual(cmd)
     -- Visual mode: yank selection to register 'v', store it, and restore register
     local s_reg = vim.fn.getreg("v")
     local s_type = vim.fn.getregtype("v")
-    
+
     -- Executing "vy in visual mode yanks the current selection
     vim.cmd('noau normal! "vy')
     vim.g.overseer_selected_text = vim.fn.getreg("v")
-    
+
     vim.fn.setreg("v", s_reg, s_type)
 
     -- Force visual mode exit
@@ -34,13 +34,11 @@ local function run_overseer_visual(cmd)
   end
 end
 
-vim.keymap.set("n", "<leader>tr", run_overseer_normal("OverseerRun"),         { desc = "Run Task" })
-vim.keymap.set("v", "<leader>tr", run_overseer_visual("OverseerRun"),         { desc = "Run Task (Visual)" })
-vim.keymap.set("n", "<leader>to", run_overseer_normal("OverseerToggle"),      { desc = "Toggle Task List" })
-vim.keymap.set("v", "<leader>to", run_overseer_visual("OverseerToggle"),      { desc = "Toggle Task List (Visual)" })
-vim.keymap.set("n", "<leader>tc", run_overseer_normal("OverseerClose"),       { desc = "Close Task List" })
-vim.keymap.set("v", "<leader>tc", run_overseer_visual("OverseerClose"),       { desc = "Close Task List (Visual)" })
+vim.keymap.set("n", "<leader>tr", run_overseer_normal("OverseerRun"), { desc = "Run Task" })
+vim.keymap.set("v", "<leader>tr", run_overseer_visual("OverseerRun"), { desc = "Run Task (Visual)" })
+vim.keymap.set("n", "<leader>to", run_overseer_normal("OverseerToggle"), { desc = "Toggle Task List" })
+vim.keymap.set("v", "<leader>to", run_overseer_visual("OverseerToggle"), { desc = "Toggle Task List (Visual)" })
+vim.keymap.set("n", "<leader>tc", run_overseer_normal("OverseerClose"), { desc = "Close Task List" })
+vim.keymap.set("v", "<leader>tc", run_overseer_visual("OverseerClose"), { desc = "Close Task List (Visual)" })
 vim.keymap.set("n", "<leader>ta", run_overseer_normal("OverseerTaskAction"), { desc = "Task Action" })
 vim.keymap.set("v", "<leader>ta", run_overseer_visual("OverseerTaskAction"), { desc = "Task Action (Visual)" })
-
-

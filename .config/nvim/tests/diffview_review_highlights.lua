@@ -17,9 +17,7 @@ local function run(args, cwd)
   return vim.trim(result.stdout or "")
 end
 
-local function write(path, lines)
-  vim.fn.writefile(lines, path)
-end
+local function write(path, lines) vim.fn.writefile(lines, path) end
 
 local function load(path)
   local bufnr = vim.fn.bufadd(path)
@@ -27,9 +25,7 @@ local function load(path)
   return bufnr
 end
 
-local function marks(bufnr, namespace)
-  return vim.api.nvim_buf_get_extmarks(bufnr, namespace, 0, -1, { details = true })
-end
+local function marks(bufnr, namespace) return vim.api.nvim_buf_get_extmarks(bufnr, namespace, 0, -1, { details = true }) end
 
 local function has_group(bufnr, namespace, group, row)
   for _, mark in ipairs(marks(bufnr, namespace)) do
@@ -58,8 +54,14 @@ end
 
 local configured_diffopts = vim.opt.diffopt:get()
 check(vim.tbl_contains(configured_diffopts, "algorithm:histogram"), "native diff should use histogram alignment")
-check(vim.tbl_contains(configured_diffopts, "linematch:60"), "native diff should line-match review hunks up to 60 lines")
-check(not vim.tbl_contains(configured_diffopts, "linematch:40"), "the inherited linematch value should not remain active")
+check(
+  vim.tbl_contains(configured_diffopts, "linematch:60"),
+  "native diff should line-match review hunks up to 60 lines"
+)
+check(
+  not vim.tbl_contains(configured_diffopts, "linematch:40"),
+  "the inherited linematch value should not remain active"
+)
 check(vim.tbl_contains(configured_diffopts, "indent-heuristic"), "native diff should retain the indent heuristic")
 
 local alignment_base, alignment_current = {}, { "inserted line" }
@@ -67,11 +69,8 @@ for index = 1, 20 do
   alignment_base[#alignment_base + 1] = ("item %02d old"):format(index)
   alignment_current[#alignment_current + 1] = ("item %02d new"):format(index)
 end
-local aligned_hunks = vim.diff(
-  table.concat(alignment_base, "\n"),
-  table.concat(alignment_current, "\n"),
-  diff.indices_options()
-)
+local aligned_hunks =
+  vim.text.diff(table.concat(alignment_base, "\n"), table.concat(alignment_current, "\n"), diff.indices_options())
 check(
   vim.deep_equal(aligned_hunks[1], { 0, 0, 1, 1 }),
   "shared diff alignment should isolate a leading addition from nearby changed lines"
@@ -117,60 +116,79 @@ local original_gitsigns_base = gitsigns_ok and gitsigns_config.config.base or ni
 
 local view = make_view()
 check(highlights.start(view, { root = repo, base = "main" }), "branch review highlight session should start")
-check(vim.wait(5000, function()
-  local session = highlights._test.session(view)
-  if not session or not session.base then return false end
-  local namespace = session.namespace
-  return #marks(review_buf, namespace) > 0
-    and #marks(rename_buf, namespace) > 0
-    and #marks(untracked_buf, namespace) > 0
-end, 10), "branch review buffers should render asynchronously")
+check(
+  vim.wait(5000, function()
+    local session = highlights._test.session(view)
+    if not session or not session.base then return false end
+    local namespace = session.namespace
+    return #marks(review_buf, namespace) > 0
+      and #marks(rename_buf, namespace) > 0
+      and #marks(untracked_buf, namespace) > 0
+  end, 10),
+  "branch review buffers should render asynchronously"
+)
 
 local session = highlights._test.session(view)
 local namespace = session.namespace
 check(has_group(review_buf, namespace, "DiffChange", 1), "modified lines should use DiffChange")
 check(has_group(review_buf, namespace, "DiffText", 1), "modified text spans should use DiffText")
 check(has_group(review_buf, namespace, "DiffAdd", 3), "appended lines should use DiffAdd")
-check(deleted_text(review_buf, namespace):find("%- delete me", 1, false) ~= nil, "removed content should be shown as DiffDelete virtual lines")
+check(
+  deleted_text(review_buf, namespace):find("%- delete me", 1, false) ~= nil,
+  "removed content should be shown as DiffDelete virtual lines"
+)
 check(has_group(rename_buf, namespace, "DiffChange", 1), "renamed files should diff against their old path")
 check(not has_group(rename_buf, namespace, "DiffAdd", 1), "renamed files should not render as entirely new")
 check(has_group(untracked_buf, namespace, "DiffAdd", 0), "untracked files should render as additions")
 check(#marks(ignored_buf, namespace) == 0, "ignored files should not receive branch review highlights")
 check(#marks(other_buf, namespace) == 0, "buffers outside the review root should not receive highlights")
-check(not gitsigns_ok or gitsigns_config.config.base == original_gitsigns_base, "review highlights must not change the Gitsigns base")
+check(
+  not gitsigns_ok or gitsigns_config.config.base == original_gitsigns_base,
+  "review highlights must not change the Gitsigns base"
+)
 
 local toggled, hidden = highlights.toggle_buffer(review_buf)
 check(toggled and hidden, "review highlight toggle should hide the current source buffer")
 check(#marks(review_buf, namespace) == 0, "hiding a source buffer should clear its review highlights")
 check(#marks(rename_buf, namespace) > 0, "hiding one source buffer should preserve other review highlights")
 
-vim.api.nvim_exec_autocmds("TextChanged", { buffer = review_buf })
+vim.api.nvim_exec_autocmds("TextChanged", { buf = review_buf })
 view.emitter.files_updated()
-check(vim.wait(5000, function()
-  local active = highlights._test.session(view)
-  return active and active.base and #marks(review_buf, active.namespace) == 0
-    and #marks(rename_buf, active.namespace) > 0
-end, 10), "hidden source buffers should stay hidden after edits and Diffview refreshes")
+check(
+  vim.wait(5000, function()
+    local active = highlights._test.session(view)
+    return active
+      and active.base
+      and #marks(review_buf, active.namespace) == 0
+      and #marks(rename_buf, active.namespace) > 0
+  end, 10),
+  "hidden source buffers should stay hidden after edits and Diffview refreshes"
+)
 
 local shown, visible = highlights.toggle_buffer(review_buf)
 check(shown and not visible, "review highlight toggle should show the current source buffer")
-check(vim.wait(3000, function()
-  return has_group(review_buf, namespace, "DiffChange", 1)
-end, 10), "showing a source buffer should render its review highlights again")
+check(
+  vim.wait(3000, function() return has_group(review_buf, namespace, "DiffChange", 1) end, 10),
+  "showing a source buffer should render its review highlights again"
+)
 
 vim.api.nvim_buf_set_lines(review_buf, 0, 1, false, { "same changed" })
-vim.api.nvim_exec_autocmds("TextChanged", { buffer = review_buf })
-check(vim.wait(3000, function()
-  return has_group(review_buf, namespace, "DiffChange", 0)
-end, 10), "buffer edits should refresh review highlights")
+vim.api.nvim_exec_autocmds("TextChanged", { buf = review_buf })
+check(
+  vim.wait(3000, function() return has_group(review_buf, namespace, "DiffChange", 0) end, 10),
+  "buffer edits should refresh review highlights"
+)
 vim.bo[review_buf].modified = false
 
 check(type(view.emitter.files_updated) == "function", "the session should listen for Diffview file updates")
 view.emitter.files_updated()
-check(vim.wait(5000, function()
-  local active = highlights._test.session(view)
-  return active and active.base and #marks(review_buf, active.namespace) > 0
-end, 10), "Diffview file updates should rebuild review highlights")
+check(
+  vim.wait(5000, function()
+    local active = highlights._test.session(view)
+    return active and active.base and #marks(review_buf, active.namespace) > 0
+  end, 10),
+  "Diffview file updates should rebuild review highlights"
+)
 
 require("plugins.diffview")
 local config = require("diffview.config").get_config()
@@ -180,13 +198,16 @@ check(#marks(review_buf, namespace) == 0, "closing Diffview should clear line hi
 check(#marks(rename_buf, namespace) == 0, "closing Diffview should clear renamed-file highlights")
 check(#marks(untracked_buf, namespace) == 0, "closing Diffview should clear untracked-file highlights")
 
-vim.api.nvim_exec_autocmds("BufEnter", { buffer = review_buf })
+vim.api.nvim_exec_autocmds("BufEnter", { buf = review_buf })
 vim.wait(200)
 check(#marks(review_buf, namespace) == 0, "closed sessions should not redraw on later buffer events")
 
 local actions = require("plugins.diffview.actions")
 local snacks = require("snacks")
 local original_picker = snacks.picker
+local picker_ready = false
+vim.defer_fn(function() picker_ready = true end, 20)
+check(vim.wait(1000, function() return picker_ready end, 10), "Snacks picker setup should settle before stubbing it")
 local original_open_command = actions.open_command
 local original_cwd = vim.fn.getcwd()
 local activation_view = make_view()
@@ -223,16 +244,30 @@ check(
   "line-history focus should prefer the traced source line over the first changed line of a large hunk"
 )
 actions.open_file_history()
-check(opened_command == "DiffviewFileHistory --first-parent %", "<leader>gL should open first-parent history for the current file")
+check(
+  opened_command == "DiffviewFileHistory --first-parent %",
+  "<leader>gL should open first-parent history for the current file"
+)
 actions.open_project_history()
-check(opened_command == "DiffviewFileHistory --first-parent", "<leader>gh should open first-parent history for the project")
+check(
+  opened_command == "DiffviewFileHistory --first-parent",
+  "<leader>gh should open first-parent history for the project"
+)
+opened_command = nil
 vim.cmd.lcd(repo)
 actions.open_branch_diff()
+check(
+  vim.wait(3000, function() return opened_command ~= nil end, 10),
+  "<leader>gov action should resolve the repository context asynchronously"
+)
 vim.cmd.lcd(original_cwd)
 actions.open_command = original_open_command
 snacks.picker = original_picker
 check(opened_command == "DiffviewOpen main...", "<leader>gov action should preserve the three-dot comparison")
-check(highlights._test.session(activation_view) ~= nil, "<leader>gov action should start highlights for its Diffview view")
+check(
+  highlights._test.session(activation_view) ~= nil,
+  "<leader>gov action should start highlights for its Diffview view"
+)
 check(highlights.stop(activation_view), "the action-wired highlight session should be stoppable")
 
 local line_view = make_view()
@@ -245,27 +280,41 @@ vim.cmd.lcd(repo)
 vim.api.nvim_set_current_buf(review_buf)
 vim.api.nvim_win_set_cursor(0, { 2, 0 })
 actions.open_line_feature_diff()
+check(
+  vim.wait(3000, function() return opened_command ~= nil end, 10),
+  "<leader>gm action should resolve the repository and line asynchronously"
+)
 vim.cmd.lcd(original_cwd)
 actions.open_command = original_open_command
 local line_session = highlights._test.session(line_view)
-check(opened_command == "DiffviewOpen " .. feature_commit .. "^!", "<leader>gm action should preserve the single-commit comparison")
+check(
+  opened_command == "DiffviewOpen " .. feature_commit .. "^!",
+  "<leader>gm action should preserve the single-commit comparison"
+)
 check(
   line_session and line_session.base_ref == feature_commit .. "^" and line_session.base_mode == "revision",
   "<leader>gm should highlight from the selected commit's exact parent"
 )
 local feature_parent = run({ "rev-parse", feature_commit .. "^" }, repo)
-check(vim.wait(3000, function()
-  local active = highlights._test.session(line_view)
-  return active and active.base == feature_parent
-end, 10), "<leader>gm should resolve the exact first-parent commit")
+check(
+  vim.wait(3000, function()
+    local active = highlights._test.session(line_view)
+    return active and active.base == feature_parent
+  end, 10),
+  "<leader>gm should resolve the exact first-parent commit"
+)
 local line_toggled, line_hidden = highlights.toggle_buffer(review_buf)
 check(line_toggled and line_hidden, "the source-buffer highlight toggle should also work for <leader>gm")
-check(#marks(review_buf, line_session.namespace) == 0, "<leader>gm source highlights should be hideable without closing Diffview")
+check(
+  #marks(review_buf, line_session.namespace) == 0,
+  "<leader>gm source highlights should be hideable without closing Diffview"
+)
 local line_shown, line_visible = highlights.toggle_buffer(review_buf)
 check(line_shown and not line_visible, "the <leader>gm source highlight should be showable again")
-check(vim.wait(3000, function()
-  return has_group(review_buf, line_session.namespace, "DiffChange", 1)
-end, 10), "<leader>gm source highlights should render again after toggling on")
+check(
+  vim.wait(3000, function() return has_group(review_buf, line_session.namespace, "DiffChange", 1) end, 10),
+  "<leader>gm source highlights should render again after toggling on"
+)
 check(highlights.stop(line_view), "the <leader>gm highlight session should be stoppable")
 
 local stale_view = make_view()
@@ -279,11 +328,13 @@ local parsed = highlights._test.parse_rename_map("R100\0old name\0new name\0M\0p
 check(parsed["new name"] == "old name", "NUL-delimited rename metadata should preserve old paths")
 
 if #failures > 0 then
-  io.stderr:write(("Diffview review highlight test failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Diffview review highlight test failed (%d/%d):\n- %s\n"):format(
+      #failures,
+      assertions,
+      table.concat(failures, "\n- ")
+    )
+  )
   vim.cmd("cquit 1")
 end
 

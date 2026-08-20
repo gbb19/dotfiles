@@ -62,7 +62,10 @@ local ok, err = xpcall(function()
 
   local reopened, reopen_error
   reopened, reopen_error, reopened_primary = tabs.open(primary_root, primary_root, { dashboard = false })
-  check(reopened and reopened_primary ~= nil, "primary should reopen from its retained identity: " .. tostring(reopen_error))
+  check(
+    reopened and reopened_primary ~= nil,
+    "primary should reopen from its retained identity: " .. tostring(reopen_error)
+  )
   local restored, restore_error = session.restore({ quiet = true })
   check(restored, "reopened primary should restore its saved session: " .. tostring(restore_error))
   check(vim.api.nvim_buf_get_name(0) == primary_file, "reopened primary should recover its saved active buffer")

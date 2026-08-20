@@ -2,9 +2,7 @@
 
 local M = {}
 
-local function has_control_character(value)
-  return value:find("%c") ~= nil
-end
+local function has_control_character(value) return value:find("%c") ~= nil end
 
 local function create_file(suffix, contents)
   local path = vim.fs.joinpath(
@@ -19,9 +17,7 @@ local function create_file(suffix, contents)
     pcall(vim.uv.fs_unlink, path)
     return nil, nil, tostring(write_error)
   end
-  local function cleanup()
-    pcall(vim.uv.fs_unlink, path)
-  end
+  local function cleanup() pcall(vim.uv.fs_unlink, path) end
   return path, cleanup
 end
 
@@ -30,7 +26,9 @@ end
 ---@return function|nil cleanup
 ---@return string|nil error
 function M.postgres_passfile(password)
-  if has_control_character(password) then return nil, nil, "PostgreSQL password contains an unsupported control character" end
+  if has_control_character(password) then
+    return nil, nil, "PostgreSQL password contains an unsupported control character"
+  end
   local escaped = password:gsub("\\", "\\\\"):gsub(":", "\\:")
   return create_file(".pgpass", ("*:*:*:*:%s\n"):format(escaped))
 end
@@ -40,7 +38,9 @@ end
 ---@return function|nil cleanup
 ---@return string|nil error
 function M.mysql_option_file(password)
-  if has_control_character(password) then return nil, nil, "MySQL password contains an unsupported control character" end
+  if has_control_character(password) then
+    return nil, nil, "MySQL password contains an unsupported control character"
+  end
   local escaped = password:gsub("\\", "\\\\"):gsub('"', '\\"')
   return create_file(".cnf", ('[client]\npassword="%s"\n'):format(escaped))
 end

@@ -8,8 +8,7 @@ return {
   opt_in = true,
   lsp = {
     servers = { "tailwindcss" },
-    mason   = { "tailwindcss" },
+    mason = { "tailwindcss" },
   },
   formatters = {},
-  treesitter = { "css" },
 }

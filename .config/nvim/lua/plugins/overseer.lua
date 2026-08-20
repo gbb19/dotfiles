@@ -1,9 +1,7 @@
 -- Add overseer.nvim using built-in vim.pack
 if not require("core.workspace_security").require_trusted("Project tasks") then return end
 
-vim.pack.add({ "https://github.com/stevearc/overseer.nvim" })
-
-
+require("core.packages").add("overseer")
 
 -- Configure overseer
 local ok, overseer = pcall(require, "overseer")
@@ -48,11 +46,7 @@ if ok then
 
   -- Override Overseer's VS Code variable resolver for selectedText to prevent context loss
   local ok_vars, vscode_vars = pcall(require, "overseer.vscode.variables")
-  if ok_vars then
-    vscode_vars.get_selected_text = function()
-      return vim.g.overseer_selected_text or ""
-    end
-  end
+  if ok_vars then vscode_vars.get_selected_text = function() return vim.g.overseer_selected_text or "" end end
 end
 
 -- Keymaps are registered as lazy-loaders in lua/core/keymaps.lua

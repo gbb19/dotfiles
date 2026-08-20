@@ -1,9 +1,6 @@
 if not require("core.workspace_security").require_trusted("Tree-sitter") then return end
 
-vim.pack.add({
-  "https://github.com/nvim-treesitter/nvim-treesitter",
-  "https://github.com/nvim-treesitter/nvim-treesitter-textobjects",
-})
+require("core.packages").add("treesitter")
 
 local ts_ok, ts = pcall(require, "nvim-treesitter")
 if ts_ok then
@@ -40,14 +37,17 @@ if ts_ok then
       ["i,"] = "@parameter.inner",
     }
     for key, query in pairs(ts_maps) do
-      vim.keymap.set({ "x", "o" }, key, function()
-        select_ts(query, "textobjects")
-      end, { desc = "Select " .. query })
+      vim.keymap.set({ "x", "o" }, key, function() select_ts(query, "textobjects") end, { desc = "Select " .. query })
     end
 
     -- Explicit Move mappings
     local move_ts = require("nvim-treesitter-textobjects.move")
-    vim.keymap.set({ "n", "x", "o" }, "]m", function() move_ts.goto_next_start("@function.outer", "textobjects") end, { desc = "Next function start" })
+    vim.keymap.set(
+      { "n", "x", "o" },
+      "]m",
+      function() move_ts.goto_next_start("@function.outer", "textobjects") end,
+      { desc = "Next function start" }
+    )
     vim.keymap.set({ "n", "x", "o" }, "]c", function()
       if vim.wo.diff then
         vim.cmd.normal({ "]c", bang = true })
@@ -55,9 +55,24 @@ if ts_ok then
         move_ts.goto_next_start("@class.outer", "textobjects")
       end
     end, { desc = "Next diff hunk or class start" })
-    vim.keymap.set({ "n", "x", "o" }, "]M", function() move_ts.goto_next_end("@function.outer", "textobjects") end, { desc = "Next function end" })
-    vim.keymap.set({ "n", "x", "o" }, "]C", function() move_ts.goto_next_end("@class.outer", "textobjects") end, { desc = "Next class end" })
-    vim.keymap.set({ "n", "x", "o" }, "[m", function() move_ts.goto_previous_start("@function.outer", "textobjects") end, { desc = "Previous function start" })
+    vim.keymap.set(
+      { "n", "x", "o" },
+      "]M",
+      function() move_ts.goto_next_end("@function.outer", "textobjects") end,
+      { desc = "Next function end" }
+    )
+    vim.keymap.set(
+      { "n", "x", "o" },
+      "]C",
+      function() move_ts.goto_next_end("@class.outer", "textobjects") end,
+      { desc = "Next class end" }
+    )
+    vim.keymap.set(
+      { "n", "x", "o" },
+      "[m",
+      function() move_ts.goto_previous_start("@function.outer", "textobjects") end,
+      { desc = "Previous function start" }
+    )
     vim.keymap.set({ "n", "x", "o" }, "[c", function()
       if vim.wo.diff then
         vim.cmd.normal({ "[c", bang = true })
@@ -65,8 +80,18 @@ if ts_ok then
         move_ts.goto_previous_start("@class.outer", "textobjects")
       end
     end, { desc = "Previous diff hunk or class start" })
-    vim.keymap.set({ "n", "x", "o" }, "[M", function() move_ts.goto_previous_end("@function.outer", "textobjects") end, { desc = "Previous function end" })
-    vim.keymap.set({ "n", "x", "o" }, "[C", function() move_ts.goto_previous_end("@class.outer", "textobjects") end, { desc = "Previous class end" })
+    vim.keymap.set(
+      { "n", "x", "o" },
+      "[M",
+      function() move_ts.goto_previous_end("@function.outer", "textobjects") end,
+      { desc = "Previous function end" }
+    )
+    vim.keymap.set(
+      { "n", "x", "o" },
+      "[C",
+      function() move_ts.goto_previous_end("@class.outer", "textobjects") end,
+      { desc = "Previous class end" }
+    )
   end
 
   vim.api.nvim_create_autocmd("FileType", {

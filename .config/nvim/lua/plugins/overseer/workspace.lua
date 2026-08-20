@@ -27,9 +27,7 @@ end
 
 local function is_within(path, root)
   local relative = vim.fs.relpath(root, path)
-  return relative ~= nil
-    and relative ~= ".."
-    and not relative:match("^%.%.[/\\]")
+  return relative ~= nil and relative ~= ".." and not relative:match("^%.%.[/\\]")
 end
 
 ---@param start? string
@@ -62,9 +60,7 @@ end
 ---@param dir? string
 ---@param root string
 ---@return string?
-function M.get_tasks_file(cwd, dir, root)
-  return M.find_tasks_file(cwd, root) or M.find_tasks_file(dir, root)
-end
+function M.get_tasks_file(cwd, dir, root) return M.find_tasks_file(cwd, root) or M.find_tasks_file(dir, root) end
 
 ---@param cwd? string
 ---@param root string
@@ -97,9 +93,7 @@ function M.install(overseer, opts)
   if vs_util._dotfiles_workspace_root then return end
   vs_util._dotfiles_workspace_root = true
 
-  vs_util.get_tasks_file = function(cwd, dir)
-    return M.get_tasks_file(cwd, dir, root())
-  end
+  vs_util.get_tasks_file = function(cwd, dir) return M.get_tasks_file(cwd, dir, root()) end
 
   local original_precalculate = variables.precalculate_vars
   variables.precalculate_vars = function()
@@ -132,9 +126,7 @@ function M.install(overseer, opts)
     task_defn.cwd, escaped = M.task_cwd(task_defn.cwd, active_root)
     if escaped then
       vim.notify_once(
-        ("Overseer task cwd escaped the workspace; using %s instead"):format(
-          vim.fn.fnamemodify(active_root, ":~")
-        ),
+        ("Overseer task cwd escaped the workspace; using %s instead"):format(vim.fn.fnamemodify(active_root, ":~")),
         vim.log.levels.WARN,
         { title = "Workspace Tasks" }
       )

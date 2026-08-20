@@ -33,8 +33,7 @@ check(
 
 local terminal = require("plugins.snacks.terminal")
 check(
-  terminal.resolve_shell(function() return "C:\\Program Files\\Git\\bin\\zsh.exe" end, "pwsh.exe", true)
-    == "pwsh.exe",
+  terminal.resolve_shell(function() return "C:\\Program Files\\Git\\bin\\zsh.exe" end, "pwsh.exe", true) == "pwsh.exe",
   "Windows terminals should retain the configured native shell"
 )
 
@@ -52,10 +51,7 @@ check(
   close_test.windows_snapshot_state('{"Name":"node.exe","ChildCount":0}') == "active-child",
   "a direct non-shell terminal process should block close"
 )
-check(
-  close_test.windows_snapshot_state("invalid") == "inspection-unavailable",
-  "invalid CIM output should fail closed"
-)
+check(close_test.windows_snapshot_state("invalid") == "inspection-unavailable", "invalid CIM output should fail closed")
 
 local selected = require("core.git.feature")._test.last_common_ancestry_commit(
   { "merge-new", "merge-old" },
@@ -80,16 +76,31 @@ check(
   not session_test.normalized_path_within("C:/work/repository/a.lua", "C:/work/repo", true),
   "Windows workspace containment should reject sibling prefixes"
 )
-check(session_test.paths_equal("C:\\Work\\Repo", "c:/work/repo", true), "Windows root identity should normalize case and separators")
-check(not session_test.safe_relative("\\Windows\\system.ini", true), "rooted Windows paths should be rejected from session JSON")
-check(not session_test.safe_relative("C:relative.lua", true), "drive-relative Windows paths should be rejected from session JSON")
-check(not session_test.safe_relative("file.lua:stream", true), "NTFS alternate streams should be rejected from session JSON")
-check(session_test.safe_relative("packages/app/init.lua", true), "ordinary relative workspace paths should remain valid")
+check(
+  session_test.paths_equal("C:\\Work\\Repo", "c:/work/repo", true),
+  "Windows root identity should normalize case and separators"
+)
+check(
+  not session_test.safe_relative("\\Windows\\system.ini", true),
+  "rooted Windows paths should be rejected from session JSON"
+)
+check(
+  not session_test.safe_relative("C:relative.lua", true),
+  "drive-relative Windows paths should be rejected from session JSON"
+)
+check(
+  not session_test.safe_relative("file.lua:stream", true),
+  "NTFS alternate streams should be rejected from session JSON"
+)
+check(
+  session_test.safe_relative("packages/app/init.lua", true),
+  "ordinary relative workspace paths should remain valid"
+)
 
 if vim.fn.has("win32") == 1 then
   local terminal_buf = vim.api.nvim_create_buf(true, false)
   vim.api.nvim_set_current_buf(terminal_buf)
-  local job = vim.fn.termopen(vim.o.shell)
+  local job = vim.fn.jobstart(vim.o.shell, { term = true })
   check(job > 0, "native Windows integration should start the configured shell")
 
   local state = "inspection-unavailable"
@@ -105,11 +116,13 @@ if vim.fn.has("win32") == 1 then
 end
 
 if #failures > 0 then
-  io.stderr:write(("Native Windows regression test failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Native Windows regression test failed (%d/%d):\n- %s\n"):format(
+      #failures,
+      assertions,
+      table.concat(failures, "\n- ")
+    )
+  )
   vim.cmd("cquit 1")
 end
 

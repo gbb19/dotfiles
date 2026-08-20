@@ -15,9 +15,7 @@ end
 
 --- Return platform-aware options for the Snacks files source.
 --- @return table
-function M.source_config()
-  return source_config(vim.fn.has("win32") == 1, vim.fn.executable)
-end
+function M.source_config() return source_config(vim.fn.has("win32") == 1, vim.fn.executable) end
 
 --- Register file-related Snacks picker mappings.
 --- @param opts { ensure_unfixed_window: function, picker_resume: table }

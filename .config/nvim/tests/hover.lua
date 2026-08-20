@@ -94,8 +94,6 @@ esc.callback()
 check(vim.v.hlsearch == 0, "Esc should still clear search highlighting when no hover is open")
 vim.bo[source_buf].modified = false
 
-if #failures > 0 then
-  error(table.concat(failures, "\n"))
-end
+if #failures > 0 then error(table.concat(failures, "\n")) end
 
 print(("Hover tests passed: %d assertions"):format(assertions))

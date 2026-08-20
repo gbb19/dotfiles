@@ -3,7 +3,7 @@
 local search = require("core.graphql_search")
 local notify = require("core.notify")
 local bufnr = vim.api.nvim_get_current_buf()
-local opts = { buffer = bufnr, silent = true }
+local opts = { buf = bufnr, silent = true }
 
 local lsp_method_map = {
   definition = "textDocument/definition",
@@ -15,9 +15,7 @@ local function lsp_supports(method)
   local lsp_method = lsp_method_map[method] or method
   local clients = vim.lsp.get_clients({ bufnr = bufnr })
   for _, client in ipairs(clients) do
-    if client.supports_method(lsp_method, bufnr) then
-      return true
-    end
+    if client.supports_method(lsp_method, bufnr) then return true end
   end
   return false
 end
@@ -107,16 +105,9 @@ end
 vim.keymap.set("n", "gd", function()
   local cword = vim.fn.expand("<cword>")
   if cword == "" then return end
-  run_search(
-    search.definition_pattern(cword),
-    { glob = "*.graphql" },
-    "GraphQL Definition: " .. cword,
-    function()
-      if not lsp_fallback("definition") then
-        notify.notify("no_source_def")
-      end
-    end
-  )
+  run_search(search.definition_pattern(cword), { glob = "*.graphql" }, "GraphQL Definition: " .. cword, function()
+    if not lsp_fallback("definition") then notify.notify("no_source_def") end
+  end)
 end, vim.tbl_extend("force", opts, { desc = "Go to GraphQL Definition" }))
 
 vim.keymap.set("n", "gr", function()
@@ -127,9 +118,7 @@ vim.keymap.set("n", "gr", function()
     { literal = true, word = true, glob = "*.graphql" },
     "GraphQL References: " .. cword,
     function()
-      if not lsp_fallback("references") then
-        notify.notify("no_source_def")
-      end
+      if not lsp_fallback("references") then notify.notify("no_source_def") end
     end
   )
 end, vim.tbl_extend("force", opts, { desc = "Find GraphQL References" }))
@@ -143,7 +132,8 @@ vim.keymap.set("n", "K", function()
     pattern = search.definition_pattern(cword),
     glob = "*.graphql",
   }, function(items, error)
-    if not vim.api.nvim_buf_is_valid(bufnr)
+    if
+      not vim.api.nvim_buf_is_valid(bufnr)
       or vim.api.nvim_get_current_buf() ~= bufnr
       or not vim.deep_equal(vim.api.nvim_win_get_cursor(0), source_cursor)
     then
@@ -155,7 +145,8 @@ vim.keymap.set("n", "K", function()
     end
     local item = items[1]
     search.read_file_async(item.filename, function(content)
-      if not vim.api.nvim_buf_is_valid(bufnr)
+      if
+        not vim.api.nvim_buf_is_valid(bufnr)
         or vim.api.nvim_get_current_buf() ~= bufnr
         or not vim.deep_equal(vim.api.nvim_win_get_cursor(0), source_cursor)
       then

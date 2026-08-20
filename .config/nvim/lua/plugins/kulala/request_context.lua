@@ -13,8 +13,7 @@ end
 local function identity(request, source_buf)
   request = type(request) == "table" and request or {}
   source_buf = source_buf or vim.api.nvim_get_current_buf()
-  local source_path = vim.api.nvim_buf_is_valid(source_buf)
-      and normalize_path(vim.api.nvim_buf_get_name(source_buf))
+  local source_path = vim.api.nvim_buf_is_valid(source_buf) and normalize_path(vim.api.nvim_buf_get_name(source_buf))
     or ""
   local request_path = normalize_path(request.file)
   if request_path == "" then request_path = source_path end

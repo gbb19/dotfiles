@@ -1,6 +1,6 @@
 -- lua/plugins/surround.lua
 -- Add nvim-surround using built-in vim.pack
-vim.pack.add({ "https://github.com/kylechui/nvim-surround" })
+require("core.packages").add("surround")
 
 local ok, surround = pcall(require, "nvim-surround")
 if ok then

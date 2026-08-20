@@ -3,9 +3,7 @@
 local M = {}
 
 local function run_export_async(db_url, is_json, query, action_title, execution)
-  if type(db_url) == "table" then
-    db_url = db_url.url or db_url[1]
-  end
+  if type(db_url) == "table" then db_url = db_url.url or db_url[1] end
   local db = require("plugins.database.db")
   local bufnr = execution and execution.bufnr or vim.api.nvim_get_current_buf()
   if not db_url or db_url == "" then
@@ -29,8 +27,8 @@ local function run_export_async(db_url, is_json, query, action_title, execution)
   local ok, fidget_progress = pcall(require, "fidget.progress")
   if ok then
     handle = fidget_progress.handle.create({
-      title      = string.format("DB [%s]", label),
-      message    = action_title or "Processing...",
+      title = string.format("DB [%s]", label),
+      message = action_title or "Processing...",
       lsp_client = { name = "Database" },
     })
   end
@@ -38,7 +36,9 @@ local function run_export_async(db_url, is_json, query, action_title, execution)
   local function finish(message)
     if not handle then return end
     handle.message = message
-    vim.defer_fn(function() pcall(function() handle:finish() end) end, 1500)
+    vim.defer_fn(function()
+      pcall(function() handle:finish() end)
+    end, 1500)
   end
 
   local format = adapter == "mysql" and "machine" or "csv"
@@ -77,8 +77,7 @@ local function run_export_async(db_url, is_json, query, action_title, execution)
     end
 
     local delimited = require("plugins.database.delimited")
-    local rows = adapter == "mysql"
-        and delimited.parse_mysql_tsv(result.stdout or "")
+    local rows = adapter == "mysql" and delimited.parse_mysql_tsv(result.stdout or "")
       or delimited.parse_csv(result.stdout or "")
     if #rows == 0 then
       finish("Done: no rows")
@@ -105,9 +104,7 @@ function M.copy_block_as_csv(get_sql_block)
 
   local mode = vim.fn.mode()
   local is_visual = mode:match("[vV\16]") ~= nil
-  if is_visual then
-    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<ESC>", true, false, true), "x", false)
-  end
+  if is_visual then vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<ESC>", true, false, true), "x", false) end
 
   local lines
   if is_visual then
@@ -121,9 +118,12 @@ function M.copy_block_as_csv(get_sql_block)
 
   local query = table.concat(lines, "\n")
 
-  require("plugins.database.safety").confirm(bufnr, db_url, "Copy CSV results", function()
-    run_export_async(db_url, false, query, "Exporting CSV...", execution)
-  end)
+  require("plugins.database.safety").confirm(
+    bufnr,
+    db_url,
+    "Copy CSV results",
+    function() run_export_async(db_url, false, query, "Exporting CSV...", execution) end
+  )
 end
 
 --- Copy SQL results directly to clipboard as formatted JSON.
@@ -135,9 +135,7 @@ function M.copy_block_as_json(get_sql_block)
 
   local mode = vim.fn.mode()
   local is_visual = mode:match("[vV\16]") ~= nil
-  if is_visual then
-    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<ESC>", true, false, true), "x", false)
-  end
+  if is_visual then vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<ESC>", true, false, true), "x", false) end
 
   local lines
   if is_visual then
@@ -151,9 +149,12 @@ function M.copy_block_as_json(get_sql_block)
 
   local query = table.concat(lines, "\n")
 
-  require("plugins.database.safety").confirm(bufnr, db_url, "Copy JSON results", function()
-    run_export_async(db_url, true, query, "Exporting JSON...", execution)
-  end)
+  require("plugins.database.safety").confirm(
+    bufnr,
+    db_url,
+    "Copy JSON results",
+    function() run_export_async(db_url, true, query, "Exporting JSON...", execution) end
+  )
 end
 
 local function format_sql_value(value, empty_is_null)
@@ -202,9 +203,7 @@ end
 
 local function format_csv_field(value)
   if not value then return "" end
-  if value:match('[",\n\r]') then
-    return '"' .. value:gsub('"', '""') .. '"'
-  end
+  if value:match('[",\n\r]') then return '"' .. value:gsub('"', '""') .. '"' end
   return value
 end
 
@@ -236,7 +235,9 @@ end
 --- @return string
 function M.build_json(column_names, rows)
   local tabular = { column_names }
-  for _, row in ipairs(rows) do tabular[#tabular + 1] = row end
+  for _, row in ipairs(rows) do
+    tabular[#tabular + 1] = row
+  end
   return require("plugins.database.delimited").to_json(tabular)
 end
 

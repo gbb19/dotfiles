@@ -6,7 +6,7 @@
 return {
   lsp = {
     servers = { "lua_ls" },
-    mason   = { "lua_ls" },
+    mason = { "lua_ls" },
   },
   formatters = {
     lua = { "stylua" },

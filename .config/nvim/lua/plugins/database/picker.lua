@@ -14,9 +14,7 @@ local function connection_generation(bufnr)
   local value = vim.b[bufnr].db_connection_generation
   if value == nil then
     local ok, db = pcall(require, "plugins.database.db")
-    if ok and type(db.connection_generation) == "function" then
-      value = db.connection_generation(bufnr)
-    end
+    if ok and type(db.connection_generation) == "function" then value = db.connection_generation(bufnr) end
   end
   return tonumber(value) or 0
 end
@@ -48,7 +46,8 @@ local function source_is_current(source)
   if vim.api.nvim_win_get_buf(source.win) ~= source.buf then return false end
   local current = connection_url(source.buf)
   if current ~= source.db_url then return false end
-  if vim.b[source.buf].db_profile ~= source.profile
+  if
+    vim.b[source.buf].db_profile ~= source.profile
     or vim.b[source.buf].db_service ~= source.service
     or vim.b[source.buf].db_file_path ~= source.db_file
   then
@@ -69,10 +68,7 @@ local function source_insert_position(source)
     -- captured source buffer explicitly.  SQL identifiers are usually ASCII,
     -- but advance over a complete UTF-8 codepoint when the cursor is not.
     local first = line:byte(col + 1)
-    local width = (not first or first < 0x80) and 1
-      or (first < 0xE0 and 2)
-      or (first < 0xF0 and 3)
-      or 4
+    local width = (not first or first < 0x80) and 1 or (first < 0xE0 and 2) or (first < 0xF0 and 3) or 4
     col = math.min(#line, col + width)
   end
   return position[1], col
@@ -89,12 +85,24 @@ local function is_internal_table(schema, name)
   local n = (name or ""):lower()
 
   -- Filter system & internal schemas
-  if s:find("pg_catalog") or s:find("information_schema") or s:find("pgagent") or s:find("timescale") or s:find("^_%w+") then
+  if
+    s:find("pg_catalog")
+    or s:find("information_schema")
+    or s:find("pgagent")
+    or s:find("timescale")
+    or s:find("^_%w+")
+  then
     return true
   end
 
   -- Filter system & internal tables (Timescale chunks, columnstore, sqlite internal, pg internal)
-  if n:find("^_timescaledb") or n:find("columnstore") or n:find("compressed") or n:find("^sqlite_") or n:find("^pg_") then
+  if
+    n:find("^_timescaledb")
+    or n:find("columnstore")
+    or n:find("compressed")
+    or n:find("^sqlite_")
+    or n:find("^pg_")
+  then
     return true
   end
 
@@ -103,7 +111,9 @@ end
 
 local function start_progress(db_url, bufnr)
   local ok, progress = pcall(require, "fidget.progress")
-  if not ok then return function() end end
+  if not ok then
+    return function() end
+  end
   local shared = require("plugins.database.shared")
   local service = vim.b[bufnr].db_service or ""
   local label = service ~= "" and service or shared.get_service_name(db_url, vim.b[bufnr].db_profile)
@@ -117,7 +127,9 @@ local function start_progress(db_url, bufnr)
     if finished or not handle then return end
     finished = true
     handle.message = message
-    vim.defer_fn(function() pcall(function() handle:finish() end) end, 1200)
+    vim.defer_fn(function()
+      pcall(function() handle:finish() end)
+    end, 1200)
   end
 end
 
@@ -140,7 +152,7 @@ function M.browse_tables(opts)
   opts = opts or {}
   local is_view_only = opts.view_only ~= false -- Default to View-Only inspection unless explicitly false
 
-  local bufnr  = vim.api.nvim_get_current_buf()
+  local bufnr = vim.api.nvim_get_current_buf()
   local source_win = vim.api.nvim_get_current_win()
   local db_url = connection_url(bufnr)
   if not db_url or db_url == "" then
@@ -215,7 +227,8 @@ function M.browse_tables(opts)
       if preview_closed or preview_loading or not preview_pending then return end
       local request = preview_pending
       preview_pending = nil
-      if request.generation ~= preview_generation
+      if
+        request.generation ~= preview_generation
         or not source_is_current(source)
         or not vim.api.nvim_buf_is_valid(request.buf)
       then
@@ -230,7 +243,8 @@ function M.browse_tables(opts)
         preview_loading = false
         preview_active_buf = nil
 
-        if not preview_closed
+        if
+          not preview_closed
           and request.generation == preview_generation
           and source_is_current(source)
           and vim.api.nvim_buf_is_valid(request.buf)
@@ -247,9 +261,7 @@ function M.browse_tables(opts)
           end
         end
 
-        if not preview_closed and preview_pending then
-          vim.defer_fn(load_pending_preview, 0)
-        end
+        if not preview_closed and preview_pending then vim.defer_fn(load_pending_preview, 0) end
       end)
     end
 
@@ -279,9 +291,7 @@ function M.browse_tables(opts)
         render_preview(p_bufnr, { "-- Loading columns for " .. tbl .. "..." })
 
         vim.defer_fn(function()
-          if not preview_closed and generation == preview_generation then
-            load_pending_preview()
-          end
+          if not preview_closed and generation == preview_generation then load_pending_preview() end
         end, 100)
       end,
       confirm = function(picker, item)
@@ -326,9 +336,7 @@ function M.browse_tables(opts)
 end
 
 --- View-only inspection mode (shortcut)
-function M.inspect_tables()
-  M.browse_tables({ view_only = true })
-end
+function M.inspect_tables() M.browse_tables({ view_only = true }) end
 
 M._test = {
   capture_source = capture_source,

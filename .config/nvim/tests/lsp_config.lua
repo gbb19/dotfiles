@@ -37,12 +37,12 @@ local picker_methods = {
 local original_picker_methods = {}
 for wrapper, method in pairs(picker_methods) do
   original_picker_methods[method] = Snacks.picker[method]
-  Snacks.picker[method] = function(opts)
-    picker_calls[wrapper] = opts
-  end
+  Snacks.picker[method] = function(opts) picker_calls[wrapper] = opts end
   lsp_picker[wrapper]()
 end
-for _, method in pairs(picker_methods) do Snacks.picker[method] = original_picker_methods[method] end
+for _, method in pairs(picker_methods) do
+  Snacks.picker[method] = original_picker_methods[method]
+end
 
 local original_columns = vim.o.columns
 vim.o.columns = 160
@@ -75,12 +75,8 @@ local formatted_location = picker_format.fixed_location_file({
 Snacks.picker.format.file = original_file_format
 formatted_location = Snacks.picker.highlight.resolve(formatted_location, 160)
 local formatted_text, formatted_marks = Snacks.picker.highlight.to_text(formatted_location)
-local range_mark = vim.iter(formatted_marks):find(function(part)
-  return part.hl_group == "SnacksPickerMatch"
-end)
-local syntax_mark = vim.iter(formatted_marks):find(function(part)
-  return part.hl_group == "@keyword.lua"
-end)
+local range_mark = vim.iter(formatted_marks):find(function(part) return part.hl_group == "SnacksPickerMatch" end)
+local syntax_mark = vim.iter(formatted_marks):find(function(part) return part.hl_group == "@keyword.lua" end)
 check(
   range_mark and formatted_text:sub(range_mark.col + 1, range_mark.end_col) == "target",
   "LSP picker rows should highlight only the source range"
@@ -160,6 +156,16 @@ for _, server in ipairs(languages.lsp_servers) do
   check(vim.lsp.config[server] ~= nil, "LSP server config missing: " .. server)
 end
 
+local lua_ls_settings = require("plugins.lsp.servers.lua_ls").settings.Lua
+check(lua_ls_settings.runtime.version == "LuaJIT", "LuaLS should use the LuaJIT runtime")
+check(lua_ls_settings.workspace.checkThirdParty == false, "LuaLS should disable third-party workspace checks")
+check(lua_ls_settings.telemetry.enable == false, "LuaLS telemetry should remain disabled")
+check(lua_ls_settings.hint.enable == true, "LuaLS inlay hints should remain enabled")
+check(
+  not (lua_ls_settings.diagnostics and lua_ls_settings.diagnostics.globals),
+  "LuaLS should rely on Neovim runtime types instead of a hard-coded vim diagnostic"
+)
+
 local vtsls_settings = require("plugins.lsp.servers.vtsls").settings
 for _, language in ipairs({ "typescript", "javascript" }) do
   local hints = vtsls_settings[language].inlayHints
@@ -220,10 +226,7 @@ vim.api.nvim_buf_delete(real_buf, { force = true })
 
 local mason_map = require("mason-lspconfig.mappings").get_mason_map()
 for _, server in ipairs(languages.mason_servers) do
-  check(
-    mason_map.lspconfig_to_package[server] ~= nil,
-    "Mason server must use an lspconfig name: " .. server
-  )
+  check(mason_map.lspconfig_to_package[server] ~= nil, "Mason server must use an lspconfig name: " .. server)
 end
 
 local completion = require("plugins.lsp.completion")
@@ -245,10 +248,7 @@ check(
   blink_config.sources.providers.kulala_graphql.module == "plugins.kulala.completion",
   "Blink should load the local Kulala GraphQL completion provider"
 )
-check(
-  blink_config.sources.providers.kulala_graphql.async == true,
-  "Kulala GraphQL completion should be declared async"
-)
+check(blink_config.sources.providers.kulala_graphql.async == true, "Kulala GraphQL completion should be declared async")
 local http_completion_buf = vim.api.nvim_create_buf(false, true)
 vim.bo[http_completion_buf].filetype = "http"
 vim.api.nvim_set_current_buf(http_completion_buf)
@@ -256,24 +256,15 @@ check(
   blink_config.sources.providers.lsp.async({ bufnr = http_completion_buf }),
   "Kulala's HTTP LSP completion should bypass Blink's synchronous timeout"
 )
-check(
-  not blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
-    { source_id = "lsp", client_name = "kulala-core-lsp" },
-  }),
-  "HTTP completion should remain manual unless triggered with Ctrl-Space"
-)
-check(
-  not blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
-    { source_id = "kulala_graphql" },
-  }),
-  "Kulala GraphQL completion should remain manual unless triggered with Ctrl-Space"
-)
-check(
-  not blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
-    { source_id = "buffer" },
-  }),
-  "ordinary buffer words should not auto-open the HTTP completion menu"
-)
+check(not blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
+  { source_id = "lsp", client_name = "kulala-core-lsp" },
+}), "HTTP completion should remain manual unless triggered with Ctrl-Space")
+check(not blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
+  { source_id = "kulala_graphql" },
+}), "Kulala GraphQL completion should remain manual unless triggered with Ctrl-Space")
+check(not blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
+  { source_id = "buffer" },
+}), "ordinary buffer words should not auto-open the HTTP completion menu")
 local lua_completion_buf = vim.api.nvim_create_buf(false, true)
 vim.bo[lua_completion_buf].filetype = "lua"
 vim.api.nvim_set_current_buf(lua_completion_buf)
@@ -281,12 +272,9 @@ check(
   not blink_config.sources.providers.lsp.async({ bufnr = lua_completion_buf }),
   "non-Kulala LSP completion should retain Blink's normal synchronous policy"
 )
-check(
-  not blink_config.completion.menu.auto_show({ bufnr = lua_completion_buf }, {
-    { source_id = "lsp", client_name = "lua_ls" },
-  }),
-  "completion should remain manual outside HTTP/REST buffers"
-)
+check(not blink_config.completion.menu.auto_show({ bufnr = lua_completion_buf }, {
+  { source_id = "lsp", client_name = "lua_ls" },
+}), "completion should remain manual outside HTTP/REST buffers")
 vim.api.nvim_buf_delete(http_completion_buf, { force = true })
 vim.api.nvim_buf_delete(lua_completion_buf, { force = true })
 
@@ -356,10 +344,7 @@ local select_tick = vim.b[select_buf].changedtick
 check(completion.get_sql_context_cached() == "column", "SELECT context should prioritize columns")
 
 local from_buf = sql_buffer("FROM users")
-check(
-  vim.b[from_buf].changedtick == select_tick,
-  "SQL cache regression fixture requires matching changedtick values"
-)
+check(vim.b[from_buf].changedtick == select_tick, "SQL cache regression fixture requires matching changedtick values")
 check(
   completion.get_sql_context_cached() == "table",
   "SQL context cache leaked across buffers with matching cursor and changedtick"
@@ -373,11 +358,9 @@ vim.api.nvim_buf_delete(select_buf, { force = true })
 vim.api.nvim_buf_delete(from_buf, { force = true })
 
 if #failures > 0 then
-  io.stderr:write(("LSP characterization failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("LSP characterization failed (%d/%d):\n- %s\n"):format(#failures, assertions, table.concat(failures, "\n- "))
+  )
   vim.cmd("cquit 1")
 end
 

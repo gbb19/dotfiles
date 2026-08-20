@@ -24,12 +24,7 @@ function M.start()
 
   pcall(require, "plugins.fidget")
   local ok, fidget_progress = pcall(require, "fidget.progress")
-  if not ok
-    or not fidget_progress.handle
-    or type(fidget_progress.handle.create) ~= "function"
-  then
-    return nil
-  end
+  if not ok or not fidget_progress.handle or type(fidget_progress.handle.create) ~= "function" then return nil end
 
   local created, handle = pcall(fidget_progress.handle.create, {
     title = "Diffview",
@@ -63,9 +58,7 @@ function M.attach(view)
         local ok, value = pcall(files.len, files)
         if ok then count = value end
       end
-      vim.schedule(function()
-        M.finish(record, count and ("Ready · %d files"):format(count) or "Ready")
-      end)
+      vim.schedule(function() M.finish(record, count and ("Ready · %d files"):format(count) or "Ready") end)
     end)
     view.emitter:once("view_closed", function()
       vim.schedule(function() M.finish(record, "Closed") end)

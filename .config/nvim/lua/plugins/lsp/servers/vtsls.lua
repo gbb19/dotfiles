@@ -5,12 +5,12 @@ M.settings = {
   typescript = {
     updateImportsOnFileMove = { enabled = "always" },
     inlayHints = {
-      parameterNames             = { enabled = "all", suppressWhenArgumentMatchesName = false },
-      parameterTypes             = { enabled = true },
-      variableTypes              = { enabled = true, suppressWhenTypeMatchesName = false },
-      propertyDeclarationTypes   = { enabled = true },
-      functionLikeReturnTypes    = { enabled = true },
-      enumMemberValues           = { enabled = true },
+      parameterNames = { enabled = "all", suppressWhenArgumentMatchesName = false },
+      parameterTypes = { enabled = true },
+      variableTypes = { enabled = true, suppressWhenTypeMatchesName = false },
+      propertyDeclarationTypes = { enabled = true },
+      functionLikeReturnTypes = { enabled = true },
+      enumMemberValues = { enabled = true },
     },
     preferences = {
       -- Exclude compiled dist/bundle files from auto-import suggestions
@@ -27,11 +27,11 @@ M.settings = {
   javascript = {
     updateImportsOnFileMove = { enabled = "always" },
     inlayHints = {
-      parameterNames             = { enabled = "all", suppressWhenArgumentMatchesName = false },
-      parameterTypes             = { enabled = true },
-      variableTypes              = { enabled = true, suppressWhenTypeMatchesName = false },
-      propertyDeclarationTypes   = { enabled = true },
-      functionLikeReturnTypes    = { enabled = true },
+      parameterNames = { enabled = "all", suppressWhenArgumentMatchesName = false },
+      parameterTypes = { enabled = true },
+      variableTypes = { enabled = true, suppressWhenTypeMatchesName = false },
+      propertyDeclarationTypes = { enabled = true },
+      functionLikeReturnTypes = { enabled = true },
     },
     preferences = {
       -- Exclude compiled dist/bundle files from auto-import suggestions
@@ -64,8 +64,8 @@ function M.rename_file(client, bufnr)
       arguments = {
         {
           files = {
-            { sourceUri = source_uri, targetUri = target_uri }
-          }
+            { sourceUri = source_uri, targetUri = target_uri },
+          },
         },
       },
     }, function(err, result)
@@ -73,7 +73,8 @@ function M.rename_file(client, bufnr)
         utils.notify("error_file_rename", err)
         return
       end
-      if not vim.api.nvim_buf_is_valid(bufnr)
+      if
+        not vim.api.nvim_buf_is_valid(bufnr)
         or vim.fs.normalize(vim.api.nvim_buf_get_name(bufnr)) ~= vim.fs.normalize(source)
       then
         utils.notify("error_file_rename", "The source buffer changed before rename completed")
@@ -81,9 +82,7 @@ function M.rename_file(client, bufnr)
       end
       -- Ensure target directory exists before renaming
       local target_dir = vim.fn.fnamemodify(target, ":h")
-      if vim.fn.isdirectory(target_dir) == 0 then
-        vim.fn.mkdir(target_dir, "p")
-      end
+      if vim.fn.isdirectory(target_dir) == 0 then vim.fn.mkdir(target_dir, "p") end
 
       -- Move the physical file and source buffer as one transaction.  The
       -- helper preserves unsaved text/modified state and rolls both names
@@ -94,9 +93,7 @@ function M.rename_file(client, bufnr)
         after_rename = function()
           if not result then return end
           local applied, apply_result, apply_error = pcall(vim.lsp.util.apply_workspace_edit, result, "utf-8")
-          if not applied or apply_result == false then
-            error(apply_error or "workspace edit was rejected")
-          end
+          if not applied or apply_result == false then error(apply_error or "workspace edit was rejected") end
         end,
       })
       if ok then
@@ -110,7 +107,7 @@ end
 
 -- Custom attach handler for TypeScript/JavaScript specific keymaps
 function M.on_attach(client, bufnr)
-  local opts = { buffer = bufnr }
+  local opts = { buf = bufnr }
 
   -- 1. Organize Imports
   vim.keymap.set("n", "<leader>co", function()
@@ -149,8 +146,12 @@ function M.on_attach(client, bufnr)
   end, vim.tbl_extend("force", opts, { desc = "Go to Source Definition" }))
 
   -- 4. Rename File (renames file physically on disk and updates its workspace imports automatically)
-  vim.keymap.set("n", "<leader>cR", function() M.rename_file(client, bufnr) end,
-    vim.tbl_extend("force", opts, { desc = "Rename File & Update Imports" }))
+  vim.keymap.set(
+    "n",
+    "<leader>cR",
+    function() M.rename_file(client, bufnr) end,
+    vim.tbl_extend("force", opts, { desc = "Rename File & Update Imports" })
+  )
 end
 
 return M

@@ -38,8 +38,7 @@ vim.opt.clipboard = "unnamedplus"
 -- do not provide. Use the terminal's paste key instead (Cmd/Ctrl-V or
 -- Ctrl-Shift-V). Set NVIM_OSC52_PASTE=1 only when the terminal supports reads.
 -- Set NVIM_FORCE_OSC52=1 for container runtimes without standard marker files.
-local is_container = vim.uv.fs_stat("/.dockerenv") ~= nil
-  or vim.uv.fs_stat("/run/.containerenv") ~= nil
+local is_container = vim.uv.fs_stat("/.dockerenv") ~= nil or vim.uv.fs_stat("/run/.containerenv") ~= nil
 local use_osc52 = vim.env.SSH_TTY ~= nil
   or vim.env.SSH_CONNECTION ~= nil
   or is_container
@@ -77,18 +76,17 @@ vim.opt.signcolumn = "yes"
 vim.opt.cmdheight = 0
 vim.opt.timeoutlen = 300
 vim.opt.cursorline = true -- Highlight the current line
-vim.opt.pumheight = 10    -- Limit completion menu to 10 items max
+vim.opt.pumheight = 10 -- Limit completion menu to 10 items max
 -- Native exrc prompting is replaced by core.project_config's review popup.
 vim.opt.exrc = false
-vim.opt.undofile = true   -- Persist undo history across sessions (stored in ~/.local/state/nvim/undo/)
+vim.opt.undofile = true -- Persist undo history across sessions (stored in ~/.local/state/nvim/undo/)
 -- Terminals are transient processes. Serializing them can leave a session with
 -- `setlocal buftype=terminal`, which fails when the original shell cannot be
 -- recreated (commonly after resuming a worktree in another container).
 vim.opt.sessionoptions = "blank,buffers,curdir,folds,help,tabpages,winsize,winpos,localoptions,globals"
-vim.opt.autoread = true   -- Automatically reload files changed on disk
+vim.opt.autoread = true -- Automatically reload files changed on disk
 -- vim.opt.spell     = true
 -- vim.opt.spelllang = { "en" }
-
 
 -- Disable legacy system providers (increases startup speed and cleans checkhealth)
 vim.g.loaded_node_provider = 0

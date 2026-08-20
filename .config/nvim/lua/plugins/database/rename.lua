@@ -21,7 +21,7 @@ end
 
 function M.setup(bufnr)
   vim.keymap.set("n", "<leader>br", M.rename_current_result, {
-    buffer = bufnr,
+    buf = bufnr,
     desc = "Rename Result",
   })
 end

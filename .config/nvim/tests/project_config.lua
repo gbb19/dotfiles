@@ -137,7 +137,10 @@ local ok, err = xpcall(function()
     notify = function() end,
   })
   keymap(buf, "t").callback()
-  check(vim.wait(1000, function() return native_restart end, 10), "native trust API should accept reviewed scratch bytes")
+  check(
+    vim.wait(1000, function() return native_restart end, 10),
+    "native trust API should accept reviewed scratch bytes"
+  )
   check(project_config.classify(config_path) == "allowed", "native trust database should match reviewed content")
 
   win, buf = project_config.review(config_path, { notify = function() end })

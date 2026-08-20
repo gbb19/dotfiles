@@ -4,14 +4,10 @@ local M = {}
 local state = require("plugins.database.state")
 local pane_owner_by_win = {}
 
-local function results()
-  return require("plugins.database.results")
-end
+local function results() return require("plugins.database.results") end
 
 local function is_result_window(win)
-  return win
-    and vim.api.nvim_win_is_valid(win)
-    and results().is_result_buffer(vim.api.nvim_win_get_buf(win))
+  return win and vim.api.nvim_win_is_valid(win) and results().is_result_buffer(vim.api.nvim_win_get_buf(win))
 end
 
 local function close_result_windows()

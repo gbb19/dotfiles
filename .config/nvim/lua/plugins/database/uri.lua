@@ -4,9 +4,7 @@ local M = {}
 
 function M.decode(value)
   if type(value) ~= "string" then return value end
-  return (value:gsub("%%(%x%x)", function(hex)
-    return string.char(tonumber(hex, 16))
-  end))
+  return (value:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end))
 end
 
 ---@param raw string
@@ -120,9 +118,7 @@ function M.redact(text, raw_uri)
   local parsed = raw_uri and M.parse(raw_uri) or nil
   local password
   if raw_uri then password = select(2, M.without_password(raw_uri)) end
-  if password and password ~= "" then
-    text = text:gsub(vim.pesc(password), "***")
-  end
+  if password and password ~= "" then text = text:gsub(vim.pesc(password), "***") end
   if parsed and parsed.raw_password and parsed.raw_password ~= "" then
     text = text:gsub(vim.pesc(parsed.raw_password), "***")
   end

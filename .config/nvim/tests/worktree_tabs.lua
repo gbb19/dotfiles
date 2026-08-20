@@ -33,9 +33,69 @@ local ok, err = xpcall(function()
   check(admitted, "explicit tab-session trust should admit a target: " .. tostring(admit_error))
   check(security.is_trusted(target_root), "the admitted root should be trusted for this process")
 
+  local source_buffer = vim.api.nvim_get_current_buf()
+  local tab_new_entered
+  local tab_creation_events = {}
+  local contract_group = vim.api.nvim_create_augroup("WorkspaceNativeTabContractTest", { clear = true })
+  vim.api.nvim_create_autocmd({
+    "WinLeave",
+    "TabLeave",
+    "WinNew",
+    "WinEnter",
+    "TabNew",
+    "TabEnter",
+    "BufNew",
+    "BufAdd",
+    "BufLeave",
+    "BufEnter",
+    "TabNewEntered",
+  }, {
+    group = contract_group,
+    callback = function(args)
+      tab_creation_events[#tab_creation_events + 1] = {
+        event = args.event,
+        event_buf = args.buf,
+        current_buf = vim.api.nvim_get_current_buf(),
+      }
+      if args.event ~= "TabNewEntered" then return end
+      tab_new_entered = {
+        tabpage = vim.api.nvim_get_current_tabpage(),
+        bufnr = vim.api.nvim_get_current_buf(),
+        listed = vim.bo.buflisted,
+        buftype = vim.bo.buftype,
+        name = vim.api.nvim_buf_get_name(0),
+      }
+    end,
+  })
   local opened, open_error, target_tab = tabs.open(target_root, target_cwd)
+  vim.api.nvim_del_augroup_by_id(contract_group)
   check(opened and target_tab ~= nil, "a trusted worktree tab should open: " .. tostring(open_error))
   local target_placeholder = vim.api.nvim_get_current_buf()
+  check(target_placeholder ~= source_buffer, "a workspace tab must receive a new buffer instead of sharing its source")
+  check(
+    tab_new_entered and tab_new_entered.tabpage == target_tab and tab_new_entered.bufnr == target_placeholder,
+    "native workspace tab creation should preserve the TabNewEntered contract"
+  )
+  check(
+    tab_new_entered.listed and tab_new_entered.buftype == "" and tab_new_entered.name == "",
+    "the workspace tab should start with a normal listed unnamed buffer"
+  )
+  check(
+    vim.deep_equal(tab_creation_events, {
+      { event = "WinLeave", event_buf = source_buffer, current_buf = source_buffer },
+      { event = "TabLeave", event_buf = source_buffer, current_buf = source_buffer },
+      { event = "WinNew", event_buf = source_buffer, current_buf = source_buffer },
+      { event = "WinEnter", event_buf = source_buffer, current_buf = source_buffer },
+      { event = "TabNew", event_buf = source_buffer, current_buf = source_buffer },
+      { event = "TabEnter", event_buf = source_buffer, current_buf = source_buffer },
+      { event = "BufNew", event_buf = target_placeholder, current_buf = source_buffer },
+      { event = "BufAdd", event_buf = target_placeholder, current_buf = source_buffer },
+      { event = "BufLeave", event_buf = source_buffer, current_buf = source_buffer },
+      { event = "BufEnter", event_buf = target_placeholder, current_buf = target_placeholder },
+      { event = "TabNewEntered", event_buf = target_placeholder, current_buf = target_placeholder },
+    }),
+    "native workspace tab creation should retain :tabnew event order and buffer state"
+  )
   check(#vim.api.nvim_list_tabpages() == initial_tabs + 1, "opening should create exactly one tab")
   check(tabs.label(original_tab) == "primary", "the launch tab indicator should be named primary")
   check(tabs.label(target_tab) == "repo-linked", "the linked tab indicator should use its worktree name")
@@ -45,18 +105,17 @@ local ok, err = xpcall(function()
   check(tabs.is_auxiliary(), "a non-owner worktree tab should be auxiliary")
   check(tabs.session_is_mixed(), "an auxiliary worktree tab should block process-level workspace restart")
   check(vim.o.showtabline == 2, "opening a worktree tab should keep Bufferline visible")
-  local normal_windows = vim.tbl_filter(function(win)
-    return vim.api.nvim_win_get_config(win).relative == ""
-  end, vim.api.nvim_tabpage_list_wins(target_tab))
+  local normal_windows = vim.tbl_filter(
+    function(win) return vim.api.nvim_win_get_config(win).relative == "" end,
+    vim.api.nvim_tabpage_list_wins(target_tab)
+  )
   check(#normal_windows == 1, "the worktree dashboard should reuse the tab's only normal window")
   check(
-    vim.api.nvim_win_get_config(vim.api.nvim_get_current_win()).relative == ""
-      and vim.bo.filetype == "snacks_dashboard",
+    vim.api.nvim_win_get_config(vim.api.nvim_get_current_win()).relative == "" and vim.bo.filetype == "snacks_dashboard",
     "the worktree dashboard must not open as a floating editor above the placeholder"
   )
   check(
-    vim.b[target_placeholder].workspace_tab_placeholder == true
-      and tabs.buffer_root(target_placeholder) == target_root,
+    vim.b[target_placeholder].workspace_tab_placeholder == true and tabs.buffer_root(target_placeholder) == target_root,
     "the new tab placeholder should be owned by the target workspace"
   )
 
@@ -101,9 +160,9 @@ local ok, err = xpcall(function()
     "the worktree tab indicator should show a modified marker"
   )
   local tab_indicators = require("plugins.bufferline.workspace_tabs").render()
-  local selected_indicator = vim.iter(tab_indicators):find(function(item)
-    return item.link == "BufferLineTabSelected"
-  end)
+  local selected_indicator = vim
+    .iter(tab_indicators)
+    :find(function(item) return item.link == "BufferLineTabSelected" end)
   check(
     selected_indicator and selected_indicator.text:find("repo-linked", 1, true) ~= nil,
     "the active worktree indicator should use Bufferline's selected highlight"
@@ -182,11 +241,8 @@ local ok, err = xpcall(function()
     "closing the middle tab should clean its hidden placeholder"
   )
 
-  local reopened_middle, reopen_middle_error, reopened_middle_tab = tabs.open(
-    middle_root,
-    middle_root,
-    { dashboard = false }
-  )
+  local reopened_middle, reopen_middle_error, reopened_middle_tab =
+    tabs.open(middle_root, middle_root, { dashboard = false })
   check(reopened_middle, "the closed middle worktree should reopen: " .. tostring(reopen_middle_error))
   local middle_file = vim.fs.joinpath(middle_root, "modified.lua")
   vim.fn.writefile({ "return true" }, middle_file)
@@ -196,15 +252,17 @@ local ok, err = xpcall(function()
   vim.b[middle_buf].workspace_security_root = middle_root
   vim.api.nvim_set_current_buf(middle_buf)
   vim.cmd("split")
-  local split_count = #vim.tbl_filter(function(win)
-    return vim.api.nvim_win_get_config(win).relative == ""
-  end, vim.api.nvim_tabpage_list_wins(0))
+  local split_count = #vim.tbl_filter(
+    function(win) return vim.api.nvim_win_get_config(win).relative == "" end,
+    vim.api.nvim_tabpage_list_wins(0)
+  )
   local split_closed_tab = quit_closes_tab()
   check(not split_closed_tab, ":q with multiple normal windows should close only the current split")
   check(
-    #vim.tbl_filter(function(win)
-      return vim.api.nvim_win_get_config(win).relative == ""
-    end, vim.api.nvim_tabpage_list_wins(0)) == split_count - 1,
+    #vim.tbl_filter(
+        function(win) return vim.api.nvim_win_get_config(win).relative == "" end,
+        vim.api.nvim_tabpage_list_wins(0)
+      ) == split_count - 1,
     "native :q split behavior should remain unchanged inside a worktree tab"
   )
   vim.bo[middle_buf].modified = true
@@ -227,7 +285,7 @@ local ok, err = xpcall(function()
 
   local idle_term_buf = vim.api.nvim_create_buf(true, false)
   vim.api.nvim_set_current_buf(idle_term_buf)
-  local idle_job = vim.fn.termopen(vim.o.shell, { cwd = middle_root })
+  local idle_job = vim.fn.jobstart(vim.o.shell, { term = true, cwd = middle_root })
   vim.b[idle_term_buf].snacks_terminal = { cwd = middle_root }
   check(
     require("core.workspace_tab_close").guard(tabs, reopened_middle_tab),
@@ -236,7 +294,7 @@ local ok, err = xpcall(function()
 
   local active_term_buf = vim.api.nvim_create_buf(true, false)
   vim.api.nvim_set_current_buf(active_term_buf)
-  local active_job = vim.fn.termopen({ vim.o.shell, "-c", "sleep 10 & wait" }, { cwd = middle_root })
+  local active_job = vim.fn.jobstart({ vim.o.shell, "-c", "sleep 10 & wait" }, { term = true, cwd = middle_root })
   vim.b[active_term_buf].snacks_terminal = { cwd = middle_root }
   local closed_active_terminal = quit_closes_tab()
   check(not closed_active_terminal, "safe close should refuse a worktree with an active terminal command")
@@ -283,6 +341,51 @@ local ok, err = xpcall(function()
     require("core.workspace_tab_close").guard(tabs, original_tab),
     "launch workspace quitting should retain Neovim's native behavior"
   )
+
+  local rejected_root = vim.fs.joinpath(temp_root, "untrusted-workspace")
+  vim.fn.mkdir(vim.fs.joinpath(rejected_root, ".git"), "p")
+  rejected_root = vim.uv.fs_realpath(rejected_root)
+  check(not security.is_trusted(rejected_root), "the rollback fixture should remain untrusted")
+
+  local source_state = {
+    tabpage = vim.api.nvim_get_current_tabpage(),
+    win = vim.api.nvim_get_current_win(),
+    bufnr = vim.api.nvim_get_current_buf(),
+    cwd = vim.fn.getcwd(),
+    global_cwd = vim.fn.getcwd(-1, -1),
+    tab_count = #vim.api.nvim_list_tabpages(),
+  }
+  local known_buffers = {}
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    known_buffers[bufnr] = true
+  end
+
+  local rejected, rejected_error, rejected_tab = tabs.open(rejected_root, rejected_root, { dashboard = false })
+  check(not rejected and rejected_tab == nil, "an untrusted workspace tab should be rejected")
+  check(
+    tostring(rejected_error):find("target workspace is not trusted", 1, true) ~= nil,
+    "a rejected workspace should retain its security failure"
+  )
+  check(
+    vim.api.nvim_get_current_tabpage() == source_state.tabpage
+      and vim.api.nvim_get_current_win() == source_state.win
+      and vim.api.nvim_get_current_buf() == source_state.bufnr,
+    "workspace rollback should restore the source tab, window, and buffer"
+  )
+  check(
+    vim.fn.getcwd() == source_state.cwd and vim.fn.getcwd(-1, -1) == source_state.global_cwd,
+    "workspace rollback should preserve tab-local and global cwd"
+  )
+  check(#vim.api.nvim_list_tabpages() == source_state.tab_count, "workspace rollback should close the rejected tab")
+  local leaked_placeholder = vim.iter(vim.api.nvim_list_bufs()):find(
+    function(bufnr)
+      return not known_buffers[bufnr]
+        and vim.api.nvim_buf_is_valid(bufnr)
+        and vim.bo[bufnr].buflisted
+        and vim.b[bufnr].workspace_tab_placeholder == true
+    end
+  )
+  check(leaked_placeholder == nil, "workspace rollback should delete its listed placeholder buffer")
 end, debug.traceback)
 
 if vim.api.nvim_tabpage_is_valid(original_tab) then vim.api.nvim_set_current_tabpage(original_tab) end

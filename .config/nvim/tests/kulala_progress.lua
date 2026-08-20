@@ -34,12 +34,8 @@ package.loaded["fidget.progress"] = {
         reports = {},
         finished = false,
       }
-      function handle:report(report)
-        self.reports[#self.reports + 1] = report
-      end
-      function handle:finish()
-        self.finished = true
-      end
+      function handle:report(report) self.reports[#self.reports + 1] = report end
+      function handle:finish() self.finished = true end
       created[#created + 1] = handle
       return handle
     end,
@@ -127,9 +123,7 @@ check(
 )
 check(
   delete_response._kulala_source_path == vim.fs.normalize(vim.api.nvim_buf_get_name(source_buf)),
-  ("a completed response should retain its source path (got %s)"):format(
-    tostring(delete_response._kulala_source_path)
-  )
+  ("a completed response should retain its source path (got %s)"):format(tostring(delete_response._kulala_source_path))
 )
 
 progress.complete({
@@ -198,15 +192,12 @@ local unmatched = request_context.start({
   file = "/tmp/a.http",
   start_line = 40,
 }, source_buf)
-check(
-  request_context.attach({
-    method = "post",
-    name = "Unrelated",
-    file = "/tmp/other.http",
-    line = 1,
-  }) == nil,
-  "an identified unrelated response must not steal another request's ownership"
-)
+check(request_context.attach({
+  method = "post",
+  name = "Unrelated",
+  file = "/tmp/other.http",
+  line = 1,
+}) == nil, "an identified unrelated response must not steal another request's ownership")
 check(
   #request_context._test.pending == pending_before_timeout + 1,
   "an unmatched request context should remain pending"
@@ -224,11 +215,9 @@ for _, name in ipairs(dependency_names) do
 end
 
 if #failures > 0 then
-  io.stderr:write(("Kulala progress test failed (%d/%d):\n- %s\n"):format(
-    #failures,
-    assertions,
-    table.concat(failures, "\n- ")
-  ))
+  io.stderr:write(
+    ("Kulala progress test failed (%d/%d):\n- %s\n"):format(#failures, assertions, table.concat(failures, "\n- "))
+  )
   vim.cmd("cquit 1")
 end
 

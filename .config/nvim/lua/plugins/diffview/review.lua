@@ -14,16 +14,13 @@ local function normalize(path)
 end
 
 local function storage_root()
-  return storage_root_override
-    or vim.fs.joinpath(vim.fn.stdpath("state"), "diffview-review")
+  return storage_root_override or vim.fs.joinpath(vim.fn.stdpath("state"), "diffview-review")
 end
 
 local function ensure_directory(path)
   if vim.fn.isdirectory(path) == 0 then
     local created = vim.fn.mkdir(path, "p", 448)
-    if created == 0 and vim.fn.isdirectory(path) == 0 then
-      return false, "could not create " .. path
-    end
+    if created == 0 and vim.fn.isdirectory(path) == 0 then return false, "could not create " .. path end
   end
   pcall(vim.uv.fs_chmod, path, 448) -- 0700
   return true
@@ -76,11 +73,7 @@ local function read_state(session)
   local contents = read_file(session.path)
   if not contents then return empty_state(session) end
   local ok, decoded = pcall(vim.json.decode, contents)
-  if not ok
-    or type(decoded) ~= "table"
-    or decoded.version ~= SCHEMA_VERSION
-    or type(decoded.files) ~= "table"
-  then
+  if not ok or type(decoded) ~= "table" or decoded.version ~= SCHEMA_VERSION or type(decoded.files) ~= "table" then
     return empty_state(session)
   end
   decoded.repository = session.common_dir
@@ -128,11 +121,7 @@ local function run_git(root, args, callback)
   local command = { "git" }
   vim.list_extend(command, args)
   local ok, process = pcall(vim.system, command, { cwd = root, text = true }, vim.schedule_wrap(callback))
-  if not ok then
-    vim.schedule(function()
-      callback({ code = -1, stdout = "", stderr = tostring(process) })
-    end)
-  end
+  if not ok then vim.schedule(function() callback({ code = -1, stdout = "", stderr = tostring(process) }) end) end
 end
 
 local function entry_key(file)
@@ -203,9 +192,7 @@ local function fingerprint(root, file, callback)
   local endpoints = {}
   for _, symbol in ipairs({ "a", "b", "c", "d" }) do
     if revs[symbol] then
-      local path = symbol == "a" and file.oldpath and file.oldpath ~= ""
-          and file.oldpath
-        or file.path
+      local path = symbol == "a" and file.oldpath and file.oldpath ~= "" and file.oldpath or file.path
       endpoints[#endpoints + 1] = {
         symbol = symbol,
         rev = revs[symbol],
@@ -242,12 +229,7 @@ local function fingerprint(root, file, callback)
 end
 
 local function files(view)
-  if not view
-    or not view.panel
-    or type(view.panel.ordered_file_list) ~= "function"
-  then
-    return {}
-  end
+  if not view or not view.panel or type(view.panel.ordered_file_list) ~= "function" then return {} end
   local ok, result = pcall(view.panel.ordered_file_list, view.panel)
   return ok and type(result) == "table" and result or {}
 end
@@ -297,7 +279,9 @@ local function finish_context(session, common_dir, branch)
   session.resolving = false
   local waiters = session.waiters
   session.waiters = {}
-  for _, waiter in ipairs(waiters) do waiter(session) end
+  for _, waiter in ipairs(waiters) do
+    waiter(session)
+  end
 end
 
 local function with_context(view, callback)
@@ -338,7 +322,9 @@ local function validate_candidates(view, session, candidates, generation, callba
     if generation ~= session.generation then return end
     if #stale > 0 then
       local stale_records = {}
-      for _, item in ipairs(stale) do stale_records[item.key] = item.fingerprint end
+      for _, item in ipairs(stale) do
+        stale_records[item.key] = item.fingerprint
+      end
       update_state(session, function(state)
         for key, old_fingerprint in pairs(stale_records) do
           local record = state.files[key]
@@ -371,7 +357,11 @@ local function validate_candidates(view, session, candidates, generation, callba
             error = error,
           }
         end
-        if next_index > #candidates and active == 0 then complete() else launch() end
+        if next_index > #candidates and active == 0 then
+          complete()
+        else
+          launch()
+        end
       end)
     end
     if #candidates == 0 then complete() end
@@ -398,9 +388,7 @@ function M.refresh(view, callback)
     local candidates = {}
     for _, file in ipairs(session.current_files) do
       local key = entry_key(file)
-      if session.state.files[key] then
-        candidates[#candidates + 1] = { key = key, file = file }
-      end
+      if session.state.files[key] then candidates[#candidates + 1] = { key = key, file = file } end
     end
     validate_candidates(view, session, candidates, generation, callback)
   end)

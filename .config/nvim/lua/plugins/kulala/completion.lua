@@ -2,13 +2,9 @@
 
 local source = {}
 
-function source.new()
-  return setmetatable({}, { __index = source })
-end
+function source.new() return setmetatable({}, { __index = source }) end
 
-function source:enabled()
-  return require("plugins.kulala.graphql").is_context()
-end
+function source:enabled() return require("plugins.kulala.graphql").is_context() end
 
 function source:get_completions(context, callback)
   local cancelled = false
@@ -33,8 +29,11 @@ function source:get_completions(context, callback)
     local trigger_kind = context.trigger_kind or (context.trigger and context.trigger.kind)
     local manual = trigger_kind == "manual" or trigger_kind == 1
     if manual and type(response) == "table" and #(response.items or response) == 0 then
-      vim.notify("No GraphQL fields returned. Run <leader>kg and check <leader>k? for environment/schema status.",
-        vim.log.levels.WARN, { title = "Kulala GraphQL Completion" })
+      vim.notify(
+        "No GraphQL fields returned. Run <leader>kg and check <leader>k? for environment/schema status.",
+        vim.log.levels.WARN,
+        { title = "Kulala GraphQL Completion" }
+      )
     end
   end
 
@@ -45,24 +44,14 @@ function source:get_completions(context, callback)
   require("plugins.kulala.environment").with_active(context.bufnr, function()
     if cancelled then return end
     local graphql = require("plugins.kulala.graphql")
-    cancel_cached = graphql.cached_request(
-      context.bufnr,
-      context.cursor[1] - 1,
-      context.cursor[2],
-      function(items)
-        if cancelled then return end
-        if items and #items > 0 then
-          respond(nil, { isIncomplete = false, items = items })
-          return
-        end
-        cancel_request = graphql.request(
-          context.bufnr,
-          context.cursor[1] - 1,
-          context.cursor[2],
-          respond
-        )
+    cancel_cached = graphql.cached_request(context.bufnr, context.cursor[1] - 1, context.cursor[2], function(items)
+      if cancelled then return end
+      if items and #items > 0 then
+        respond(nil, { isIncomplete = false, items = items })
+        return
       end
-    )
+      cancel_request = graphql.request(context.bufnr, context.cursor[1] - 1, context.cursor[2], respond)
+    end)
   end)
 
   return function()

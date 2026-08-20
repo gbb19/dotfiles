@@ -4,19 +4,13 @@
 local M = {}
 
 --- Get the visual display width of a string in terminal columns
-local function display_width(str)
-  return vim.fn.strdisplaywidth(str)
-end
+local function display_width(str) return vim.fn.strdisplaywidth(str) end
 
 --- Truncate a string to a maximum display width, appending "..." if truncated
 local function truncate_by_width(str, max_width)
-  if display_width(str) <= max_width then
-    return str
-  end
+  if display_width(str) <= max_width then return str end
   local target_w = max_width - 3
-  if target_w <= 0 then
-    return "..."
-  end
+  if target_w <= 0 then return "..." end
   local len = vim.fn.strchars(str)
   local low = 0
   local high = len
@@ -38,20 +32,14 @@ end
 --- and cache the original un-truncated lines in a buffer-local variable.
 --- @param bufnr integer
 function M.truncate_result_buffer(bufnr)
-  if vim.b[bufnr].database_result_truncated then
-    return
-  end
+  if vim.b[bufnr].database_result_truncated then return end
 
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-  if #lines < 2 then
-    return
-  end
+  if #lines < 2 then return end
 
   -- Check if this is a tabular database output (has divider line with - and + or |)
   local divider = lines[2]
-  if not divider:match("^[-+%s]+$") then
-    return
-  end
+  if not divider:match("^[-+%s]+$") then return end
 
   -- Cache the original untruncated lines in buffer local variable
   vim.b[bufnr].original_lines = lines
@@ -74,9 +62,7 @@ function M.truncate_result_buffer(bufnr)
         table.insert(cols, line)
       end
 
-      if idx == 1 then
-        col_count = #cols
-      end
+      if idx == 1 then col_count = #cols end
 
       -- Trim and truncate each cell
       for i = 1, #cols do
@@ -100,9 +86,7 @@ function M.truncate_result_buffer(bufnr)
       for i = 1, col_count do
         local cell = row.cols[i] or ""
         local cell_w = display_width(cell)
-        if cell_w > col_widths[i] then
-          col_widths[i] = cell_w
-        end
+        if cell_w > col_widths[i] then col_widths[i] = cell_w end
       end
     end
   end
@@ -170,9 +154,7 @@ function M.toggle_result_column_width(bufnr)
     require("core.notify").notify("db_fixed_width_disabled")
   else
     M.truncate_result_buffer(bufnr)
-    if vim.b[bufnr].database_result_truncated then
-      require("core.notify").notify("db_fixed_width_enabled")
-    end
+    if vim.b[bufnr].database_result_truncated then require("core.notify").notify("db_fixed_width_enabled") end
   end
 end
 
@@ -187,14 +169,10 @@ function M.jump_column(direction)
   -- Find all pipe positions, prepending -2 to represent start of first column
   local pipes = { -2 }
   for i = 1, #line do
-    if string.sub(line, i, i) == "|" then
-      table.insert(pipes, i - 1)
-    end
+    if string.sub(line, i, i) == "|" then table.insert(pipes, i - 1) end
   end
 
-  if #pipes <= 1 then
-    return
-  end
+  if #pipes <= 1 then return end
 
   local target_col = nil
   if direction == "next" then

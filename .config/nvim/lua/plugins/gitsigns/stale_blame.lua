@@ -9,18 +9,12 @@
 local M = {}
 local installed = false
 
-local function pack(...)
-  return { n = select("#", ...), ... }
-end
+local function pack(...) return { n = select("#", ...), ... } end
 
-local function missing_relpath(entry)
-  return entry and entry.git_obj and entry.git_obj.relpath == nil
-end
+local function missing_relpath(entry) return entry and entry.git_obj and entry.git_obj.relpath == nil end
 
 local function invalid_buffer(entry)
-  return entry
-    and type(entry.bufnr) == "number"
-    and not vim.api.nvim_buf_is_valid(entry.bufnr)
+  return entry and type(entry.bufnr) == "number" and not vim.api.nvim_buf_is_valid(entry.bufnr)
 end
 
 ---@param original function
@@ -39,9 +33,7 @@ local function guard(original)
     -- blame coroutine is between validity checks. Any result from that stale
     -- cache entry is unusable, including errors raised by vim.bo[bufnr].
     if invalid_buffer(entry) then return nil end
-    if missing_relpath(entry) and tostring(result[2]):find("assertion failed", 1, true) then
-      return nil
-    end
+    if missing_relpath(entry) and tostring(result[2]):find("assertion failed", 1, true) then return nil end
     error(result[2], 0)
   end
 end

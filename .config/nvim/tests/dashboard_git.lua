@@ -33,10 +33,13 @@ local ok, err = xpcall(function()
   vim.cmd.cd(vim.fn.fnameescape(temp_root))
 
   local section
-  check(vim.wait(3000, function()
-    section = dashboard_git.section()
-    return section ~= nil
-  end, 20), "dashboard should resolve the current Git branch asynchronously")
+  check(
+    vim.wait(3000, function()
+      section = dashboard_git.section()
+      return section ~= nil
+    end, 20),
+    "dashboard should resolve the current Git branch asynchronously"
+  )
   local text = table.concat(vim.tbl_map(function(chunk) return chunk[1] end, section.text))
   check(text:find(long_branch, 1, true) ~= nil, "dashboard should render the full current branch name")
   check(section.align == "center", "dashboard branch should be centered")

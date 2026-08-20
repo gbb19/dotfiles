@@ -2,7 +2,7 @@
 if not require("core.workspace_security").require_trusted("formatting") then return end
 
 -- Load conform.nvim formatter package using built-in vim.pack
-vim.pack.add({ "https://github.com/stevearc/conform.nvim" })
+require("core.packages").add("conform")
 
 -- formatters_by_ft is aggregated from all language modules in lua/languages/
 local languages = require("languages")
@@ -13,7 +13,8 @@ if ok then
     formatters_by_ft = languages.formatters,
     -- Automatically format when writing the buffer (saving the file)
     format_on_save = function(bufnr)
-      if require("core.workspace_security").is_safe()
+      if
+        require("core.workspace_security").is_safe()
         or vim.g.disable_autoformat
         or vim.b[bufnr].disable_autoformat
       then
@@ -38,14 +39,15 @@ if ok then
       sql_formatter = {
         args = function(self, ctx)
           local db_url = vim.b[ctx.buf].db or vim.g.db
-          if type(db_url) == "table" then
-            db_url = db_url.url or db_url[1]
-          end
+          if type(db_url) == "table" then db_url = db_url.url or db_url[1] end
           local adapter = db_url and require("plugins.database.shared").get_adapter(db_url) or "sql"
           local dialect = "sql"
-          if adapter == "postgres" then dialect = "postgresql"
-          elseif adapter == "mysql" then dialect = "mysql"
-          elseif adapter == "sqlite" then dialect = "sqlite"
+          if adapter == "postgres" then
+            dialect = "postgresql"
+          elseif adapter == "mysql" then
+            dialect = "mysql"
+          elseif adapter == "sqlite" then
+            dialect = "sqlite"
           end
 
           local config = {
@@ -79,9 +81,7 @@ vim.api.nvim_create_autocmd("User", {
     local bufnr = args.buf
     local ok, progress = pcall(require, "fidget.progress")
     if ok then
-      if conform_handles[bufnr] then
-        pcall(function() conform_handles[bufnr]:finish() end)
-      end
+      if conform_handles[bufnr] then pcall(function() conform_handles[bufnr]:finish() end) end
       conform_handles[bufnr] = progress.handle.create({
         title = "Conform",
         message = "Formatting buffer...",

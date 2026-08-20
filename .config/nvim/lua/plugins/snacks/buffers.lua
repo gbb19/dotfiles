@@ -39,9 +39,16 @@ function M.setup(ensure_unfixed_window)
               info.changed == 1 and "+" or "",
             }
             items[#items + 1] = {
-              buf = bufnr, name = name, file = name, is_pinned = pins.is_pinned(bufnr), info = info,
-              lastused = info.lastused or 0, flags = table.concat(flags), buftype = vim.bo[bufnr].buftype,
-              filetype = vim.bo[bufnr].filetype, pos = mark[1] ~= 0 and mark or { info.lnum or 1, 0 },
+              buf = bufnr,
+              name = name,
+              file = name,
+              is_pinned = pins.is_pinned(bufnr),
+              info = info,
+              lastused = info.lastused or 0,
+              flags = table.concat(flags),
+              buftype = vim.bo[bufnr].buftype,
+              filetype = vim.bo[bufnr].filetype,
+              pos = mark[1] ~= 0 and mark or { info.lnum or 1, 0 },
             }
             items[#items].text = Snacks.picker.util.text(items[#items], { "buf", "name", "filetype", "buftype" })
           end
@@ -57,22 +64,30 @@ function M.setup(ensure_unfixed_window)
         vim.list_extend(ret, Snacks.picker.format.filename(item, picker))
         return ret
       end,
-      win = { input = { keys = {
-        ["<A-1>"] = { quick_confirm(1), mode = { "i", "n" } },
-        ["<A-2>"] = { quick_confirm(2), mode = { "i", "n" } },
-        ["<A-3>"] = { quick_confirm(3), mode = { "i", "n" } },
-        ["<A-4>"] = { quick_confirm(4), mode = { "i", "n" } },
-        ["<A-5>"] = { quick_confirm(5), mode = { "i", "n" } },
-        ["<A-6>"] = { quick_confirm(6), mode = { "i", "n" } },
-        ["<A-7>"] = { quick_confirm(7), mode = { "i", "n" } },
-        ["<A-8>"] = { quick_confirm(8), mode = { "i", "n" } },
-        ["<A-9>"] = { quick_confirm(9), mode = { "i", "n" } },
-        ["1"] = { quick_confirm(1), mode = "n" }, ["2"] = { quick_confirm(2), mode = "n" },
-        ["3"] = { quick_confirm(3), mode = "n" }, ["4"] = { quick_confirm(4), mode = "n" },
-        ["5"] = { quick_confirm(5), mode = "n" }, ["6"] = { quick_confirm(6), mode = "n" },
-        ["7"] = { quick_confirm(7), mode = "n" }, ["8"] = { quick_confirm(8), mode = "n" },
-        ["9"] = { quick_confirm(9), mode = "n" },
-      } } },
+      win = {
+        input = {
+          keys = {
+            ["<A-1>"] = { quick_confirm(1), mode = { "i", "n" } },
+            ["<A-2>"] = { quick_confirm(2), mode = { "i", "n" } },
+            ["<A-3>"] = { quick_confirm(3), mode = { "i", "n" } },
+            ["<A-4>"] = { quick_confirm(4), mode = { "i", "n" } },
+            ["<A-5>"] = { quick_confirm(5), mode = { "i", "n" } },
+            ["<A-6>"] = { quick_confirm(6), mode = { "i", "n" } },
+            ["<A-7>"] = { quick_confirm(7), mode = { "i", "n" } },
+            ["<A-8>"] = { quick_confirm(8), mode = { "i", "n" } },
+            ["<A-9>"] = { quick_confirm(9), mode = { "i", "n" } },
+            ["1"] = { quick_confirm(1), mode = "n" },
+            ["2"] = { quick_confirm(2), mode = "n" },
+            ["3"] = { quick_confirm(3), mode = "n" },
+            ["4"] = { quick_confirm(4), mode = "n" },
+            ["5"] = { quick_confirm(5), mode = "n" },
+            ["6"] = { quick_confirm(6), mode = "n" },
+            ["7"] = { quick_confirm(7), mode = "n" },
+            ["8"] = { quick_confirm(8), mode = "n" },
+            ["9"] = { quick_confirm(9), mode = "n" },
+          },
+        },
+      },
     })
   end, { desc = "Find Buffers (Pinned First + MRU)" })
 end

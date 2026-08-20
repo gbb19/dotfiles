@@ -35,13 +35,17 @@ local function visit(module)
 
   visiting[module] = true
   stack[#stack + 1] = module
-  for dependency in pairs(graph[module]) do visit(dependency) end
+  for dependency in pairs(graph[module]) do
+    visit(dependency)
+  end
   stack[#stack] = nil
   visiting[module] = nil
   visited[module] = true
 end
 
-for module in pairs(graph) do visit(module) end
+for module in pairs(graph) do
+  visit(module)
+end
 
 if #cycles > 0 then
   io.stderr:write("Lua module dependency cycles detected:\n- " .. table.concat(cycles, "\n- ") .. "\n")

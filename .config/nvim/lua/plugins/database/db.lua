@@ -17,9 +17,7 @@ local interactive_scopes = { "query", "export", "explain" }
 local function next_connection_generation(bufnr)
   local generation = (_connection_generations[bufnr] or 0) + 1
   _connection_generations[bufnr] = generation
-  if vim.api.nvim_buf_is_valid(bufnr) then
-    vim.b[bufnr].db_connection_generation = generation
-  end
+  if vim.api.nvim_buf_is_valid(bufnr) then vim.b[bufnr].db_connection_generation = generation end
   return generation
 end
 
@@ -37,17 +35,13 @@ end
 local function can_change_connection(bufnr, should_notify)
   if type(bufnr) ~= "number" or not vim.api.nvim_buf_is_valid(bufnr) then return false end
   if jobs.has_for_buf(bufnr, interactive_scopes) then
-    if should_notify ~= false then
-      require("core.notify").notify("db_connection_change_blocked")
-    end
+    if should_notify ~= false then require("core.notify").notify("db_connection_change_blocked") end
     return false
   end
   return true
 end
 
-local function current_connection_generation(bufnr)
-  return _connection_generations[bufnr] or 0
-end
+local function current_connection_generation(bufnr) return _connection_generations[bufnr] or 0 end
 
 local function connection_is_current(bufnr, generation)
   return vim.api.nvim_buf_is_valid(bufnr)
@@ -94,7 +88,8 @@ function M.execution_is_current(context)
   local bufnr = context.bufnr
   if not vim.api.nvim_buf_is_valid(bufnr) then return false end
   if current_connection_generation(bufnr) ~= context.generation then return false end
-  if vim.b[bufnr].db_profile ~= context.profile
+  if
+    vim.b[bufnr].db_profile ~= context.profile
     or vim.b[bufnr].db_service ~= context.service
     or vim.b[bufnr].db_file_path ~= context.db_file
   then
@@ -177,9 +172,7 @@ function M.parse_db_file(db_file_path)
   local profiles = {}
   local ordered_keys = {}
   local f = io.open(db_file_path, "r")
-  if not f then
-    return profiles, ordered_keys
-  end
+  if not f then return profiles, ordered_keys end
 
   for line in f:lines() do
     line = vim.trim(line)
@@ -217,14 +210,10 @@ function M.switch_connection()
   local db_file_path = vim.b[bufnr].db_file_path
   if not db_file_path or vim.fn.filereadable(db_file_path) ~= 1 then
     local filepath = vim.api.nvim_buf_get_name(bufnr)
-    if filepath ~= "" then
-      db_file_path = find_db_file(filepath)
-    end
+    if filepath ~= "" then db_file_path = find_db_file(filepath) end
   end
 
-  if not db_file_path or vim.fn.filereadable(db_file_path) ~= 1 then
-    db_file_path = vim.fn.getcwd() .. "/.db"
-  end
+  if not db_file_path or vim.fn.filereadable(db_file_path) ~= 1 then db_file_path = vim.fn.getcwd() .. "/.db" end
 
   local profiles, ordered_keys = M.parse_db_file(db_file_path)
 
@@ -245,7 +234,8 @@ function M.switch_connection()
     -- The picker callback may run long after the user changed buffers or
     -- another connection action invalidated this source. Recheck ownership
     -- at the mutation boundary, immediately before touching b: variables.
-    if not vim.api.nvim_buf_is_valid(bufnr)
+    if
+      not vim.api.nvim_buf_is_valid(bufnr)
       or vim.api.nvim_get_current_buf() ~= bufnr
       or not vim.api.nvim_win_is_valid(source_win)
       or vim.api.nvim_win_get_buf(source_win) ~= bufnr
@@ -280,9 +270,7 @@ function M.switch_connection()
 
     -- Set status to connecting and reload statusline
     vim.b[bufnr].db_connection_status = "connecting"
-    pcall(function()
-      require("lualine").refresh()
-    end)
+    pcall(function() require("lualine").refresh() end)
 
     -- Trigger autocmd to notify database and completion systems
     vim.api.nvim_exec_autocmds("User", { pattern = "DBConnectionChanged" })
@@ -404,7 +392,7 @@ function M.test_connection_async(db_url, bufnr, profile_name, opts)
         local err = require("plugins.database.uri").redact(vim.trim(result.stderr or ""), db_url)
         if result.timed_out then err = "Connection test timed out after 5 seconds" end
         require("core.notify").notify("db_connection_failed", err, {
-          title   = string.format("[%s] Connection failed", service_name),
+          title = string.format("[%s] Connection failed", service_name),
           timeout = 8000,
         })
       end

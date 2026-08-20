@@ -14,7 +14,8 @@ function M.buffer_completion_bufnrs()
   local tabs = require("core.workspace_tabs")
 
   return vim.tbl_filter(function(bufnr)
-    if not vim.api.nvim_buf_is_valid(bufnr)
+    if
+      not vim.api.nvim_buf_is_valid(bufnr)
       or not vim.api.nvim_buf_is_loaded(bufnr)
       or not vim.bo[bufnr].buflisted
       or vim.bo[bufnr].buftype ~= ""
@@ -42,22 +43,18 @@ local function is_http_context(context)
   return filetype == "http" or filetype == "rest"
 end
 
-local function should_auto_show_kulala(context, items)
-  return false
-end
+local function should_auto_show_kulala(context, items) return false end
 
 function M.detect_sql_context(bufnr, row, col, line)
   local line_before = line:sub(1, col)
-  if line_before:match("[%w_%-\"]+%.[%w_]*$") then return "column" end
+  if line_before:match('[%w_%-"]+%.[%w_]*$') then return "column" end
 
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, row, false)
   lines[#lines] = line_before
   local text = table.concat(lines, "\n"):gsub("%-%-[^\n]*", ""):gsub("/%*.-%*/", "")
 
   local last_semi = text:match(".*;()%s*")
-  if last_semi then
-    text = text:sub(last_semi)
-  end
+  if last_semi then text = text:sub(last_semi) end
 
   local tokens = {}
   for token in text:gmatch("[%w_]+") do
@@ -108,7 +105,8 @@ function M.get_sql_context_cached()
 
   local cursor = vim.api.nvim_win_get_cursor(0)
   local tick = vim.b[bufnr].changedtick
-  if last_bufnr == bufnr
+  if
+    last_bufnr == bufnr
     and last_tick == tick
     and last_cursor
     and last_cursor[1] == cursor[1]
@@ -120,12 +118,7 @@ function M.get_sql_context_cached()
   last_bufnr = bufnr
   last_tick = tick
   last_cursor = cursor
-  cached_context = M.detect_sql_context(
-    bufnr,
-    cursor[1],
-    cursor[2],
-    vim.api.nvim_get_current_line()
-  )
+  cached_context = M.detect_sql_context(bufnr, cursor[1], cursor[2], vim.api.nvim_get_current_line())
   return cached_context
 end
 
@@ -185,9 +178,7 @@ function M.setup(blink)
           -- synchronous timeout cannot publish an empty terminal result before
           -- the real response arrives.
           async = is_http_context,
-          enabled = function()
-            return not require("plugins.kulala.graphql").is_context()
-          end,
+          enabled = function() return not require("plugins.kulala.graphql").is_context() end,
         },
         kulala_graphql = {
           name = "Kulala GraphQL",
@@ -219,9 +210,7 @@ function M.setup(blink)
           opts = {},
         },
         buffer = {
-          enabled = function()
-            return not require("plugins.kulala.graphql").is_context()
-          end,
+          enabled = function() return not require("plugins.kulala.graphql").is_context() end,
           opts = {
             get_bufnrs = M.buffer_completion_bufnrs,
           },
@@ -266,10 +255,8 @@ function M.setup(blink)
           if not sql_sources[a.source_id] or not sql_sources[b.source_id] then return end
 
           local context = M.get_sql_context_cached()
-          local priorities = context == "column"
-              and { sql_columns = 3, sql_keywords = 2, sql_tables = 1 }
-            or context == "table"
-              and { sql_tables = 3, sql_keywords = 2, sql_columns = 1 }
+          local priorities = context == "column" and { sql_columns = 3, sql_keywords = 2, sql_tables = 1 }
+            or context == "table" and { sql_tables = 3, sql_keywords = 2, sql_columns = 1 }
             or { sql_keywords = 3, sql_columns = 2, sql_tables = 1 }
           local a_priority = priorities[a.source_id] or 0
           local b_priority = priorities[b.source_id] or 0
