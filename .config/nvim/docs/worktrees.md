@@ -188,8 +188,9 @@ badge such as `󰉋 willow38` for a linked worktree. It sits next to the separat
 This keeps the common case quiet and makes the exceptional
 worktree context easy to spot. `<leader>gw` likewise shows the worktree name
 first and its attached branch as secondary information. The statusline value
-is resolved asynchronously, cached, and refreshed after a cwd change rather
-than spawning Git on every render.
+is resolved asynchronously and cached rather than spawning Git on every
+render. It refreshes after config-managed branch changes, cwd/tab changes,
+shell or terminal commands, and when focus returns to Neovim.
 
 The `<leader>gc` branch picker marks attached branches with `[primary]` or
 `[WT]`, followed by an asynchronously resolved `[clean]` or `[dirty]` state.

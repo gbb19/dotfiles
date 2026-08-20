@@ -98,7 +98,7 @@ end
 
 function M.setup()
   M.refresh()
-  vim.api.nvim_create_autocmd({ "DirChanged", "TabEnter" }, {
+  vim.api.nvim_create_autocmd({ "DirChanged", "FocusGained", "ShellCmdPost", "TabEnter", "TermClose" }, {
     group = vim.api.nvim_create_augroup("LualineWorktree", { clear = true }),
     callback = M.refresh,
   })

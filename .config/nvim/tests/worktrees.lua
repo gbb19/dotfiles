@@ -138,6 +138,31 @@ local ok, err = xpcall(function()
 
   local workspace = vim.fs.joinpath(temp_root, ".config", "nvim")
   vim.cmd.cd(vim.fn.fnameescape(workspace))
+  check(
+    vim.wait(3000, function() return worktree_statusline.branch() == "main" end, 20),
+    "lualine should resolve the initial branch after entering the repository"
+  )
+
+  run({ "git", "switch", "-q", "base/topic" }, temp_root)
+  vim.api.nvim_exec_autocmds("FocusGained", {})
+  check(
+    vim.wait(3000, function() return worktree_statusline.branch() == "base/topic" end, 20),
+    "lualine should refresh an externally changed branch when focus returns"
+  )
+  run({ "git", "switch", "-q", "main" }, temp_root)
+  vim.api.nvim_exec_autocmds("FocusGained", {})
+  check(
+    vim.wait(3000, function() return worktree_statusline.branch() == "main" end, 20),
+    "lualine should restore the externally changed branch without a buffer or tab switch"
+  )
+
+  local lualine_worktree_events = {}
+  for _, autocmd in ipairs(vim.api.nvim_get_autocmds({ group = "LualineWorktree" })) do
+    lualine_worktree_events[autocmd.event] = true
+  end
+  check(lualine_worktree_events.ShellCmdPost, "lualine should refresh after shell commands")
+  check(lualine_worktree_events.TermClose, "lualine should refresh after embedded terminals close")
+
   local context, context_error = worktrees.context()
   check(context ~= nil, "worktree context failed: " .. tostring(context_error))
   check(context.primary == vim.uv.fs_realpath(temp_root), "primary worktree should be the original checkout")
@@ -679,6 +704,23 @@ local ok, err = xpcall(function()
     picker_config.win.input.keys["<C-r>"][1] == "git_branches_refresh",
     "Git branch picker should expose async branch/status refresh"
   )
+  local original_checkout_async = git_branches.checkout_async
+  local original_statusline_refresh = worktree_statusline.refresh
+  local statusline_refreshes = 0
+  git_branches.checkout_async = function(_, _, callback)
+    callback(true, nil, "feature/statusline-refresh")
+    return false
+  end
+  worktree_statusline.refresh = function() statusline_refreshes = statusline_refreshes + 1 end
+  picker_config.confirm(fake_picker, {
+    branch = "feature/statusline-refresh",
+    is_remote = false,
+    cwd = temp_root,
+  })
+  git_branches.checkout_async = original_checkout_async
+  worktree_statusline.refresh = original_statusline_refresh
+  check(statusline_refreshes == 1, "successful branch checkout should refresh lualine's Git context cache")
+
   local branch_action_keys = {
     ["<C-a>"] = "git_branch_create",
     ["<C-e>"] = "git_branch_rename",
