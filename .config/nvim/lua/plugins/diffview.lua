@@ -8,6 +8,7 @@ if diffview_ok then
   local utils = require("core.notify")
   local actions = require("diffview.actions")
   local review = require("plugins.diffview.review")
+  local view_tabs = require("plugins.diffview.tabs")
   local ns = vim.api.nvim_create_namespace("diffview_review")
 
   -- libuv callbacks run in Neovim's fast-event context.  Diffview's async
@@ -324,6 +325,7 @@ if diffview_ok then
           local parent = lib_ok and lib.get_prev_non_view_tabpage() or nil
           if parent then tabs.register_transient(view.tabpage, parent, "diffview") end
         end
+        view_tabs.touch(view.tabpage)
         review.attach(view, function()
           vim.schedule(function()
             if review.supports(view) then pcall(update_review_extmarks, view) end
@@ -334,6 +336,7 @@ if diffview_ok then
         if review.supports(view) then review.remember(view, view:infer_cur_file()) end
       end,
       view_enter = function(view)
+        view_tabs.touch(view.tabpage)
         if review.supports(view) then review.refresh(view) end
       end,
       view_closed = function(view)

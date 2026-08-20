@@ -212,17 +212,20 @@ local original_open_command = actions.open_command
 local original_cwd = vim.fn.getcwd()
 local activation_view = make_view()
 local opened_command
+local opened_slot
 snacks.picker = function(opts)
   opts.confirm({ close = function() end }, { branch = "main" })
 end
-actions.open_command = function(command)
+actions.open_command = function(command, opts)
   opened_command = command
+  opened_slot = opts and opts.slot
   return activation_view
 end
 vim.api.nvim_set_current_buf(review_buf)
 vim.api.nvim_win_set_cursor(0, { 2, 0 })
 actions.open_line_history()
 check(opened_command == "2,2DiffviewFileHistory", "<leader>gl should open full history for the current line")
+check(opened_slot == "line-history", "<leader>gl should own an independent Diffview slot")
 check(
   type(activation_view.emitter.file_open_post) == "function",
   "<leader>gl should follow the traced patch hunk in Diffview"
@@ -248,11 +251,13 @@ check(
   opened_command == "DiffviewFileHistory --first-parent %",
   "<leader>gL should open first-parent history for the current file"
 )
+check(opened_slot == "file-history", "<leader>gL should own an independent Diffview slot")
 actions.open_project_history()
 check(
   opened_command == "DiffviewFileHistory --first-parent",
   "<leader>gh should open first-parent history for the project"
 )
+check(opened_slot == "project-history", "<leader>gh should own an independent Diffview slot")
 opened_command = nil
 vim.cmd.lcd(repo)
 actions.open_branch_diff()
@@ -264,6 +269,7 @@ vim.cmd.lcd(original_cwd)
 actions.open_command = original_open_command
 snacks.picker = original_picker
 check(opened_command == "DiffviewOpen main...", "<leader>gov action should preserve the three-dot comparison")
+check(opened_slot == "branch-diff", "<leader>gov should own an independent Diffview slot")
 check(
   highlights._test.session(activation_view) ~= nil,
   "<leader>gov action should start highlights for its Diffview view"
@@ -272,8 +278,9 @@ check(highlights.stop(activation_view), "the action-wired highlight session shou
 
 local line_view = make_view()
 opened_command = nil
-actions.open_command = function(command)
+actions.open_command = function(command, opts)
   opened_command = command
+  opened_slot = opts and opts.slot
   return line_view
 end
 vim.cmd.lcd(repo)
@@ -291,6 +298,7 @@ check(
   opened_command == "DiffviewOpen " .. feature_commit .. "^!",
   "<leader>gm action should preserve the single-commit comparison"
 )
+check(opened_slot == "line-feature", "<leader>gm should own an independent Diffview slot")
 check(
   line_session and line_session.base_ref == feature_commit .. "^" and line_session.base_mode == "revision",
   "<leader>gm should highlight from the selected commit's exact parent"

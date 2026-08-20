@@ -56,7 +56,9 @@ The suite currently covers:
   snapshot preservation, modified-buffer refusal, root mismatch, traversal,
   and symlink-escape rejection. Transient Diffview coverage verifies inherited
   root/cwd/parent context, workspace-only Bufferline indicators and tab
-  navigation, session exclusion, real view lifecycle, and per-root view reuse.
+  navigation, session exclusion, real view lifecycle, per-action view slots,
+  transactional same-slot replacement, most-recent child closing, and
+  parent/root isolation.
   The Git branch
   picker is also covered for attached-only clean/dirty badges, existing divergence, async refresh,
   validated local/remote-base creation with dirty guards, rename guards, and

@@ -39,6 +39,7 @@ local modules = {
   "plugins.diffview.actions",
   "plugins.diffview.progress",
   "plugins.diffview.review",
+  "plugins.diffview.tabs",
   "core.commands",
   "core.autocmds",
   "core.external",

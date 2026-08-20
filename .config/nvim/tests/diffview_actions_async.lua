@@ -153,6 +153,7 @@ local original_workspace_tabs = package.loaded["core.workspace_tabs"]
 local original_diffview_lib = package.loaded["diffview.lib"]
 local original_plugins_diffview = package.loaded["plugins.diffview"]
 local original_get_current_tabpage = vim.api.nvim_get_current_tabpage
+local original_tabpage_is_valid = vim.api.nvim_tabpage_is_valid
 local original_cmd = vim.cmd
 local fake_tab = 1001
 local close_command
@@ -166,6 +167,7 @@ package.loaded["core.workspace_tabs"] = {
 package.loaded["diffview.lib"] = { get_current_view = function() return cached_view end }
 package.loaded["plugins.diffview"] = {}
 vim.api.nvim_get_current_tabpage = function() return fake_tab end
+vim.api.nvim_tabpage_is_valid = function(tabpage) return tabpage == fake_tab end
 vim.cmd = function(command) close_command = command end
 local context_calls_before_close = context_calls
 check(actions.close(), "closing a Diffview view should remain synchronous")
@@ -177,6 +179,7 @@ package.loaded["core.workspace_tabs"] = original_workspace_tabs
 package.loaded["diffview.lib"] = original_diffview_lib
 package.loaded["plugins.diffview"] = original_plugins_diffview
 vim.api.nvim_get_current_tabpage = original_get_current_tabpage
+vim.api.nvim_tabpage_is_valid = original_tabpage_is_valid
 vim.cmd = original_cmd
 
 picker_config = nil

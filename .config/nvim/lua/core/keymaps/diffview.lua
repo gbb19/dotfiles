@@ -28,7 +28,7 @@ vim.api.nvim_create_user_command("DiffviewResetBase", function()
 end, {})
 
 vim.keymap.set("n", "<leader>gD", function()
-  with_actions(function(module) module.open_command("DiffviewOpen") end)
+  with_actions(function(module) module.open_working_diff() end)
 end, { desc = "Open Git Diffview" })
 
 vim.keymap.set("n", "<leader>gx", function()

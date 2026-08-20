@@ -44,15 +44,21 @@ the diff windows center the traced source line using normalized text and nearby
 context. The patch hunk position remains the fallback when that line's text
 changed. Historical line numbers may differ from the current working-tree line.
 
-Diffview keeps its upstream native-tab lifecycle, but the tab is registered as
+Diffview keeps its upstream native-tab lifecycle, but each tab is registered as
 a transient child of the workspace that opened it. Bufferline therefore shows
-only the parent workspace indicator, `[t`/`]t` skip the Diffview tab, and editor
-sessions omit it. Diffview lookup is scoped by canonical workspace root, so a
-view opened from one worktree cannot be reused by another worktree. After `gf`
-returns to the source workspace, quitting that workspace's final window also
-closes its Diffview child. Diffview children belonging to other workspace tabs
-remain open, and quitting one split while the parent still has another window
-does not close the child.
+only the parent workspace indicator, `[t`/`]t` skip Diffview tabs, and editor
+sessions omit them. Mapped actions use independent workspace-scoped slots, so
+working-tree diff, line/file/project history, branch review/history, and
+current-line feature review can remain open together. Repeating one action
+opens its latest source context before closing that action's previous view;
+views belonging to other actions or worktrees remain untouched.
+
+From inside Diffview, `<leader>gx` closes the current view. From its source
+workspace it closes the most recently used Diffview child, one view per press.
+Quitting the workspace's final window still closes all of its transient
+children, while quitting one split when the parent has another window keeps
+them open. Diffview children belonging to other workspace tabs are never
+closed or reused.
 
 ## Change detection
 

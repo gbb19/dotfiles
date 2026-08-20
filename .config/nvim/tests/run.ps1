@@ -27,6 +27,7 @@ try {
     'tests/git_repo.lua',
     'tests/git_branches.lua',
     'tests/git_feature.lua',
+    'tests/diffview_action_slots.lua',
     'tests/diffview_actions_async.lua',
     'tests/diffview_line_feature_async.lua',
     'tests/lsp_config.lua',

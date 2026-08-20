@@ -4,10 +4,21 @@ local git_branches = require("core.git.branches")
 local git_repo = require("core.git.repo")
 local git_feature = require("core.git.feature")
 local progress = require("plugins.diffview.progress")
+local view_tabs = require("plugins.diffview.tabs")
 
 local branch_cache = {}
 local preview_timer
 local active_action
+
+local slots = {
+  working_tree = "working-tree",
+  line_history = "line-history",
+  file_history = "file-history",
+  project_history = "project-history",
+  branch_diff = "branch-diff",
+  branch_history = "branch-history",
+  line_feature = "line-feature",
+}
 
 local function cache_key(context) return context.root .. ":" .. context.branch end
 
@@ -50,17 +61,25 @@ local function set_action_cancel(state, cancel)
   state.cancel = cancel
 end
 
-local function find_tab(root)
+local function find_tab(root, slot, parent)
   local tabs = require("core.workspace_tabs")
+  local target
+  local target_last_used = -1
   for _, tabpage in ipairs(vim.api.nvim_list_tabpages()) do
-    if not tabs.is_transient(tabpage) or tabs.kind(tabpage) ~= "diffview" or tabs.root(tabpage) ~= root then
-      goto continue
+    if
+      view_tabs.is_diffview(tabpage)
+      and tabs.root(tabpage) == root
+      and (not parent or tabs.parent(tabpage) == parent)
+      and (not slot or view_tabs.slot(tabpage) == slot)
+    then
+      local last_used = view_tabs.last_used(tabpage)
+      if not target or last_used > target_last_used then
+        target = tabpage
+        target_last_used = last_used
+      end
     end
-    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tabpage)) do
-      if vim.bo[vim.api.nvim_win_get_buf(win)].filetype:match("^Diffview") then return tabpage end
-    end
-    ::continue::
   end
+  return target
 end
 
 local function current_view()
@@ -68,13 +87,42 @@ local function current_view()
   return ok and lib.get_current_view() or nil
 end
 
-function M.open_command(command)
-  local tabs = require("core.workspace_tabs")
-  local tabpage = find_tab(tabs.root())
-  if tabpage then
-    vim.api.nvim_set_current_tabpage(tabpage)
-    return current_view()
+local function close_tab(tabpage, opts)
+  if not tabpage or not vim.api.nvim_tabpage_is_valid(tabpage) then return false end
+
+  opts = opts or {}
+  local original = vim.api.nvim_get_current_tabpage()
+  if original ~= tabpage then vim.api.nvim_set_current_tabpage(tabpage) end
+
+  local view = current_view()
+  local view_cache_key = view and view._dotfiles_branch_cache_key
+  require("plugins.diffview")
+  local ok, err = pcall(vim.cmd, "DiffviewClose")
+  if not ok then
+    utils.notify("diffview_action_failed", err)
+    if vim.api.nvim_tabpage_is_valid(original) then vim.api.nvim_set_current_tabpage(original) end
+    return false
   end
+
+  if view_cache_key and opts.clear_branch_cache ~= false then branch_cache[view_cache_key] = nil end
+  if view then view._dotfiles_branch_cache_key = nil end
+
+  local return_to = opts.return_to or (original ~= tabpage and original or nil)
+  if return_to and vim.api.nvim_tabpage_is_valid(return_to) then vim.api.nvim_set_current_tabpage(return_to) end
+  return true
+end
+
+---@class DotfilesDiffviewOpenOptions
+---@field slot? string Stable action owner within the source workspace.
+
+---@param command string
+---@param opts? DotfilesDiffviewOpenOptions
+function M.open_command(command, opts)
+  opts = opts or {}
+  local tabs = require("core.workspace_tabs")
+  local parent = tabs.effective_workspace_tab()
+  local root = parent and tabs.root(parent) or tabs.root()
+  local previous = opts.slot and find_tab(root, opts.slot, parent) or nil
   local progress_record = command:match("^DiffviewOpen") and progress.start() or nil
   require("plugins.diffview")
   local ok, err = pcall(function()
@@ -84,8 +132,25 @@ function M.open_command(command)
     progress.finish(progress_record, "Failed to open")
     error(err, 0)
   end
-  return current_view()
+  local view = current_view()
+  if not view then
+    progress.finish(progress_record, "Failed to open")
+    return nil
+  end
+
+  if opts.slot then view_tabs.set_slot(view.tabpage, opts.slot) end
+  view_tabs.touch(view.tabpage)
+
+  -- Create the replacement first so an invalid command cannot destroy the
+  -- last usable view for this action. Closing through DiffviewClose preserves
+  -- the plugin's normal view_closed cleanup contract.
+  if previous and previous ~= view.tabpage and vim.api.nvim_tabpage_is_valid(previous) then
+    close_tab(previous, { clear_branch_cache = false, return_to = view.tabpage })
+  end
+  return view
 end
+
+function M.open_working_diff() return M.open_command("DiffviewOpen", { slot = slots.working_tree }) end
 
 local function changed_row(hunk, side)
   local row = hunk[side .. "_row"]
@@ -175,14 +240,18 @@ end
 function M.open_line_history()
   local line = vim.api.nvim_win_get_cursor(0)[1]
   local anchor = make_line_anchor(vim.api.nvim_get_current_buf(), line)
-  local view = M.open_command(("%d,%dDiffviewFileHistory"):format(line, line))
+  local view = M.open_command(("%d,%dDiffviewFileHistory"):format(line, line), { slot = slots.line_history })
   attach_line_history_focus(view, anchor)
   return view
 end
 
-function M.open_file_history() return M.open_command("DiffviewFileHistory --first-parent %") end
+function M.open_file_history()
+  return M.open_command("DiffviewFileHistory --first-parent %", { slot = slots.file_history })
+end
 
-function M.open_project_history() return M.open_command("DiffviewFileHistory --first-parent") end
+function M.open_project_history()
+  return M.open_command("DiffviewFileHistory --first-parent", { slot = slots.project_history })
+end
 
 function M.close()
   -- Diffview's panel cleanup deletes its panel buffer directly.  Neovim
@@ -207,28 +276,13 @@ function M.close()
     -- close that worktab's child instead of leaving the user on the parent
     -- while the Diffview tab remains alive.
     local workspace = tabs.effective_workspace_tab(current)
-    target = workspace and find_tab(tabs.root(workspace)) or nil
+    target = workspace and find_tab(tabs.root(workspace), nil, workspace) or nil
   end
   if not target then return false end
 
   local parent = tabs.parent(target) or tabs.effective_workspace_tab(target)
   local state = begin_action()
-  if current ~= target then vim.api.nvim_set_current_tabpage(target) end
-
-  local view = current_view()
-  local view_cache_key = view and view._dotfiles_branch_cache_key
-
-  require("plugins.diffview")
-  local ok, err = pcall(vim.cmd, "DiffviewClose")
-  if not ok then
-    utils.notify("diffview_action_failed", err)
-    if vim.api.nvim_tabpage_is_valid(current) then vim.api.nvim_set_current_tabpage(current) end
-    return false
-  end
-  if view_cache_key then
-    branch_cache[view_cache_key] = nil
-    view._dotfiles_branch_cache_key = nil
-  end
+  if not close_tab(target, { return_to = parent }) then return false end
 
   -- Diffview owns the child tab and normally removes it synchronously.  The
   -- scheduled focus makes the contract explicit and also handles versions
@@ -377,7 +431,7 @@ function M.open_branch_diff()
     resolve_base(state, context, function(base)
       if not action_active(state) then return end
       utils.notify("diffview_open_diff", base)
-      local view = M.open_command("DiffviewOpen " .. base .. "...")
+      local view = M.open_command("DiffviewOpen " .. base .. "...", { slot = slots.branch_diff })
       if view then
         view._dotfiles_branch_cache_key = cache_key(context)
         require("plugins.diffview.review_highlights").start(view, { root = context.root, base = base })
@@ -399,7 +453,9 @@ function M.open_branch_history()
     resolve_base(state, context, function(base)
       if not action_active(state) then return end
       utils.notify("diffview_open_history", base)
-      local view = M.open_command(string.format("DiffviewFileHistory --first-parent %s..HEAD %%", base))
+      local view = M.open_command(string.format("DiffviewFileHistory --first-parent %s..HEAD %%", base), {
+        slot = slots.branch_history,
+      })
       if view then view._dotfiles_branch_cache_key = cache_key(context) end
     end)
   end)
@@ -441,7 +497,7 @@ function M.open_line_feature_diff()
         return
       end
       utils.notify(result.kind == "merge" and "git_open_merge" or "git_open_commit", result.detail)
-      local view = M.open_command("DiffviewOpen " .. result.commit .. "^!")
+      local view = M.open_command("DiffviewOpen " .. result.commit .. "^!", { slot = slots.line_feature })
       if view then
         require("plugins.diffview.review_highlights").start(view, {
           root = context.root,
