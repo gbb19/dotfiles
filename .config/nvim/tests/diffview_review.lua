@@ -189,10 +189,63 @@ end
 check(has_mapping("file_panel", "v", "Toggle file reviewed status"), "file panel should retain its review toggle")
 check(has_mapping("file_panel", "<M-u>", "Select unreviewed file"), "file panel should expose unreviewed navigation")
 check(has_mapping("file_panel", "<M-r>", "Resume code review"), "file panel should expose review resume")
+check(has_mapping("file_panel", "K", "Show file details"), "file panel should expose full file details")
 
-local panel_toggle = find_mapping("file_panel", "v", "Toggle file reviewed status")
+local panel_details = find_mapping("file_panel", "K", "Show file details")
 local diffview_lib = require("diffview.lib")
 local original_get_current_view = diffview_lib.get_current_view
+local hover = require("core.hover")
+local original_open_floating_preview = hover.open_floating_preview
+local detail_item
+local detail_popup
+diffview_lib.get_current_view = function()
+  return {
+    panel = {
+      is_focused = function() return true end,
+      get_item_at_cursor = function() return detail_item end,
+    },
+  }
+end
+hover.open_floating_preview = function(lines, syntax, opts)
+  detail_popup = { lines = lines, syntax = syntax, opts = opts }
+end
+
+local function popup_has(expected)
+  return detail_popup and vim.tbl_contains(detail_popup.lines, expected)
+end
+
+detail_item = {
+  path = "src/features/merge/a-very-long-conflicting-file-name.lua",
+  kind = "conflicting",
+  status = "U",
+  stats = { conflicts = 0 },
+}
+local details_ok, details_error = pcall(panel_details[3])
+check(details_ok, "file details popup should succeed: " .. tostring(details_error))
+check(
+  popup_has("Path: src/features/merge/a-very-long-conflicting-file-name.lua"),
+  "file details should show the full repository-relative path"
+)
+check(popup_has("Git section: Conflicting"), "file details should identify the conflicting section")
+check(popup_has("Git status: U"), "file details should show the Git status code")
+check(popup_has("Conflict markers: resolved ✓"), "file details should expose Diffview's resolved marker")
+check(detail_popup.opts.title == " File Details ", "file details popup should use a descriptive title")
+
+detail_item.stats.conflicts = 3
+panel_details[3]()
+check(popup_has("Conflict markers: 3 remaining"), "file details should show the remaining conflict count")
+
+detail_item.stats = nil
+panel_details[3]()
+check(
+  popup_has("Conflict markers: not checked yet"),
+  "file details should not claim resolution before Diffview counts conflict markers"
+)
+
+diffview_lib.get_current_view = original_get_current_view
+hover.open_floating_preview = original_open_floating_preview
+
+local panel_toggle = find_mapping("file_panel", "v", "Toggle file reviewed status")
 local original_toggle = review.toggle
 local original_next_unreviewed = review.next_unreviewed
 local selected_file

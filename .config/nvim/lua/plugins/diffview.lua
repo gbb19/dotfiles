@@ -188,7 +188,13 @@ if diffview_ok then
     select_review_file(view, file)
   end
 
-  local function show_file_name()
+  local file_kind_labels = {
+    conflicting = "Conflicting",
+    working = "Working tree",
+    staged = "Staged",
+  }
+
+  local function show_file_details()
     local lib_ok, lib = pcall(require, "diffview.lib")
     if not lib_ok then return end
 
@@ -196,14 +202,34 @@ if diffview_ok then
     if not view or not view.panel or not view.panel:is_focused() then return end
 
     local item = view.panel:get_item_at_cursor()
-    local name = item and (item.basename or (item.path and vim.fs.basename(item.path)))
-    if not name or name == "" then return end
+    local path = item and (item.path or item.basename or item.name)
+    if not path or path == "" then return end
 
-    require("core.hover").open_floating_preview({ name }, "text", {
+    local lines = { "Path: " .. path }
+    if type(item.collapsed) == "boolean" then
+      lines[#lines + 1] = "Type: Directory"
+    end
+
+    local kind = file_kind_labels[item.kind]
+    if kind then lines[#lines + 1] = "Git section: " .. kind end
+    if item.status and vim.trim(item.status) ~= "" then lines[#lines + 1] = "Git status: " .. item.status end
+
+    if item.kind == "conflicting" and type(item.collapsed) ~= "boolean" then
+      local conflicts = item.stats and item.stats.conflicts
+      if type(conflicts) ~= "number" then
+        lines[#lines + 1] = "Conflict markers: not checked yet"
+      elseif conflicts == 0 then
+        lines[#lines + 1] = "Conflict markers: resolved ✓"
+      else
+        lines[#lines + 1] = ("Conflict markers: %d remaining"):format(conflicts)
+      end
+    end
+
+    require("core.hover").open_floating_preview(lines, "text", {
       border = "rounded",
       close_events = { "CursorMoved", "CursorMovedI", "BufHidden", "InsertCharPre" },
       focusable = false,
-      title = " File Name ",
+      title = " File Details ",
       wrap = true,
     })
   end
@@ -238,7 +264,7 @@ if diffview_ok then
     keymaps = {
       -- File panel (left side): navigate with j/k, enter with l/<CR>, jump with gf
       file_panel = {
-        { "n", "K", show_file_name, { desc = "Show full file name" } },
+        { "n", "K", show_file_details, { desc = "Show file details" } },
         { "n", "<leader>yp", copy_file_path, { desc = "Copy relative file path" } },
         {
           "n",
