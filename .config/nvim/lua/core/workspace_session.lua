@@ -273,12 +273,16 @@ local function safe_relative(value, is_windows)
     and (not is_windows or not value:find(":", 1, true))
 end
 
+---@return string|nil path
+---@return "missing"|"unsafe"|nil status
 local function resolve_file(root, relative)
-  if not safe_relative(relative) then return nil end
-  local path = vim.uv.fs_realpath(vim.fs.joinpath(root, relative))
-  local stat = path and vim.uv.fs_stat(path) or nil
-  if not path or not stat or stat.type ~= "file" or not path_within(path, root) then return nil end
-  return path
+  if not safe_relative(relative) then return nil, "unsafe" end
+  local candidate = vim.fs.joinpath(root, relative)
+  local stat = vim.uv.fs_stat(candidate)
+  if not stat or stat.type ~= "file" then return nil, "missing" end
+  local path = vim.uv.fs_realpath(candidate)
+  if not path or not path_within(path, root) then return nil, "unsafe" end
+  return path, nil
 end
 
 local function validate_view(view)
@@ -294,14 +298,19 @@ local function validate_view(view)
   return clean
 end
 
-local function validate_layout(node, root, depth, counter)
+local function validate_layout(node, root, depth, counter, missing)
   if type(node) ~= "table" or depth > max_depth then return nil, "invalid session layout" end
   if node.kind == "leaf" then
     counter.count = counter.count + 1
     if counter.count > max_windows then return nil, "workspace session has too many windows" end
-    local path = resolve_file(root, node.path)
     local view = validate_view(node.view)
-    if not path or not view then return nil, "workspace session contains an unsafe file or view" end
+    if not view then return nil, "workspace session contains an unsafe file or view" end
+    local path, path_status = resolve_file(root, node.path)
+    if path_status == "unsafe" then return nil, "workspace session contains an unsafe file or view" end
+    if path_status == "missing" then
+      missing[node.path] = true
+      return nil, nil
+    end
     return {
       kind = "leaf",
       path = path,
@@ -314,14 +323,16 @@ local function validate_layout(node, root, depth, counter)
   end
   local clean = { kind = node.kind, children = {} }
   for _, child in ipairs(node.children) do
-    local validated, err = validate_layout(child, root, depth + 1, counter)
-    if not validated then return nil, err end
-    clean.children[#clean.children + 1] = validated
+    local validated, err = validate_layout(child, root, depth + 1, counter, missing)
+    if err then return nil, err end
+    if validated then clean.children[#clean.children + 1] = validated end
   end
+  if #clean.children == 0 then return nil, nil end
+  if #clean.children == 1 then return clean.children[1], nil end
   return clean, nil
 end
 
-local function validate_buffers(buffers, root)
+local function validate_buffers(buffers, root, missing)
   if buffers == nil then return {} end
   if type(buffers) ~= "table" or not vim.islist(buffers) or #buffers > max_buffers then
     return nil, "workspace session has an invalid buffer list"
@@ -329,9 +340,11 @@ local function validate_buffers(buffers, root)
   local validated = {}
   local seen = {}
   for _, relative in ipairs(buffers) do
-    local path = resolve_file(root, relative)
-    if not path then return nil, "workspace session contains an unsafe buffer path" end
-    if not seen[path] then
+    local path, path_status = resolve_file(root, relative)
+    if path_status == "unsafe" then return nil, "workspace session contains an unsafe buffer path" end
+    if path_status == "missing" then
+      missing[relative] = true
+    elseif not seen[path] then
       seen[path] = true
       validated[#validated + 1] = path
     end
@@ -341,6 +354,7 @@ end
 
 local function validate_state(state, root)
   local is_windows = vim.fn.has("win32") == 1
+  local missing = {}
   if
     (state.version ~= 1 and state.version ~= 2 and state.version ~= state_version)
     or not paths_equal(state.root, root, is_windows)
@@ -349,20 +363,22 @@ local function validate_state(state, root)
   end
   local cwd_relative = state.cwd == "." and "." or state.cwd
   if not safe_relative(cwd_relative) and cwd_relative ~= "." then return nil, "workspace session has an unsafe cwd" end
-  local cwd = vim.uv.fs_realpath(vim.fs.joinpath(root, cwd_relative))
-  local cwd_stat = cwd and vim.uv.fs_stat(cwd) or nil
-  if not cwd or not cwd_stat or cwd_stat.type ~= "directory" or not path_within(cwd, root) then
-    return nil, "workspace session cwd no longer exists inside the worktree"
+  local cwd_candidate = vim.fs.joinpath(root, cwd_relative)
+  local cwd_stat = vim.uv.fs_stat(cwd_candidate)
+  local cwd_fallback = not cwd_stat or cwd_stat.type ~= "directory"
+  local cwd = cwd_fallback and root or vim.uv.fs_realpath(cwd_candidate)
+  if not cwd_fallback and (not cwd or not path_within(cwd, root)) then
+    return nil, "workspace session contains an unsafe cwd"
   end
-  local layout, layout_error = validate_layout(state.layout, root, 1, { count = 0 })
-  if not layout then return nil, layout_error end
-  local buffers, buffer_error = validate_buffers(state.version == 1 and nil or state.buffers, root)
+  local layout, layout_error = validate_layout(state.layout, root, 1, { count = 0 }, missing)
+  if layout_error then return nil, layout_error end
+  local buffers, buffer_error = validate_buffers(state.version == 1 and nil or state.buffers, root, missing)
   if not buffers then return nil, buffer_error end
   local pinned
   if state.version == state_version then
     if state.pinned == nil then return nil, "workspace session has no pinned buffer list" end
     local pin_error
-    pinned, pin_error = validate_buffers(state.pinned, root)
+    pinned, pin_error = validate_buffers(state.pinned, root, missing)
     if not pinned then return nil, pin_error end
     local saved = {}
     for _, path in ipairs(buffers) do
@@ -372,7 +388,19 @@ local function validate_state(state, root)
       if not saved[path] then return nil, "workspace session pins a buffer outside its buffer list" end
     end
   end
-  return { cwd = cwd, buffers = buffers, pinned = pinned, layout = layout }, nil
+  local missing_paths = {}
+  for relative in pairs(missing) do
+    missing_paths[#missing_paths + 1] = relative
+  end
+  table.sort(missing_paths)
+  return {
+    cwd = cwd,
+    cwd_fallback = cwd_fallback,
+    buffers = buffers,
+    pinned = pinned,
+    layout = layout,
+    missing = missing_paths,
+  }, nil
 end
 
 local function prepare_buffer(path, root, load)
@@ -456,6 +484,29 @@ local function restore_views(restored)
   vim.api.nvim_set_current_win(active or restored[1].win)
 end
 
+local function partial_restore_detail(validated, stale)
+  local lines = {}
+  if stale then
+    lines[#lines + 1] = "No saved files still exist; kept the current layout"
+  elseif #validated.missing > 0 then
+    lines[#lines + 1] = ("Skipped %d saved file%s no longer present:"):format(
+      #validated.missing,
+      #validated.missing == 1 and "" or "s"
+    )
+    local shown = math.min(#validated.missing, 5)
+    for index = 1, shown do
+      lines[#lines + 1] = "- " .. validated.missing[index]
+    end
+    if #validated.missing > shown then
+      lines[#lines + 1] = ("- and %d more"):format(#validated.missing - shown)
+    end
+  end
+  if validated.cwd_fallback and not stale then
+    lines[#lines + 1] = "Saved working directory no longer exists; used the workspace root"
+  end
+  return table.concat(lines, "\n")
+end
+
 ---@param opts? { directory?: string, quiet?: boolean }
 ---@return boolean
 ---@return string|nil
@@ -479,6 +530,13 @@ function M.restore(opts)
     if not (opts and opts.quiet) then notify("worktree_tab_session_restore_failed", validation_error) end
     return false, validation_error
   end
+  local partial = #validated.missing > 0 or validated.cwd_fallback
+  if not validated.layout and #validated.buffers == 0 then
+    if not (opts and opts.quiet) then
+      notify("worktree_tab_session_restored_partial", partial_restore_detail(validated, true))
+    end
+    return true, "stale"
+  end
   local safe, safety_error = workspace_close.guard(workspace_tabs, tabpage, { quiet = true })
   if not safe then
     local detail = safety_error or "the workspace has active state"
@@ -490,10 +548,12 @@ function M.restore(opts)
     if not (opts and opts.quiet) then notify("worktree_tab_session_restore_failed", hidden_error) end
     return false, hidden_error
   end
-  local prepared, prepare_error = prepare_layout_buffers(validated.layout, root)
-  if not prepared then
-    if not (opts and opts.quiet) then notify("worktree_tab_session_restore_failed", prepare_error) end
-    return false, prepare_error
+  if validated.layout then
+    local prepared, prepare_error = prepare_layout_buffers(validated.layout, root)
+    if not prepared then
+      if not (opts and opts.quiet) then notify("worktree_tab_session_restore_failed", prepare_error) end
+      return false, prepare_error
+    end
   end
   if validated.pinned then
     local pins_applied, pin_error = require("plugins.bufferline.pins").apply(validated.buffers, validated.pinned)
@@ -506,6 +566,14 @@ function M.restore(opts)
   if not changed_cwd then
     if not (opts and opts.quiet) then notify("worktree_tab_session_restore_failed", cwd_error) end
     return false, cwd_error
+  end
+
+  if not validated.layout then
+    pcall(vim.api.nvim_exec_autocmds, "User", { pattern = "WorkspaceTabChanged" })
+    if not (opts and opts.quiet) then
+      notify("worktree_tab_session_restored_partial", partial_restore_detail(validated, false))
+    end
+    return true, "partial"
   end
 
   local normal_windows = vim.tbl_filter(
@@ -527,8 +595,14 @@ function M.restore(opts)
   end
   restore_views(restored)
   pcall(vim.api.nvim_exec_autocmds, "User", { pattern = "WorkspaceTabChanged" })
-  if not (opts and opts.quiet) then notify("worktree_tab_session_restored", vim.fn.fnamemodify(root, ":~")) end
-  return true, nil
+  if not (opts and opts.quiet) then
+    if partial then
+      notify("worktree_tab_session_restored_partial", partial_restore_detail(validated, false))
+    else
+      notify("worktree_tab_session_restored", vim.fn.fnamemodify(root, ":~"))
+    end
+  end
+  return true, partial and "partial" or nil
 end
 
 ---@param opts? { directory?: string, tabs?: table, security?: table, close?: table }

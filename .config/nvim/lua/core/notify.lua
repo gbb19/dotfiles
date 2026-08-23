@@ -46,6 +46,7 @@ M.messages = {
   worktree_tab_session_saved = { "Saved workspace session", levels.INFO },
   worktree_tab_session_save_failed = { "Could not save workspace session", levels.ERROR },
   worktree_tab_session_restored = { "Restored workspace session", levels.INFO },
+  worktree_tab_session_restored_partial = { "Partially restored workspace session", levels.WARN },
   worktree_tab_session_restore_failed = { "Could not restore workspace session", levels.ERROR },
   worktree_tab_session_restore_blocked = { "Could not restore workspace session safely", levels.WARN },
   worktree_tab_session_none = { "No saved workspace session", levels.INFO },

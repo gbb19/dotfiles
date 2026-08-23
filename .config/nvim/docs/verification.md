@@ -53,8 +53,9 @@ The suite currently covers:
   scoped Bufferline visibility, picker-resume isolation, and per-root declarative
   sessions shared by primary and worktree tabs. Session coverage includes private atomic JSON, relative paths,
   nested split/view/cwd restoration into only the current tab, empty-tab
-  snapshot preservation, modified-buffer refusal, root mismatch, traversal,
-  and symlink-escape rejection. Transient Diffview coverage verifies inherited
+  snapshot preservation, modified-buffer refusal, branch-drift partial restore
+  with missing-leaf collapse and cwd fallback, all-missing safe no-op, root
+  mismatch, traversal, and symlink-escape rejection. Transient Diffview coverage verifies inherited
   root/cwd/parent context, workspace-only Bufferline indicators and tab
   navigation, session exclusion, real view lifecycle, per-action view slots,
   transactional same-slot replacement, most-recent child closing, and

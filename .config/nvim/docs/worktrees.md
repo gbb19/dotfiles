@@ -94,8 +94,14 @@ hidden pinned buffers. Existing version 1 layout-only and version 2 buffer-list
 snapshots remain compatible without rewriting their process-local pin state.
 Restore never creates, closes, or reorders another tab. It refuses modified
 worktree buffers and validates the trusted canonical root plus every relative
-file/cwd path before changing the UI, including rejecting traversal and symlink
-escapes. `:WorkspaceSessionSave` is available for an explicit snapshot.
+file/cwd path before changing the UI. Because sessions are scoped to the
+workspace root rather than a Git branch, files absent after an external branch
+switch are skipped, affected splits are collapsed, missing hidden/pinned
+buffers are omitted, and a missing saved cwd falls back to the workspace root.
+If no saved files remain, restore keeps the current layout unchanged. Missing
+paths are never recreated as empty buffers. Traversal, absolute paths, and
+symlink escapes remain hard failures for the whole session.
+`:WorkspaceSessionSave` is available for an explicit snapshot.
 Snapshots are private atomic JSON files under Neovim's state directory; they do
 not contain file contents or executable Vim commands.
 Transient plugin tabs are omitted from save-all and cannot be restored over a

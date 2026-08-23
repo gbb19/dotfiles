@@ -421,8 +421,12 @@ legacy restore ต้องไม่เขียนทับ process-local pin s
 
 Restore ต้อง preflight state ทั้งก้อนก่อนเปลี่ยน UI, refuse modified buffers,
 running terminals และ active Overseer tasks, restore nested splits/cursor/view/cwd
-ลง current tab เท่านั้น และห้ามแตะ tab อื่น Runtime globals/history ของ Kulala
-และ database ยังคงเป็น state แยกจาก editor session
+ลง current tab เท่านั้น และห้ามแตะ tab อื่น; relative file ที่หายหลังสลับ branch
+ต้อง skip พร้อม collapse layout, hidden/pinned path ที่หายต้อง omit, cwd ที่หาย
+ต้อง fallback ไป canonical root และถ้าไม่มี saved file เหลือเลยต้องคง UI ปัจจุบัน
+โดยห้ามสร้าง empty buffer แทน แต่ traversal, absolute path, malformed state และ
+symlink escape ต้องยัง block ทั้ง restore Runtime globals/history ของ Kulala และ
+database ยังคงเป็น state แยกจาก editor session
 
 ## 11. Definition of Done
 

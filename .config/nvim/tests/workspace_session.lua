@@ -225,6 +225,48 @@ local ok, err = xpcall(function()
   if vim.api.nvim_buf_is_valid(terminal_buf) then vim.api.nvim_buf_delete(terminal_buf, { force = true }) end
 
   local valid_state = vim.json.decode(before_empty_save)
+  local partial = vim.deepcopy(valid_state)
+  first_leaf(partial.layout).path = "missing-from-branch.lua"
+  for index, path in ipairs(partial.buffers) do
+    if path == "a.lua" then partial.buffers[index] = "missing-from-branch.lua" end
+  end
+  partial.pinned[#partial.pinned + 1] = "missing-from-branch.lua"
+  partial.cwd = "missing-branch-directory"
+  vim.fn.writefile({ vim.json.encode(partial) }, state_path, "b")
+  local partial_restored, partial_detail = session.restore({ quiet = true })
+  check(partial_restored and partial_detail == "partial", "branch drift should partially restore available files")
+  check(#normal_windows(target_tab) == 2, "a missing layout leaf should be removed and its parent split collapsed")
+  check(vim.fn.winlayout()[1] == "col", "partial restore should collapse the surviving nested layout")
+  check(vim.fn.getcwd() == target_root, "a missing saved cwd should fall back to the workspace root")
+  check(pins.is_pinned(restored_hidden), "an available pinned buffer should survive a partial restore")
+  check(
+    vim.fn.bufnr(vim.fs.joinpath(target_root, "missing-from-branch.lua")) < 0,
+    "partial restore must not create a buffer for a file missing from the current branch"
+  )
+
+  local stale = vim.deepcopy(valid_state)
+  stale.cwd = "missing-branch-directory"
+  stale.buffers = { "missing-from-branch.lua" }
+  stale.pinned = { "missing-from-branch.lua" }
+  stale.layout = {
+    kind = "leaf",
+    path = "missing-from-branch.lua",
+    view = vim.deepcopy(first_leaf(valid_state.layout).view),
+    active = true,
+  }
+  vim.fn.writefile({ vim.json.encode(stale) }, state_path, "b")
+  local stale_layout = vim.deepcopy(vim.fn.winlayout())
+  local stale_buffer = vim.api.nvim_get_current_buf()
+  local stale_cwd = vim.fn.getcwd()
+  local stale_restored, stale_detail = session.restore({ quiet = true })
+  check(stale_restored and stale_detail == "stale", "an entirely stale session should be a safe no-op")
+  check(vim.deep_equal(vim.fn.winlayout(), stale_layout), "an entirely stale session should preserve the current layout")
+  check(vim.api.nvim_get_current_buf() == stale_buffer, "an entirely stale session should preserve the current buffer")
+  check(vim.fn.getcwd() == stale_cwd, "an entirely stale session should preserve the current cwd")
+  vim.fn.writefile({ before_empty_save }, state_path, "b")
+  check(session.restore({ quiet = true }), "the original session should remain restorable after branch drift")
+  check(#normal_windows(target_tab) == window_count, "restoring the original session should recover its complete layout")
+
   local tampered = vim.deepcopy(valid_state)
   tampered.root = original_cwd
   vim.fn.writefile({ vim.json.encode(tampered) }, state_path, "b")
@@ -278,6 +320,11 @@ local ok, err = xpcall(function()
     vim.uv.fs_symlink(outside, link, { dir = true, junction = is_windows }) ~= nil,
     "the escape-path fixture should create a directory link"
   )
+  tampered = vim.deepcopy(valid_state)
+  tampered.cwd = "escape"
+  vim.fn.writefile({ vim.json.encode(tampered) }, state_path, "b")
+  local escaped_cwd = session.restore({ quiet = true })
+  check(not escaped_cwd, "an existing cwd symlink escaping the root should remain unsafe")
   tampered = vim.deepcopy(valid_state)
   first_leaf(tampered.layout).path = "escape/escape.lua"
   vim.fn.writefile({ vim.json.encode(tampered) }, state_path, "b")
