@@ -371,6 +371,10 @@ optional-feature warning
 - keymap ที่เป็น config ส่วนตัวใช้ `vim.keymap.set()` พร้อม `desc`
 - ตรวจ duplicate/conflict ใน mode และ scope ที่เกี่ยวข้อง; ไม่จำเป็นต้องใช้
   `<Plug>` สำหรับทุก personal-config mapping
+- `<leader>bo` ต้องปิดเฉพาะ normal buffer อื่นที่ไม่ pin, ไม่ modified และอยู่
+  ใน workspace ปัจจุบัน โดยคง current buffer, pinned/modified buffer, result
+  buffer และ buffer ของ workspace อื่นไว้ ส่วน `<leader>bd` ยังคงใช้ลบ pinned
+  buffer แบบเจาะจงได้
 - Database tooling ใช้ `<leader>re` เปลี่ยน environment และ result buffer ใช้
   `<leader>bd` ลบ in-memory result; history อยู่เฉพาะ process และไม่มี result
   file บน disk; `<leader>yc`/`<leader>yj` yank current/selected rows เป็น

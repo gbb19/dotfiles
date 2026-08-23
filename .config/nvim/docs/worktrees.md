@@ -116,6 +116,11 @@ show `[tab]` and cannot be removed. Deleting the last listed file buffer in a
 worktree tab creates a root-owned empty buffer; it never reveals a buffer from
 another worktree tab as the replacement.
 
+`<leader>bo` closes only other normal, unpinned, unmodified buffers in the
+current workspace. It preserves the current buffer, pinned buffers, unsaved
+changes, plugin-owned result buffers, and buffers belonging to another
+worktree. Use `<leader>bd` when a pinned buffer should be deleted explicitly.
+
 The same workspace-session implementation owns both the launch workspace and
 auxiliary tabs. Each canonical root gets an independent JSON snapshot; exiting
 Neovim saves every trusted workspace tab, while attaching or opening a new

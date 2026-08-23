@@ -53,8 +53,10 @@ local function replacement_for(tabpage, target)
   return scratch, true
 end
 
-local function workspace_safe_delete()
-  local target = vim.api.nvim_get_current_buf()
+---@param target? integer
+---@return boolean deleted
+local function workspace_safe_delete(target)
+  target = target or vim.api.nvim_get_current_buf()
   local pins = require("plugins.bufferline.pins")
   local was_pinned = pins.is_pinned(target)
   local created = {}
@@ -91,6 +93,34 @@ local function workspace_safe_delete()
     end
   end
   if not ok then error(err) end
+  return deleted
+end
+
+local function workspace_safe_close_others()
+  local current = vim.api.nvim_get_current_buf()
+  local pins = require("plugins.bufferline.pins")
+  local tabs = require("core.workspace_tabs")
+  local candidates = {}
+
+  -- Bufferline's native CloseOthers applies its default `bdelete!` command to
+  -- every displayed buffer, including pinned and modified buffers. Build the
+  -- workspace-local candidate set explicitly so pins protect buffers from bulk
+  -- cleanup and unsaved changes are never discarded.
+  for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+    if
+      bufnr ~= current
+      and normal_buffer(bufnr)
+      and tabs.buffer_belongs(bufnr)
+      and not pins.is_pinned(bufnr)
+      and not vim.bo[bufnr].modified
+    then
+      candidates[#candidates + 1] = bufnr
+    end
+  end
+
+  for _, bufnr in ipairs(candidates) do
+    workspace_safe_delete(bufnr)
+  end
 end
 
 local function route_kulala_result(callback)
@@ -204,6 +234,11 @@ function M.delete()
     vim.wo[current_win].winfixbuf = true
   end
   if not ok then error(err) end
+end
+
+function M.close_others()
+  if route_kulala_result(workspace_safe_close_others) then return end
+  use_unfixed_window(workspace_safe_close_others)
 end
 
 return M
