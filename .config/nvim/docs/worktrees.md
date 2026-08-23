@@ -120,7 +120,9 @@ remain buffer-rooted, while the dashboard, lualine, terminals, Git commands,
 and Overseer resolve the active tab workspace. Worktrees open in another tab
 show `[tab]` and cannot be removed. Deleting the last listed file buffer in a
 worktree tab creates a root-owned empty buffer; it never reveals a buffer from
-another worktree tab as the replacement.
+another worktree tab as the replacement. `<leader><leader>` ignores deleted or
+otherwise unlisted alternate buffers, so it cannot reopen a buffer absent from
+Bufferline.
 
 `<leader>bo` closes only other normal, unpinned, unmodified buffers in the
 current workspace. It preserves the current buffer, pinned buffers, unsaved

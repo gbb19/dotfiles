@@ -13,7 +13,15 @@ local function allowed(bufnr)
   return type(bufnr) == "number"
     and bufnr >= 0
     and vim.api.nvim_buf_is_valid(bufnr)
+    and vim.bo[bufnr].buflisted
     and require("core.workspace_tabs").buffer_belongs(bufnr)
+end
+
+local function forget_buffer(bufnr)
+  for _, state in pairs(history) do
+    if state.current == bufnr then state.current = nil end
+    if state.previous == bufnr then state.previous = nil end
+  end
 end
 
 local function normal_buffer(bufnr)
@@ -93,6 +101,7 @@ local function workspace_safe_delete(target)
     end
   end
   if not ok then error(err) end
+  if deleted then forget_buffer(target) end
   return deleted
 end
 
@@ -191,15 +200,21 @@ function M.cycle(command)
 end
 
 function M.setup()
+  local group = vim.api.nvim_create_augroup("BufferlineWorkspaceHistory", { clear = true })
   vim.api.nvim_create_autocmd("BufEnter", {
-    group = vim.api.nvim_create_augroup("BufferlineWorkspaceHistory", { clear = true }),
+    group = group,
     callback = function(args)
-      if not vim.bo[args.buf].buflisted or not allowed(args.buf) then return end
+      if not allowed(args.buf) then return end
       local state = current_history()
       if state.current ~= args.buf then
         state.previous, state.current = state.current, args.buf
       end
     end,
+  })
+  vim.api.nvim_create_autocmd({ "BufDelete", "BufWipeout" }, {
+    group = group,
+    callback = function(args) forget_buffer(args.buf) end,
+    desc = "Remove deleted buffers from workspace alternate-buffer history",
   })
 end
 

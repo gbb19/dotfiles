@@ -117,6 +117,11 @@ check(
   not vim.api.nvim_buf_is_loaded(click_target) and not vim.bo[click_target].buflisted,
   "buffer deletion should unload and unlist the routed editor target"
 )
+if toggle_buffer and type(toggle_buffer.callback) == "function" then toggle_buffer.callback() end
+check(
+  vim.api.nvim_get_current_buf() ~= click_target and not vim.bo[click_target].buflisted,
+  "alternate-buffer navigation must not reopen a buffer removed by <leader>bd"
+)
 check(
   vim.api.nvim_win_get_buf(locked_result_win) == locked_result and vim.wo[locked_result_win].winfixbuf,
   "deleting the routed editor buffer must preserve the original result pane"
