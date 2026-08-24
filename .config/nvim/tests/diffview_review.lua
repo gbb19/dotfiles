@@ -210,9 +210,7 @@ hover.open_floating_preview = function(lines, syntax, opts)
   detail_popup = { lines = lines, syntax = syntax, opts = opts }
 end
 
-local function popup_has(expected)
-  return detail_popup and vim.tbl_contains(detail_popup.lines, expected)
-end
+local function popup_has(expected) return detail_popup and vim.tbl_contains(detail_popup.lines, expected) end
 
 detail_item = {
   path = "src/features/merge/a-very-long-conflicting-file-name.lua",
@@ -276,15 +274,15 @@ check(selected_focus == false, "file panel review toggle should keep focus in th
 check(selected_highlight == true, "file panel review toggle should highlight the next unreviewed file")
 
 local view_gf = find_mapping("view", "gf", "Open file for editing (pre-diffview window)")
-local diffview_actions = require("diffview.actions")
+local diffview_navigation = require("plugins.diffview.navigation")
 local notify = require("core.notify")
-local original_goto_file_edit = diffview_actions.goto_file_edit
+local original_goto_file_edit = diffview_navigation.goto_file_edit
 local original_notify = notify.notify
 local notification
-diffview_actions.goto_file_edit = function() error("forced Diffview action failure") end
+diffview_navigation.goto_file_edit = function() error("forced Diffview action failure") end
 notify.notify = function(...) notification = { n = select("#", ...), ... } end
 local callback_ok, callback_error = pcall(view_gf[3])
-diffview_actions.goto_file_edit = original_goto_file_edit
+diffview_navigation.goto_file_edit = original_goto_file_edit
 notify.notify = original_notify
 check(callback_ok, "Diffview action errors should be converted to notifications: " .. tostring(callback_error))
 check(

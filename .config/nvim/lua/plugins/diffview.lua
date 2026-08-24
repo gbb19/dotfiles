@@ -7,6 +7,7 @@ local diffview_ok, diffview = pcall(require, "diffview")
 if diffview_ok then
   local utils = require("core.notify")
   local actions = require("diffview.actions")
+  local navigation = require("plugins.diffview.navigation")
   local review = require("plugins.diffview.review")
   local view_tabs = require("plugins.diffview.tabs")
   local ns = vim.api.nvim_create_namespace("diffview_review")
@@ -207,9 +208,7 @@ if diffview_ok then
     if not path or path == "" then return end
 
     local lines = { "Path: " .. path }
-    if type(item.collapsed) == "boolean" then
-      lines[#lines + 1] = "Type: Directory"
-    end
+    if type(item.collapsed) == "boolean" then lines[#lines + 1] = "Type: Directory" end
 
     local kind = file_kind_labels[item.kind]
     if kind then lines[#lines + 1] = "Git section: " .. kind end
@@ -273,7 +272,7 @@ if diffview_ok then
           function()
             local ok, err = pcall(function()
               actions.select_entry() -- enter the file (same as l/<CR>): shows diff + updates state
-              actions.goto_file_edit() -- open in the pre-diffview editing window
+              navigation.goto_file_edit() -- open in this view's parent workspace
             end)
             if not ok and err then notify_action_error(err) end
           end,
@@ -291,7 +290,7 @@ if diffview_ok then
           "n",
           "gf",
           function()
-            local ok, err = pcall(actions.goto_file_edit)
+            local ok, err = pcall(navigation.goto_file_edit)
             if not ok and err then notify_action_error(err) end
           end,
           { desc = "Open file for editing (pre-diffview window)" },
@@ -306,7 +305,7 @@ if diffview_ok then
           "n",
           "gf",
           function()
-            local ok, err = pcall(actions.goto_file_edit)
+            local ok, err = pcall(navigation.goto_file_edit)
             if not ok and err then notify_action_error(err) end
           end,
           { desc = "Open file for editing" },

@@ -78,6 +78,41 @@ context_requests[3].callback({ root = "/repo" })
 feature_requests[3].callback({ commit = "fedcba98", kind = "merge", detail = "fedcba98 (merged in main)" })
 check(opened_command == "DiffviewOpen fedcba98^!", "current line feature results should open the requested Diffview")
 
+local workspace_a_tab = vim.api.nvim_get_current_tabpage()
+actions.open_line_feature_diff()
+context_requests[4].callback({ root = "/repo-a" })
+local workspace_a_request = feature_requests[4]
+
+vim.cmd("tabnew")
+local workspace_b_tab = vim.api.nvim_get_current_tabpage()
+local workspace_b_file = vim.fs.joinpath(temp_root, "source-b.txt")
+vim.fn.writefile({ "return 'b'" }, workspace_b_file)
+local workspace_b_buf = vim.fn.bufadd(workspace_b_file)
+vim.fn.bufload(workspace_b_buf)
+vim.api.nvim_set_current_buf(workspace_b_buf)
+vim.api.nvim_win_set_cursor(0, { 1, 0 })
+actions.open_line_feature_diff()
+check(
+  not workspace_a_request.cancelled,
+  "starting a Diffview action in workspace B must not cancel workspace A's in-flight action"
+)
+context_requests[5].callback({ root = "/repo-b" })
+local workspace_b_request = feature_requests[5]
+
+vim.api.nvim_set_current_tabpage(workspace_a_tab)
+vim.api.nvim_set_current_buf(bufnr)
+opened_command = nil
+workspace_a_request.callback({ commit = "aaaa1111", kind = "commit", detail = "aaaa1111" })
+check(opened_command == "DiffviewOpen aaaa1111^!", "workspace A's result should remain current within workspace A")
+
+vim.api.nvim_set_current_tabpage(workspace_b_tab)
+vim.api.nvim_set_current_buf(workspace_b_buf)
+opened_command = nil
+workspace_b_request.callback({ commit = "bbbb2222", kind = "commit", detail = "bbbb2222" })
+check(opened_command == "DiffviewOpen bbbb2222^!", "workspace B's result should remain current within workspace B")
+vim.cmd("tabclose!")
+vim.api.nvim_set_current_tabpage(workspace_a_tab)
+
 actions.open_command = original_open_command
 git_repo.context_async = original_context_async
 git_feature.resolve_line_commit_async = original_resolve_async

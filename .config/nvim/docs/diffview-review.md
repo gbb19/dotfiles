@@ -53,6 +53,13 @@ current-line feature review can remain open together. Repeating one action
 opens its latest source context before closing that action's previous view;
 views belonging to other actions or worktrees remain untouched.
 
+Async repository/branch discovery and picker previews are owned by the source
+workspace as well, so starting `<leader>gov`, `<leader>goh`, or `<leader>gm`
+in another worktree does not cancel an in-flight action in the first one.
+`gf` resolves the registered Diffview parent directly instead of Diffview's
+global previous-tab fallback, preventing a file from one worktree from opening
+inside another worktree's workspace tab.
+
 From inside Diffview, `<leader>gx` closes the current view. From its source
 workspace it closes the most recently used Diffview child, one view per press.
 Quitting the workspace's final window still closes all of its transient

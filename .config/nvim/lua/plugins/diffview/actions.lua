@@ -4,11 +4,11 @@ local git_branches = require("core.git.branches")
 local git_repo = require("core.git.repo")
 local git_feature = require("core.git.feature")
 local progress = require("plugins.diffview.progress")
+local navigation = require("plugins.diffview.navigation")
 local view_tabs = require("plugins.diffview.tabs")
 
 local branch_cache = {}
-local preview_timer
-local active_action
+local active_actions = {}
 
 local slots = {
   working_tree = "working-tree",
@@ -30,19 +30,23 @@ local function cancel_action(state)
 end
 
 local function begin_action()
-  cancel_action(active_action)
+  local tabs = require("core.workspace_tabs")
+  local tabpage = vim.api.nvim_get_current_tabpage()
+  local workspace = tabs.effective_workspace_tab(tabpage) or tabpage
+  cancel_action(active_actions[workspace])
   local state = {
     cwd = vim.fn.getcwd(),
-    tabpage = vim.api.nvim_get_current_tabpage(),
+    tabpage = tabpage,
+    workspace = workspace,
     cancel = function() end,
   }
-  active_action = state
+  active_actions[workspace] = state
   return state
 end
 
 local function action_active(state)
   if
-    active_action ~= state
+    active_actions[state.workspace] ~= state
     or not vim.api.nvim_tabpage_is_valid(state.tabpage)
     or vim.api.nvim_get_current_tabpage() ~= state.tabpage
   then
@@ -51,10 +55,10 @@ local function action_active(state)
   return vim.fs.normalize(vim.fn.getcwd()) == vim.fs.normalize(state.cwd)
 end
 
-local function action_current(state) return active_action == state end
+local function action_current(state) return active_actions[state.workspace] == state end
 
 local function set_action_cancel(state, cancel)
-  if active_action ~= state then
+  if not action_current(state) then
     pcall(cancel)
     return
   end
@@ -253,6 +257,8 @@ function M.open_project_history()
   return M.open_command("DiffviewFileHistory --first-parent", { slot = slots.project_history })
 end
 
+M.goto_file_edit = navigation.goto_file_edit
+
 function M.close()
   -- Diffview's panel cleanup deletes its panel buffer directly.  Neovim
   -- rejects that operation while the command-line window is active (E11),
@@ -289,7 +295,11 @@ function M.close()
   -- that finish tab cleanup on the next event-loop turn.
   if parent and vim.api.nvim_tabpage_is_valid(parent) then
     vim.schedule(function()
-      if action_current(state) and vim.api.nvim_tabpage_is_valid(parent) then
+      if
+        action_current(state)
+        and vim.api.nvim_tabpage_is_valid(parent)
+        and vim.api.nvim_get_current_tabpage() == parent
+      then
         vim.api.nvim_set_current_tabpage(parent)
       end
     end)
@@ -355,7 +365,13 @@ local function resolve_base(state, context, callback)
   end
 
   local picker
+  local preview_timer
   local confirmed = false
+  local function stop_preview()
+    if not preview_timer then return end
+    pcall(vim.uv.timer_stop, preview_timer)
+    preview_timer = nil
+  end
   local function finder(_, ctx)
     return function(cb)
       local branches
@@ -367,9 +383,7 @@ local function resolve_base(state, context, callback)
       ctx.async:suspend()
       if ctx.async:aborted() then return end
       local still_active = ctx.async:schedule(function() return action_active(state) end)
-      if ctx.async:aborted() or not still_active or not branches or (ctx.picker and ctx.picker.closed) then
-        return
-      end
+      if ctx.async:aborted() or not still_active or not branches or (ctx.picker and ctx.picker.closed) then return end
       for _, item in ipairs(ctx.filter:filter(branches)) do
         cb(item)
       end
@@ -384,11 +398,9 @@ local function resolve_base(state, context, callback)
     preview = function(ctx)
       if not ctx.item or not ctx.item.branch then return end
       ctx.preview:set_title("Branch: " .. ctx.item.branch)
-      if preview_timer then
-        pcall(vim.uv.timer_stop, preview_timer)
-        preview_timer = nil
-      end
+      stop_preview()
       preview_timer = vim.defer_fn(function()
+        preview_timer = nil
         if ctx.picker and not ctx.picker.closed and ctx.buf and vim.api.nvim_buf_is_valid(ctx.buf) then
           local command = {
             "git",
@@ -409,12 +421,14 @@ local function resolve_base(state, context, callback)
       if not action_active(state) or not item or not item.branch then return end
       confirmed = true
       branch_cache[key] = item.branch
+      stop_preview()
       active_picker:close()
       state.cancel = function() end
       if action_active(state) then callback(item.branch) end
     end,
   })
   set_action_cancel(state, function()
+    stop_preview()
     if picker and not picker.closed and not confirmed then picker:close() end
   end)
 end
