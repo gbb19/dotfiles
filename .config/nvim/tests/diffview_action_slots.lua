@@ -65,6 +65,11 @@ local workspace_a_view
 local workspace_b_view
 local workspace_b_replacement
 local workspace_b_tab
+local workspace_a_line_history
+local workspace_a_file_history
+local workspace_b_line_history
+local workspace_b_line_replacement
+local workspace_b_file_history
 
 local ok, err = xpcall(function()
   vim.cmd.lcd(repo)
@@ -154,9 +159,73 @@ local ok, err = xpcall(function()
   vim.api.nvim_set_current_tabpage(source_tab)
   check(actions.close(), "workspace A should still be able to close its child")
   check(not vim.api.nvim_tabpage_is_valid(workspace_a_view_tab), "workspace A close should remove workspace A's child")
+
+  vim.api.nvim_set_current_tabpage(source_tab)
+  vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(repo, "tracked.txt")))
+  workspace_a_line_history = actions.open_line_history()
+  local workspace_a_line_tab = workspace_a_line_history and workspace_a_line_history.tabpage
+  check(wait_for_view(workspace_a_line_history), "workspace A line history should finish opening")
+  vim.api.nvim_set_current_tabpage(source_tab)
+  workspace_a_file_history = actions.open_file_history()
+  local workspace_a_file_tab = workspace_a_file_history and workspace_a_file_history.tabpage
+  check(wait_for_view(workspace_a_file_history), "workspace A file history should finish opening")
+
+  vim.api.nvim_set_current_tabpage(workspace_b_tab)
+  vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(repo_b, "tracked.txt")))
+  workspace_b_line_history = actions.open_line_history()
+  local workspace_b_line_tab = workspace_b_line_history and workspace_b_line_history.tabpage
+  check(wait_for_view(workspace_b_line_history), "workspace B line history should finish opening")
+  vim.api.nvim_set_current_tabpage(workspace_b_tab)
+  workspace_b_file_history = actions.open_file_history()
+  local workspace_b_file_tab = workspace_b_file_history and workspace_b_file_history.tabpage
+  check(wait_for_view(workspace_b_file_history), "workspace B file history should finish opening")
+  check(vim.api.nvim_tabpage_is_valid(workspace_a_line_tab), "workspace B line history must preserve workspace A's")
+  check(vim.api.nvim_tabpage_is_valid(workspace_a_file_tab), "workspace B file history must preserve workspace A's")
+  check(tabs.parent(workspace_b_line_tab) == workspace_b_tab, "workspace B line history should retain workspace B")
+  check(tabs.parent(workspace_b_file_tab) == workspace_b_tab, "workspace B file history should retain workspace B")
+
+  vim.api.nvim_set_current_tabpage(workspace_b_tab)
+  workspace_b_line_replacement = actions.open_line_history()
+  local workspace_b_line_replacement_tab = workspace_b_line_replacement and workspace_b_line_replacement.tabpage
+  check(wait_for_view(workspace_b_line_replacement), "workspace B line-history replacement should finish opening")
+  check(
+    not vim.api.nvim_tabpage_is_valid(workspace_b_line_tab),
+    "workspace B should replace only its line-history slot"
+  )
+  check(vim.api.nvim_tabpage_is_valid(workspace_b_file_tab), "replacing line history must preserve file history")
+  check(vim.api.nvim_tabpage_is_valid(workspace_a_line_tab), "workspace B line replacement must preserve workspace A")
+
+  vim.api.nvim_set_current_tabpage(workspace_b_tab)
+  check(actions.close(), "workspace B should close its latest history child")
+  check(
+    not vim.api.nvim_tabpage_is_valid(workspace_b_line_replacement_tab),
+    "workspace B should close its line-history replacement first"
+  )
+  check(vim.api.nvim_tabpage_is_valid(workspace_b_file_tab), "workspace B close should preserve its other history slot")
+  check(vim.api.nvim_tabpage_is_valid(workspace_a_file_tab), "workspace B close must preserve workspace A's history")
+
+  vim.api.nvim_set_current_tabpage(source_tab)
+  check(actions.close(), "workspace A should close its latest history child")
+  check(not vim.api.nvim_tabpage_is_valid(workspace_a_file_tab), "workspace A should close file history first")
+  check(vim.api.nvim_tabpage_is_valid(workspace_a_line_tab), "workspace A close should preserve its line history")
+  check(
+    vim.api.nvim_tabpage_is_valid(workspace_b_file_tab),
+    "workspace A close must preserve workspace B's file history"
+  )
+
+  check(actions.close(), "workspace A should close its remaining line history")
+  check(not vim.api.nvim_tabpage_is_valid(workspace_a_line_tab), "workspace A line history should close independently")
+  vim.api.nvim_set_current_tabpage(workspace_b_tab)
+  check(actions.close(), "workspace B should close its remaining file history")
+  check(not vim.api.nvim_tabpage_is_valid(workspace_b_file_tab), "workspace B file history should close independently")
 end, debug.traceback)
 
 for _, view in ipairs({
+  workspace_b_line_replacement,
+  workspace_b_file_history,
+  workspace_b_line_history,
+  workspace_a_file_history,
+  workspace_a_line_history,
   workspace_b_replacement,
   workspace_b_view,
   workspace_a_view,
