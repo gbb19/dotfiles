@@ -36,6 +36,7 @@ kulala.setup({
     split_direction = "right",
     default_view = "body",
     show_request_summary = true,
+    max_response_size = 500 * 1024,
     win_opts = {
       -- Kulala defaults response windows to indent folds. Keep response bodies
       -- expanded on open; users can still toggle folding locally with `zi`.
