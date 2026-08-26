@@ -35,6 +35,42 @@ if diffview_ok then
 
   patch_async_fast_callbacks()
 
+  -- Diffview's line-history custom fold generator can produce fold ranges that
+  -- exceed the buffer line count for specific historical commits, crashing the
+  -- async pipeline with E16: Invalid range. Protect fold application.
+  local function patch_window_custom_folds()
+    local ok, window_mod = pcall(require, "diffview.scene.window")
+    if not ok or not window_mod or not window_mod.Window then return end
+    local Window = window_mod.Window
+    if type(Window.apply_custom_folds) ~= "function" or Window._dotfiles_folds_patched then return end
+
+    Window.apply_custom_folds = function(self)
+      if
+        self.file
+        and self.file.custom_folds
+        and not self:is_nulled()
+        and vim.api.nvim_win_is_valid(self.id)
+        and vim.wo[self.id].foldmethod == "manual"
+      then
+        pcall(vim.api.nvim_win_call, self.id, function()
+          pcall(vim.cmd, "norm! zE")
+          local bufnr = vim.api.nvim_win_get_buf(self.id)
+          local line_count = vim.api.nvim_buf_is_valid(bufnr) and vim.api.nvim_buf_line_count(bufnr) or 0
+          for _, fold in ipairs(self.file.custom_folds) do
+            local start_line = fold[1]
+            local end_line = math.min(fold[2], line_count)
+            if start_line >= 1 and start_line <= end_line and end_line <= line_count then
+              pcall(vim.cmd, string.format("%d,%dfold", start_line, end_line))
+            end
+          end
+        end)
+      end
+    end
+    Window._dotfiles_folds_patched = true
+  end
+
+  patch_window_custom_folds()
+
   local is_updating = false
 
   local function notify_action_error(error)

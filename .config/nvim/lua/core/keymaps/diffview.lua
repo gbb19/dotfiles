@@ -10,14 +10,12 @@ end
 
 vim.api.nvim_create_user_command("DiffviewOpen", function(opts)
   with_actions(function(module)
-    vim.api.nvim_del_user_command("DiffviewOpen")
     module.open_command("DiffviewOpen " .. opts.args)
   end)
 end, { nargs = "*" })
 
 vim.api.nvim_create_user_command("DiffviewFileHistory", function(opts)
   with_actions(function(module)
-    vim.api.nvim_del_user_command("DiffviewFileHistory")
     local range = opts.range > 0 and ("%d,%d"):format(opts.line1, opts.line2) or ""
     module.open_command(range .. "DiffviewFileHistory " .. opts.args)
   end)

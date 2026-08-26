@@ -65,12 +65,13 @@ local ok, err = xpcall(function()
   )
 
   tabs.cycle(1)
-  check(vim.api.nvim_get_current_tabpage() == original_tab, "]t from worktree Diffview should skip to primary")
+  check(vim.api.nvim_get_current_tabpage() == original_tab, "]t from worktree Diffview should cycle to primary")
   tabs.cycle(1)
-  check(vim.api.nvim_get_current_tabpage() == worktree_tab, "]t should navigate to the next workspace")
+  check(vim.api.nvim_get_current_tabpage() == worktree_diffview, "]t should navigate to worktree's active Diffview")
   tabs.cycle(-1)
   check(vim.api.nvim_get_current_tabpage() == original_tab, "[t should navigate to the previous workspace")
 
+  vim.api.nvim_set_current_tabpage(original_tab)
   tabs.with_transient("diffview", function() vim.cmd("tabnew") end)
   owner_diffview = vim.api.nvim_get_current_tabpage()
   vim.bo.filetype = "DiffviewFileHistory"
@@ -86,6 +87,92 @@ local ok, err = xpcall(function()
     diffview_actions._find_tab(worktree_root) == worktree_diffview,
     "Diffview lookup should keep a separate view for the worktree root"
   )
+
+  -- g<Tab> / toggle_alternate scoping tests
+  vim.api.nvim_set_current_tabpage(original_tab)
+  tabs.toggle_alternate()
+  check(
+    vim.api.nvim_get_current_tabpage() == owner_diffview,
+    "toggle_alternate from primary should focus primary's Diffview child"
+  )
+  tabs.toggle_alternate()
+  check(
+    vim.api.nvim_get_current_tabpage() == original_tab,
+    "toggle_alternate from primary Diffview should return to primary workspace"
+  )
+
+  vim.api.nvim_set_current_tabpage(worktree_tab)
+  tabs.toggle_alternate()
+  check(
+    vim.api.nvim_get_current_tabpage() == worktree_diffview,
+    "toggle_alternate from worktree should focus worktree's Diffview child, not primary"
+  )
+  tabs.toggle_alternate()
+  check(
+    vim.api.nvim_get_current_tabpage() == worktree_tab,
+    "toggle_alternate from worktree Diffview should return to worktree workspace"
+  )
+
+  -- [t and ]t switch to the target workspace's active view (Diffview or editor)
+  vim.api.nvim_set_current_tabpage(original_tab)
+  tabs.toggle_alternate() -- focus owner_diffview
+  vim.api.nvim_set_current_tabpage(worktree_tab)
+  tabs.toggle_alternate() -- focus worktree_diffview
+
+  tabs.cycle(1)
+  check(
+    vim.api.nvim_get_current_tabpage() == owner_diffview,
+    "]t from worktree Diffview should switch to primary Diffview"
+  )
+  tabs.cycle(1)
+  check(
+    vim.api.nvim_get_current_tabpage() == worktree_diffview,
+    "]t from primary Diffview should switch back to worktree Diffview"
+  )
+
+  -- When leaving a workspace while viewing its normal buffer (via g<Tab>), returning should land on normal buffer
+  vim.api.nvim_set_current_tabpage(owner_diffview)
+  tabs.toggle_alternate() -- toggle to primary normal buffer
+  check(vim.api.nvim_get_current_tabpage() == original_tab, "toggle should return to primary normal buffer")
+
+  tabs.cycle(1) -- switch to worktree
+  check(
+    vim.api.nvim_get_current_tabpage() == worktree_diffview,
+    "]t should land on worktree Diffview (since worktree was left on Diffview)"
+  )
+
+  tabs.cycle(-1) -- switch back to primary
+  check(
+    vim.api.nvim_get_current_tabpage() == original_tab,
+    "[t should land on primary normal buffer (since primary was left on normal buffer)"
+  )
+
+  tabs.toggle_alternate() -- toggle back to primary Diffview
+  check(vim.api.nvim_get_current_tabpage() == owner_diffview, "toggle should return to primary Diffview")
+
+  -- When worktree Diffview is closed via <leader>gx / close(), primary Diffview must remain intact
+  vim.api.nvim_set_current_tabpage(worktree_diffview)
+  vim.cmd("tabclose")
+  check(not vim.api.nvim_tabpage_is_valid(worktree_diffview), "worktree Diffview should be closed")
+  check(vim.api.nvim_tabpage_is_valid(owner_diffview), "primary Diffview must remain alive and intact")
+
+  -- Navigating back to primary should land directly on primary Diffview
+  tabs.cycle(-1)
+  check(
+    vim.api.nvim_get_current_tabpage() == owner_diffview,
+    "[t from worktree should land on intact primary Diffview"
+  )
+  tabs.cycle(1)
+  check(
+    vim.api.nvim_get_current_tabpage() == worktree_tab,
+    "]t from primary Diffview should land on worktree workspace editor"
+  )
+
+  -- Reopen worktree Diffview for split-closing test
+  vim.api.nvim_set_current_tabpage(worktree_tab)
+  tabs.with_transient("diffview", function() vim.cmd("tabnew") end)
+  worktree_diffview = vim.api.nvim_get_current_tabpage()
+  vim.bo.filetype = "DiffviewFiles"
 
   vim.api.nvim_set_current_tabpage(worktree_tab)
   vim.cmd("split")

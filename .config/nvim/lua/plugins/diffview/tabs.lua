@@ -46,6 +46,11 @@ function M.touch(tabpage)
   if not vim.api.nvim_tabpage_is_valid(tabpage) or not M.is_diffview(tabpage) then return false end
   last_used_sequence = last_used_sequence + 1
   vim.api.nvim_tabpage_set_var(tabpage, last_used_var, last_used_sequence)
+  local tabs = require("core.workspace_tabs")
+  local parent = tabs.parent(tabpage)
+  if parent and type(tabs.set_active_focus) == "function" then
+    tabs.set_active_focus(parent, tabpage)
+  end
   return true
 end
 

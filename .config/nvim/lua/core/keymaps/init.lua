@@ -17,6 +17,12 @@ vim.keymap.set("n", "<C-l>", "<C-w>l", { desc = "Go to right window" })
 -- Navigate workspace tabs while skipping transient plugin views such as Diffview.
 vim.keymap.set("n", "[t", function() require("core.workspace_tabs").cycle(-vim.v.count1) end, { desc = "Previous Tab" })
 vim.keymap.set("n", "]t", function() require("core.workspace_tabs").cycle(vim.v.count1) end, { desc = "Next Tab" })
+vim.keymap.set(
+  "n",
+  "g<Tab>",
+  function() require("core.workspace_tabs").toggle_alternate() end,
+  { desc = "Toggle Workspace / Diffview Tab" }
+)
 
 -- Stay in visual mode after indenting
 vim.keymap.set("v", "<", "<gv", { desc = "Indent left and keep selection" })

@@ -123,10 +123,18 @@ end
 ---@param opts? DotfilesDiffviewOpenOptions
 function M.open_command(command, opts)
   opts = opts or {}
+  local slot = opts.slot
+  if not slot then
+    if command:match("DiffviewOpen") then
+      slot = slots.working_tree
+    elseif command:match("DiffviewFileHistory") then
+      slot = slots.project_history
+    end
+  end
   local tabs = require("core.workspace_tabs")
   local parent = tabs.effective_workspace_tab()
   local root = parent and tabs.root(parent) or tabs.root()
-  local previous = opts.slot and find_tab(root, opts.slot, parent) or nil
+  local previous = slot and parent and find_tab(root, slot, parent) or nil
   local progress_record = command:match("^DiffviewOpen") and progress.start() or nil
   require("plugins.diffview")
   local ok, err = pcall(function()
@@ -142,7 +150,7 @@ function M.open_command(command, opts)
     return nil
   end
 
-  if opts.slot then view_tabs.set_slot(view.tabpage, opts.slot) end
+  if slot then view_tabs.set_slot(view.tabpage, slot) end
   view_tabs.touch(view.tabpage)
 
   -- Create the replacement first so an invalid command cannot destroy the

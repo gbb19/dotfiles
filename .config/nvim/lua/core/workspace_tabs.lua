@@ -15,6 +15,9 @@ local set_tab_dir
 local pending_transient
 local changed
 local registered_workspace_roots = {}
+local previous_workspace_tab
+local active_workspace_tab
+local workspace_active_focus = {}
 
 local function pack(...) return { n = select("#", ...), ... } end
 
@@ -142,6 +145,7 @@ function M.initialize(root, opts)
   set_var(tabpage, cwd_var, normalize(vim.fn.getcwd()))
   register_label(tabpage, M.owner_root)
   registered_workspace_roots[tabpage] = M.owner_root
+  active_workspace_tab = tabpage
   claim_blank_buffer(vim.api.nvim_get_current_buf(), M.owner_root)
 end
 
@@ -244,8 +248,17 @@ function M.register_transient(tabpage, parent, kind)
   set_var(tabpage, kind_var, kind)
   set_var(tabpage, root_var, normalize(root))
   set_var(tabpage, cwd_var, normalize(cwd))
+  workspace_active_focus[parent] = tabpage
   changed()
   return true
+end
+
+---@param workspace_tab integer
+---@param focused_tab integer
+function M.set_active_focus(workspace_tab, focused_tab)
+  if vim.api.nvim_tabpage_is_valid(workspace_tab) and vim.api.nvim_tabpage_is_valid(focused_tab) then
+    workspace_active_focus[workspace_tab] = focused_tab
+  end
 end
 
 ---@param kind string
@@ -285,6 +298,43 @@ function M.effective_workspace_tab(tabpage)
   return nil
 end
 
+---@param workspace_tab? integer
+---@return integer
+function M.focused_tab(workspace_tab)
+  workspace_tab = workspace_tab or M.effective_workspace_tab()
+  if not workspace_tab or not vim.api.nvim_tabpage_is_valid(workspace_tab) then
+    return vim.api.nvim_get_current_tabpage()
+  end
+
+  local last_active = workspace_active_focus[workspace_tab]
+  if last_active and vim.api.nvim_tabpage_is_valid(last_active) then
+    if last_active == workspace_tab or M.parent(last_active) == workspace_tab then
+      return last_active
+    end
+  end
+
+  local children = M.transient_children(workspace_tab)
+  if #children > 0 then
+    local ok, view_tabs = pcall(require, "plugins.diffview.tabs")
+    local target_child = children[#children]
+    if ok and type(view_tabs.last_used) == "function" then
+      local best_used = -1
+      for _, child in ipairs(children) do
+        local used = view_tabs.last_used(child)
+        if used > best_used then
+          best_used = used
+          target_child = child
+        end
+      end
+    end
+    if target_child and vim.api.nvim_tabpage_is_valid(target_child) then
+      return target_child
+    end
+  end
+
+  return workspace_tab
+end
+
 ---@param delta integer
 function M.cycle(delta)
   local tabpages = M.workspace_tabpages()
@@ -298,7 +348,83 @@ function M.cycle(delta)
     end
   end
   index = ((index - 1 + delta) % #tabpages) + 1
-  vim.api.nvim_set_current_tabpage(tabpages[index])
+  local target_workspace = tabpages[index]
+  local target = M.focused_tab(target_workspace)
+  vim.api.nvim_set_current_tabpage(target)
+end
+
+local function track_active_tab()
+  local current = vim.api.nvim_get_current_tabpage()
+  if not vim.api.nvim_tabpage_is_valid(current) then return end
+
+  local parent = M.effective_workspace_tab(current)
+  if parent and vim.api.nvim_tabpage_is_valid(parent) then
+    workspace_active_focus[parent] = current
+  end
+
+  if not M.is_transient(current) then
+    if active_workspace_tab and active_workspace_tab ~= current and vim.api.nvim_tabpage_is_valid(active_workspace_tab) then
+      previous_workspace_tab = active_workspace_tab
+    end
+    active_workspace_tab = current
+  end
+end
+
+---Toggle between the current workspace tab and its active transient child (Diffview),
+---or toggle between the current workspace tab and the previously active workspace tab.
+function M.toggle_alternate()
+  local current = vim.api.nvim_get_current_tabpage()
+  if not vim.api.nvim_tabpage_is_valid(current) then return end
+
+  if M.is_transient(current) then
+    local parent = M.parent(current) or M.effective_workspace_tab(current)
+    if parent and vim.api.nvim_tabpage_is_valid(parent) then
+      vim.api.nvim_set_current_tabpage(parent)
+      return
+    end
+  else
+    local children = M.transient_children(current)
+    if #children > 0 then
+      local ok, view_tabs = pcall(require, "plugins.diffview.tabs")
+      local target_child = children[#children]
+      if ok and type(view_tabs.last_used) == "function" then
+        local best_used = -1
+        for _, child in ipairs(children) do
+          local used = view_tabs.last_used(child)
+          if used > best_used then
+            best_used = used
+            target_child = child
+          end
+        end
+      end
+      if target_child and vim.api.nvim_tabpage_is_valid(target_child) then
+        vim.api.nvim_set_current_tabpage(target_child)
+        return
+      end
+    end
+
+    if
+      previous_workspace_tab
+      and previous_workspace_tab ~= current
+      and vim.api.nvim_tabpage_is_valid(previous_workspace_tab)
+      and not M.is_transient(previous_workspace_tab)
+    then
+      local target = M.focused_tab(previous_workspace_tab)
+      vim.api.nvim_set_current_tabpage(target)
+      return
+    end
+
+    local tabpages = M.workspace_tabpages()
+    if #tabpages > 1 then
+      for _, tabpage in ipairs(tabpages) do
+        if tabpage ~= current then
+          local target = M.focused_tab(tabpage)
+          vim.api.nvim_set_current_tabpage(target)
+          return
+        end
+      end
+    end
+  end
 end
 
 ---@param tabpage? integer
@@ -652,7 +778,10 @@ function M.setup(opts)
   })
   vim.api.nvim_create_autocmd("TabEnter", {
     group = group,
-    callback = changed,
+    callback = function()
+      track_active_tab()
+      changed()
+    end,
   })
   vim.api.nvim_create_autocmd({ "BufModifiedSet", "BufAdd", "BufDelete", "BufWipeout" }, {
     group = group,
@@ -663,6 +792,13 @@ function M.setup(opts)
     group = group,
     callback = function()
       vim.schedule(function()
+        if previous_workspace_tab and not vim.api.nvim_tabpage_is_valid(previous_workspace_tab) then
+          previous_workspace_tab = nil
+        end
+        if active_workspace_tab and not vim.api.nvim_tabpage_is_valid(active_workspace_tab) then
+          active_workspace_tab = nil
+        end
+        track_active_tab()
         cleanup_orphan_buffers()
         cleanup_closed_workspace_lsps()
         changed()

@@ -6,7 +6,8 @@ local function tab_name(tabs, tabpage)
   local ok, name = pcall(vim.api.nvim_tabpage_get_var, tabpage, "name")
   local modified = ok and type(name) == "string" and name:sub(-2) == " *"
   local label = tabs.label(tabpage) or tostring(vim.api.nvim_tabpage_get_number(tabpage))
-  return label .. (modified and " *" or "")
+  local has_diff = #tabs.transient_children(tabpage) > 0
+  return label .. (has_diff and " [diff]" or "") .. (modified and " *" or "")
 end
 
 ---@return { text: string, link: string }[]
@@ -19,7 +20,8 @@ function M.render()
   local result = {}
   for _, tabpage in ipairs(tabpages) do
     local selected = tabpage == current
-    local tabnr = vim.api.nvim_tabpage_get_number(tabpage)
+    local focused_tab = type(tabs.focused_tab) == "function" and tabs.focused_tab(tabpage) or tabpage
+    local tabnr = vim.api.nvim_tabpage_get_number(focused_tab)
     local tab_highlight = selected and "BufferLineTabSelected" or "BufferLineTab"
     local separator_highlight = selected and "BufferLineTabSeparatorSelected" or "BufferLineTabSeparator"
     result[#result + 1] = { text = "▏", link = separator_highlight }
