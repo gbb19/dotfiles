@@ -189,7 +189,7 @@ if ! command -v delta >/dev/null 2>&1; then
     fi
 fi
 
-# 5. Install/Upgrade Neovim (the config requires v0.12.4+)
+# 5. Install/Upgrade Neovim (the config requires v0.12.5+)
 bash "$SCRIPT_DIR/install_neovim.sh"
 export PATH="$HOME/.local/bin:$PATH"
 

@@ -3,8 +3,8 @@
 # Install a Neovim release that is new enough for this repository's config.
 set -euo pipefail
 
-NVIM_MIN_VERSION="${NVIM_MIN_VERSION:-0.12.4}"
-NVIM_VERSION_TAG="${NVIM_VERSION_TAG:-v0.12.4}"
+NVIM_MIN_VERSION="${NVIM_MIN_VERSION:-0.12.5}"
+NVIM_VERSION_TAG="${NVIM_VERSION_TAG:-v0.12.5}"
 NVIM_INSTALL_PREFIX="${NVIM_INSTALL_PREFIX:-$HOME/.local}"
 
 version_is_at_least() {
