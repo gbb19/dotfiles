@@ -266,7 +266,6 @@ local function add(branch, context, opts)
 
     finish_progress(handle, ("Ready · %s"):format(worktree_name(worktree)))
     if created then notify("git_worktree_created", item_label(worktree)) end
-    jump(worktree, context)
   end)
 end
 
@@ -332,7 +331,7 @@ local function use_existing(context, menu_state)
     }, function(branch)
       if not is_active() or not branch then return end
       if attached[branch.branch] then
-        jump(attached[branch.branch], context)
+        notify("git_worktree_create_failed", "worktree already exists for branch: " .. branch.branch)
         return
       end
 
