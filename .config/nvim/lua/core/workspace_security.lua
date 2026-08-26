@@ -588,7 +588,7 @@ restart = function(command)
     end
   end
 
-  local ex = "restart"
+  local ex = "restart!"
   if command and command ~= "" then ex = ex .. " " .. command end
   vim.env[restart_cwd_env] = normalize(vim.fn.getcwd())
   local ok, err = pcall(vim.cmd, ex)

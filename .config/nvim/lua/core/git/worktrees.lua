@@ -905,7 +905,7 @@ function M.jump(target, opts)
     return false, tostring(cwd_error)
   end
 
-  local restart_ok, restart_error = pcall(vim.cmd, "restart")
+  local restart_ok, restart_error = pcall(vim.cmd, "restart!")
   if not restart_ok then
     pcall(vim.api.nvim_set_current_dir, previous_cwd)
     vim.env[session_restore_env] = previous_restore_request
