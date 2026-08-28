@@ -28,6 +28,7 @@ for script in \
   tests/snacks_files.lua \
   tests/snacks_resume.lua \
   tests/snacks_terminal.lua \
+  tests/snacks_scope.lua \
   tests/dashboard_filter.lua \
   tests/dashboard_git.lua \
   tests/worktrees.lua \

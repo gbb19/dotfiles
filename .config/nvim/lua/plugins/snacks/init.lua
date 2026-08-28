@@ -22,6 +22,7 @@ end
 -- only dashboard creation and automatically disables itself when the guarded
 -- deletion from PR #2917 (fix commit f9969a5) is present upstream.
 require("plugins.snacks.dashboard_compat").install(snacks)
+require("plugins.snacks.scope_compat").install(snacks)
 
 local picker_resume = require("plugins.snacks.resume")
 local dashboard_filter = require("plugins.snacks.dashboard_filter")
@@ -255,7 +256,32 @@ snacks.setup({
     actions = { clear_search = function(picker) picker.input:set("", "") end },
   },
   notifier = { enabled = true },
-  indent = { enabled = true, char = "│", animate = { enabled = false }, scope = { enabled = true } },
+  scope = {
+    enabled = true,
+    cursor = false,
+    edge = true,
+    treesitter = {
+      enabled = true,
+      injections = true,
+      blocks = { enabled = false },
+    },
+  },
+  indent = {
+    enabled = true,
+    char = "│",
+    animate = { enabled = false },
+    scope = {
+      enabled = true,
+      underline = true,
+      cursor = false,
+      edge = true,
+      treesitter = {
+        enabled = true,
+        injections = true,
+        blocks = { enabled = false },
+      },
+    },
+  },
   words = { enabled = true },
 })
 dashboard_git.setup()
