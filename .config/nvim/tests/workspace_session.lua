@@ -244,6 +244,45 @@ local ok, err = xpcall(function()
     "partial restore must not create a buffer for a file missing from the current branch"
   )
 
+  local missing_layout = vim.deepcopy(valid_state)
+  missing_layout.layout = {
+    kind = "leaf",
+    path = "missing-from-branch.lua",
+    view = vim.deepcopy(first_leaf(valid_state.layout).view),
+    active = true,
+  }
+  missing_layout.buffers = { "missing-from-branch.lua", "b.lua", "d.lua" }
+  missing_layout.pinned = { "d.lua" }
+  vim.fn.writefile({ vim.json.encode(missing_layout) }, state_path, "b")
+  pcall(vim.cmd, "only")
+  vim.cmd("enew")
+  vim.b.workspace_security_root = target_root
+  local missing_layout_restored, missing_layout_detail = session.restore({ quiet = true })
+  check(
+    missing_layout_restored and missing_layout_detail == "partial",
+    "missing layout should fall back to surviving buffers: " .. tostring(missing_layout_detail)
+  )
+  check(#normal_windows(target_tab) == 1, "missing layout fallback should result in a single editor window")
+  check(
+    vim.api.nvim_buf_get_name(0) == vim.uv.fs_realpath(vim.fs.joinpath(target_root, "d.lua")),
+    "missing layout should prioritize focusing the surviving pinned buffer"
+  )
+
+  missing_layout.pinned = {}
+  vim.fn.writefile({ vim.json.encode(missing_layout) }, state_path, "b")
+  pcall(vim.cmd, "only")
+  vim.cmd("enew")
+  vim.b.workspace_security_root = target_root
+  local unpinned_fallback_restored, unpinned_fallback_detail = session.restore({ quiet = true })
+  check(
+    unpinned_fallback_restored and unpinned_fallback_detail == "partial",
+    "missing layout without pins should fall back to the first listed buffer"
+  )
+  check(
+    vim.api.nvim_buf_get_name(0) == vim.uv.fs_realpath(vim.fs.joinpath(target_root, "b.lua")),
+    "missing layout without pins should focus the first surviving listed buffer"
+  )
+
   local stale = vim.deepcopy(valid_state)
   stale.cwd = "missing-branch-directory"
   stale.buffers = { "missing-from-branch.lua" }

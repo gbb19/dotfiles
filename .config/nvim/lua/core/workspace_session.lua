@@ -388,6 +388,22 @@ local function validate_state(state, root)
       if not saved[path] then return nil, "workspace session pins a buffer outside its buffer list" end
     end
   end
+  if not layout and #buffers > 0 then
+    local fallback_path = (pinned and #pinned > 0 and pinned[1]) or buffers[1]
+    layout = {
+      kind = "leaf",
+      path = fallback_path,
+      view = {
+        lnum = 1,
+        col = 0,
+        topline = 1,
+        leftcol = 0,
+        skipcol = 0,
+        curswant = 0,
+      },
+      active = true,
+    }
+  end
   local missing_paths = {}
   for relative in pairs(missing) do
     missing_paths[#missing_paths + 1] = relative
