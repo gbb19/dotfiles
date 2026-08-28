@@ -232,11 +232,26 @@ function M.setup(blink)
         auto_show = should_auto_show_kulala,
         draw = {
           columns = {
-            { "kind_icon", "label", gap = 1 },
+            { "kind_icon", "label", "label_description", gap = 1 },
             { "description" },
           },
           components = {
             label = { width = { fill = true } },
+            label_description = {
+              width = { max = 30 },
+              ellipsis = true,
+              text = function(ctx)
+                if ctx.source_id == "path" and ctx.item and ctx.item.data and ctx.item.data.full_path then
+                  local dir = vim.fs.dirname(ctx.item.data.full_path)
+                  if dir and dir ~= "" then
+                    local rel = vim.fn.fnamemodify(dir, ":~:.")
+                    return (rel and rel ~= "" and rel ~= ".") and (rel .. "/") or "./"
+                  end
+                end
+                return ctx.label_description or ""
+              end,
+              highlight = "BlinkCmpLabelDescription",
+            },
             description = {
               ellipsis = true,
               text = function(ctx) return ctx.item.detail or "" end,

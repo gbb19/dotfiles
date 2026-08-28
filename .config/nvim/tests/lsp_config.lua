@@ -249,6 +249,41 @@ check(
   "Blink should load the local Kulala GraphQL completion provider"
 )
 check(blink_config.sources.providers.kulala_graphql.async == true, "Kulala GraphQL completion should be declared async")
+
+local draw_cols = type(blink_config.completion.menu.draw.columns) == "function"
+    and blink_config.completion.menu.draw.columns()
+  or blink_config.completion.menu.draw.columns
+check(
+  type(draw_cols) == "table"
+    and type(draw_cols[1]) == "table"
+    and vim.tbl_contains(draw_cols[1], "label_description"),
+  "Blink completion menu should include inline label_description in the label column"
+)
+
+local label_desc_comp = blink_config.completion.menu.draw.components.label_description
+check(label_desc_comp ~= nil, "Blink completion menu should define a custom label_description component")
+check(label_desc_comp.width.max == 30, "label_description should cap width at 30")
+check(label_desc_comp.ellipsis == true, "label_description should enable ellipsis")
+check(label_desc_comp.highlight == "BlinkCmpLabelDescription", "label_description should use BlinkCmpLabelDescription highlight")
+
+local cwd = vim.fn.getcwd()
+local path_test_file = vim.fs.joinpath(cwd, "lua", "core", "test.lua")
+local path_desc = label_desc_comp.text({
+  source_id = "path",
+  item = { data = { full_path = path_test_file } },
+})
+check(path_desc == "lua/core/", "path source should format label_description relative to cwd: got " .. tostring(path_desc))
+
+local lsp_desc = label_desc_comp.text({
+  source_id = "lsp",
+  label_description = "./components/Button",
+})
+check(lsp_desc == "./components/Button", "LSP source should preserve label_description: got " .. tostring(lsp_desc))
+
+local empty_desc = label_desc_comp.text({
+  source_id = "buffer",
+})
+check(empty_desc == "", "source without path or label_description should produce empty string")
 local http_completion_buf = vim.api.nvim_create_buf(false, true)
 vim.bo[http_completion_buf].filetype = "http"
 vim.api.nvim_set_current_buf(http_completion_buf)
