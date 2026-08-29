@@ -7,3 +7,7 @@
 graphql.config.json
 .pnpm_store
 codebook.toml
+.direnv/
+.envrc
+flake.nix
+flake.lock
