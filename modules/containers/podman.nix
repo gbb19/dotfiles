@@ -3,7 +3,14 @@
 {
   # Podman and Container Virtualization
   virtualisation = {
-    containers.enable = true;
+    containers = {
+      enable = true;
+      registries.search = [
+        "docker.io"
+        "quay.io"
+        "ghcr.io"
+      ];
+    };
     podman = {
       enable = true;
       dockerCompat = true;         # Alias 'docker' to 'podman'
