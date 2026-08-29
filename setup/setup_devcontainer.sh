@@ -290,6 +290,8 @@ if ! command -v codebook-lsp >/dev/null 2>&1; then
         rm -rf "$TEMP_DIR"
         echo "✅ Codebook LSP installed successfully."
     fi
+fi
+
 # 8. Install ghq CLI (portable release binary)
 if ! command -v ghq >/dev/null 2>&1; then
     GHQ_ARCH="amd64"
