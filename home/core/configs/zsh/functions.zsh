@@ -1159,9 +1159,20 @@ dev-up() {
     dotfiles=""
   fi
 
+  local -a dev_cli_args
+  dev_cli_args=()
+
+  if command -v podman >/dev/null 2>&1; then
+    dev_cli_args+=(--docker-path podman)
+    if command -v podman-compose >/dev/null 2>&1; then
+      dev_cli_args+=(--docker-compose-path podman-compose)
+    fi
+  fi
+
   devcontainer up \
     --workspace-folder "$ws_dir" \
     "${mount_args[@]}" \
+    "${dev_cli_args[@]}" \
     --no-lockfile \
     "$@" || return
 
