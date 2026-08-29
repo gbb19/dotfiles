@@ -93,6 +93,37 @@ install_packages() {
   done
 }
 
+# Function to install ghq
+install_ghq() {
+  if ! command -v ghq &> /dev/null; then
+    echo_title "📦 Installing ghq binary..."
+    local arch=$(uname -m)
+    local target_arch="amd64"
+    case "$arch" in
+      x86_64) target_arch="amd64" ;;
+      aarch64|arm64) target_arch="arm64" ;;
+    esac
+
+    local temp_dir
+    temp_dir=$(mktemp -d)
+    local ghq_version="v1.7.1"
+    local ghq_url="https://github.com/x-motemen/ghq/releases/download/${ghq_version}/ghq_linux_${target_arch}.zip"
+
+    if curl -sL "$ghq_url" -o "$temp_dir/ghq.zip"; then
+      unzip -q "$temp_dir/ghq.zip" -d "$temp_dir"
+      mkdir -p "$HOME/.local/bin"
+      find "$temp_dir" -type f -name "ghq" -exec cp {} "$HOME/.local/bin/" \;
+      chmod +x "$HOME/.local/bin/ghq"
+      echo "✅ ghq installed successfully to ~/.local/bin/ghq."
+    else
+      echo "⚠️ Failed to download ghq binary."
+    fi
+    rm -rf "$temp_dir"
+  else
+    echo "✅ ghq is already installed."
+  fi
+}
+
 # Function to install devcontainer CLI
 install_devcontainer_cli() {
   if ! command -v devcontainer &> /dev/null; then
@@ -106,5 +137,6 @@ install_devcontainer_cli() {
 # Main execution
 detect_os
 install_packages
+install_ghq
 bash "$SCRIPT_DIR/install_neovim.sh"
 install_devcontainer_cli

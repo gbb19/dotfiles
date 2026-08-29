@@ -1,0 +1,31 @@
+{ config, pkgs, ... }:
+
+{
+  networking.hostName = "nixos";
+
+  # Nix Settings & Storage Optimization
+  nix.settings.experimental-features = [ "nix-command" "flakes" ];
+  nix.optimise.automatic = true;
+  nix.gc = {
+    automatic = true;
+    dates = "weekly";
+    options = "--delete-older-than 7d";
+  };
+
+  users.users.onez = {
+    isNormalUser = true;
+    shell = pkgs.zsh;
+    extraGroups = [ "wheel" "networkmanager" ];
+  };
+
+  users.users.root.hashedPassword = "!";
+
+  # SSH
+  services.openssh = {
+    enable = true;
+    settings.PasswordAuthentication = true;
+    settings.PermitRootLogin = "no";
+  };
+
+  system.stateVersion = "26.05";
+}

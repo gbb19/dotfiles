@@ -29,11 +29,6 @@ create_symlinks() {
     if [[ "$base" == "home-manager" ]]; then
       continue
     fi
-    # Skip ghq on macOS since the one in repo is a Linux binary
-    if [[ "$base" == "ghq" && "$(uname -s)" == "Darwin" ]]; then
-      echo "⏭️ Skipping ghq symlink on macOS (Linux binary format)"
-      continue
-    fi
 
     target="$dest_dir/$base"
 
@@ -189,20 +184,14 @@ install_oh_my_zsh_and_plugins() {
 
 echo "🚀 Starting dotfiles setup..."
 
-# 1. Symlink configurations from repo's .config to ~/.config
-SRC_CONFIG="$REPO_DIR/.config"
+# 1. Symlink configurations from repo's home/core/configs to ~/.config
+SRC_CONFIG="$REPO_DIR/home/core/configs"
 DEST_CONFIG="$HOME/.config"
 echo "⚙️ Setting up .config files..."
 create_symlinks "$SRC_CONFIG" "$DEST_CONFIG"
 
-# Copy home-manager configuration instead of symlinking
-if [[ -d "$SRC_CONFIG/home-manager" ]]; then
-  echo "🏠 Setting up home-manager configuration (copying)..."
-  copy_files "$SRC_CONFIG/home-manager" "$DEST_CONFIG/home-manager"
-fi
-
-# 2. Symlink bin scripts from repo's bin to ~/.local/bin
-SRC_BIN="$REPO_DIR/bin"
+# 2. Symlink bin scripts from repo's home/core/bin to ~/.local/bin
+SRC_BIN="$REPO_DIR/home/core/bin"
 DEST_BIN="$HOME/.local/bin"
 if [[ -d "$SRC_BIN" ]]; then
   echo "🚀 Setting up bin scripts..."
@@ -217,8 +206,8 @@ change_default_shell_to_zsh
 # 4. Install Oh My Zsh and plugins
 install_oh_my_zsh_and_plugins
 
-# 5. Copy home configuration files from repo's home to ~/
-SRC_HOME="$REPO_DIR/home"
+# 5. Copy home configuration files from repo's home/core/dotfiles to ~/
+SRC_HOME="$REPO_DIR/home/core/dotfiles"
 DEST_HOME="$HOME"
 echo "🏠 Setting up home dotfiles..."
 copy_files "$SRC_HOME" "$DEST_HOME"

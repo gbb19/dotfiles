@@ -36,6 +36,7 @@ if [[ -d "$HOME/.config/zsh" ]]; then
   source_if_exists "$HOME/.config/zsh/custom_apps/zoxide.zsh"
   source_if_exists "$HOME/.config/zsh/custom_apps/sdkman.zsh"
   source_if_exists "$HOME/.config/zsh/custom_apps/jabba.zsh"
+  source_if_exists "$HOME/.config/zsh/custom_apps/nix.zsh"
   source_if_exists "$HOME/.config/zsh/container_ai.zsh"
 
   # Prompt/Theme (usually loaded last if you have a custom one, but Powerlevel10k is handled in oh_my_zsh.zsh)

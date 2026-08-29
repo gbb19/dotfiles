@@ -1,27 +1,60 @@
-# dotfiles
+# Dotfiles (Unified NixOS & Multi-OS Setup)
 
-Modular configuration files for Zsh, Neovim, Tmux, Kitty, VS Code, Zed, and more.
+A unified, modular dotfiles repository supporting:
+- ❄️ **NixOS / Hyper-V & Desktop** (Managed via Nix Flakes & Home Manager)
+- 🐧 **Linux (Ubuntu, Debian, Arch, Fedora, openSUSE)** (Managed via `setup.sh`)
+- 🍏 **macOS** (Managed via `setup.sh` / Home Manager)
+- 🐳 **DevContainers & Docker** (Managed via `setup_devcontainer.sh`)
 
-## Repository Structure
+---
 
-- .config/: Configuration files for Kitty, Neovim, Tmux, VS Code, Zed, and Zsh.
-- bin/: Custom helper scripts and binaries.
-- home/: Standard user dotfiles (such as .zshrc, .gitconfig, .ideavimrc).
-- setup/: Setup and installation scripts for different environments.
+## 📁 Repository Structure
 
-## Installation
+```text
+.
+├── flake.nix                  # Flake entry point (NixOS systems & profiles)
+├── hosts/
+│   └── hyperv/                # Host-specific settings (Hyper-V VM)
+├── modules/
+│   └── core/                  # System-level modules (Locale, Boot, Zsh, Network)
+├── home/
+│   ├── core/                  # Core user environment (Shared across all systems)
+│   │   ├── default.nix        # Home Manager core configuration
+│   │   ├── configs/           # XDG Configurations (nvim, tmux, zsh, kitty, etc.)
+│   │   ├── dotfiles/          # Home dotfiles (.zshrc, .p10k.zsh, .gitconfig, etc.)
+│   │   └── bin/               # Custom scripts (clip, etc.)
+│   ├── desktop/
+│   │   └── default.nix        # GUI & Desktop apps (Firefox, Alacritty, Kitty)
+│   ├── onez-hyperv.nix        # Hyper-V user profile (Core only)
+│   └── onez-desktop.nix       # Bare-metal desktop profile (Core + Desktop)
+├── setup/                     # Automated installation scripts for non-NixOS
+│   ├── setup_linux.sh         # Linux package installation
+│   ├── setup_macos.sh         # macOS installation with Home Manager
+│   ├── setup_devcontainer.sh  # DevContainer non-interactive setup
+│   ├── setup_settings.sh      # Symlink helper for non-Nix systems
+│   └── install_neovim.sh      # Official Neovim release installer
+└── setup.sh                   # Main entry point for non-NixOS systems
+```
 
-Run the main setup script from the root of the repository. It will automatically detect your operating system and apply the corresponding configuration.
+---
 
+## 🚀 Usage
+
+### 1. On NixOS
+Rebuild and switch using Flakes:
+```bash
+# For Hyper-V VM
+sudo nixos-rebuild switch --flake .#hyperv
+```
+
+### 2. On Other Systems (macOS, Ubuntu, Debian, Arch, etc.)
+Run the automated setup script:
 ```bash
 ./setup.sh
 ```
 
-## Available Setup Scripts
-
-- setup.sh: Main entry point script. Detects OS and runs the appropriate setups.
-- setup/setup_settings.sh: Handles configuration symlinking for .config/ (excluding home-manager) and copying for home/ and .config/home-manager/.
-- setup/setup_linux.sh: Installs essential system packages on Linux and ensures Neovim v0.12.5+ is available.
-- setup/install_neovim.sh: Installs the required official Neovim release to ~/.local when the current version is too old.
-- setup/setup_macos.sh: Installs Nix, configures Home Manager, and applies macOS-specific configurations.
-- setup/setup_devcontainer.sh: Tailored script for Docker DevContainers (Zsh and Neovim only, no Tmux).
+### 3. In DevContainers
+Set up dotfiles inside containers:
+```bash
+bash setup/setup_devcontainer.sh
+```

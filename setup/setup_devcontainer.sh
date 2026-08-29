@@ -290,9 +290,28 @@ if ! command -v codebook-lsp >/dev/null 2>&1; then
         rm -rf "$TEMP_DIR"
         echo "✅ Codebook LSP installed successfully."
     fi
+# 8. Install ghq CLI (portable release binary)
+if ! command -v ghq >/dev/null 2>&1; then
+    GHQ_ARCH="amd64"
+    if [ "$ARCH" = "aarch64" ] || [ "$ARCH" = "arm64" ]; then
+        GHQ_ARCH="arm64"
+    fi
+    echo "📦 Installing ghq CLI (${GHQ_ARCH})..."
+    TEMP_DIR=$(mktemp -d)
+    GHQ_VERSION="v1.7.1"
+    if curl -fsSL "https://github.com/x-motemen/ghq/releases/download/${GHQ_VERSION}/ghq_linux_${GHQ_ARCH}.zip" -o "$TEMP_DIR/ghq.zip"; then
+        unzip -q "$TEMP_DIR/ghq.zip" -d "$TEMP_DIR"
+        mkdir -p "$HOME/.local/bin"
+        find "$TEMP_DIR" -type f -name "ghq" -exec cp {} "$HOME/.local/bin/" \;
+        chmod +x "$HOME/.local/bin/ghq"
+        echo "✅ ghq CLI installed successfully."
+    else
+        echo "⚠️ Warning: Failed to install ghq CLI binary."
+    fi
+    rm -rf "$TEMP_DIR"
 fi
 
-# 8. Install Oh My Zsh and plugins (non-interactive)
+# 9. Install Oh My Zsh and plugins (non-interactive)
 if [ ! -d "$HOME/.oh-my-zsh" ]; then
     echo "🚀 Installing Oh My Zsh..."
     RUNZSH=no CHSH=no sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
@@ -328,45 +347,31 @@ echo "📋 Copying configuration files..."
 mkdir -p "$HOME/.config"
 
 # Copy configurations from repo to ~/.config
-for dir in nvim zsh; do
-    if [ -d "$REPO_DIR/.config/$dir" ]; then
+for dir in nvim zsh tmux; do
+    if [ -d "$REPO_DIR/home/core/configs/$dir" ]; then
         rm -rf "$HOME/.config/$dir"
-        cp -R "$REPO_DIR/.config/$dir" "$HOME/.config/$dir"
-        echo "   Copied config: ~/.config/$dir <- $REPO_DIR/.config/$dir"
+        cp -R "$REPO_DIR/home/core/configs/$dir" "$HOME/.config/$dir"
+        echo "   Copied config: ~/.config/$dir <- $REPO_DIR/home/core/configs/$dir"
     fi
 done
 
 # Copy bin scripts to ~/.local/bin
-if [ -d "$REPO_DIR/bin" ]; then
+if [ -d "$REPO_DIR/home/core/bin" ]; then
     mkdir -p "$HOME/.local/bin"
-    cp -R "$REPO_DIR/bin"/* "$HOME/.local/bin/" 2>/dev/null || true
+    cp -R "$REPO_DIR/home/core/bin"/* "$HOME/.local/bin/" 2>/dev/null || true
     chmod +x "$HOME/.local/bin"/* 2>/dev/null || true
-    echo "   Copied bin scripts: ~/.local/bin <- $REPO_DIR/bin"
+    echo "   Copied bin scripts: ~/.local/bin <- $REPO_DIR/home/core/bin"
 fi
 
-# Copy files from repo/home to ~
-if [ -d "$REPO_DIR/home" ]; then
-    for file in "$REPO_DIR"/home/* "$REPO_DIR"/home/.*; do
+# Copy files from repo/home/core/dotfiles to ~
+if [ -d "$REPO_DIR/home/core/dotfiles" ]; then
+    for file in "$REPO_DIR"/home/core/dotfiles/* "$REPO_DIR"/home/core/dotfiles/.*; do
         if [ -e "$file" ]; then
             basename_file=$(basename "$file")
             if [ "$basename_file" != "." ] && [ "$basename_file" != ".." ] && [ "$basename_file" != ".git" ] && [ "$basename_file" != "*" ]; then
-                if [ "$basename_file" = ".config" ] && [ -d "$file" ]; then
-                    # Replace only config entries managed by this repository.
-                    # Keep unrelated application config under ~/.config.
-                    mkdir -p "$HOME/.config"
-                    for config_entry in "$file"/* "$file"/.[!.]*; do
-                        if [ -e "$config_entry" ] || [ -L "$config_entry" ]; then
-                            config_name=$(basename "$config_entry")
-                            rm -rf "$HOME/.config/$config_name"
-                            cp -R "$config_entry" "$HOME/.config/$config_name"
-                            echo "   Copied home config: ~/.config/$config_name <- $config_entry"
-                        fi
-                    done
-                else
-                    rm -rf "$HOME/$basename_file"
-                    cp -R "$file" "$HOME/$basename_file"
-                    echo "   Copied home: ~/$basename_file <- $file"
-                fi
+                rm -rf "$HOME/$basename_file"
+                cp -R "$file" "$HOME/$basename_file"
+                echo "   Copied home: ~/$basename_file <- $file"
             fi
         fi
     done

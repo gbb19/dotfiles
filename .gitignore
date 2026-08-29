@@ -1,22 +1,18 @@
-# System files
-.DS_Store
-Thumbs.db
-
-# Nix / Home Manager outputs
+# Nix build artifacts
 result
 result-*
-.direnv/
 
-# Local backups and testing files
+# Home Manager & temporary backups
+*.backup
 *.backup.*
-/tmp/
-test-dotfiles/
+*.bak
+*.old
 
-# Development & runtime directories
-node_modules/
-.venv/
-venv/
-__pycache__/
-*.log
+# Editor temporary files
+*.swp
+*.swo
+*~
 
-.config/zed/prompts
+# OS artifacts
+.DS_Store
+Thumbs.db
