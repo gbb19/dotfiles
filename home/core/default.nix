@@ -43,8 +43,6 @@
     gnupg
     tmux
     zsh
-    delta
-    tailscale
 
     postgresql
 

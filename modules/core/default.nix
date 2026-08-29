@@ -3,6 +3,7 @@
 {
   imports = [
     ../containers/podman.nix
+    ../services/tailscale.nix
   ];
 
   nixpkgs.config.allowUnfree = true;
