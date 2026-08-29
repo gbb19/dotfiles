@@ -89,4 +89,17 @@
   home.file.".oh-my-zsh/custom/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh".source = "${pkgs.zsh-syntax-highlighting}/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh";
   home.file.".oh-my-zsh/custom/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.plugin.zsh".source = "${pkgs.zsh-syntax-highlighting}/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh";
   home.file.".oh-my-zsh/custom/plugins/zsh-syntax-highlighting/highlighters".source = "${pkgs.zsh-syntax-highlighting}/share/zsh-syntax-highlighting/highlighters";
+
+  # Direnv & Nix-Direnv Integration
+  programs.direnv = {
+    enable = true;
+    enableZshIntegration = true;
+    nix-direnv.enable = true;
+    config = {
+      global = {
+        hide_env_diff = true;
+        log_format = "-";
+      };
+    };
+  };
 }
