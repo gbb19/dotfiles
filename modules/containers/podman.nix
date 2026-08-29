@@ -5,11 +5,13 @@
   virtualisation = {
     containers = {
       enable = true;
-      registries.search = [
-        "docker.io"
-        "quay.io"
-        "ghcr.io"
-      ];
+      registries.settings = {
+        unqualified-search-registries = [
+          "docker.io"
+          "quay.io"
+          "ghcr.io"
+        ];
+      };
     };
     podman = {
       enable = true;
