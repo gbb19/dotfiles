@@ -1,6 +1,10 @@
 { pkgs, ... }:
 
 {
+  imports = [
+    ../containers/podman.nix
+  ];
+
   nixpkgs.config.allowUnfree = true;
 
   time.timeZone = "Asia/Bangkok";

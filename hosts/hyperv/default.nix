@@ -15,7 +15,7 @@
   users.users.onez = {
     isNormalUser = true;
     shell = pkgs.zsh;
-    extraGroups = [ "wheel" "networkmanager" ];
+    extraGroups = [ "wheel" "networkmanager" "podman" ];
   };
 
   users.users.root.hashedPassword = "!";

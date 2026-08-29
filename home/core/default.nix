@@ -25,12 +25,15 @@
     gcc
     gnumake
     tree-sitter
+    codebook
+    pandoc
     ghq
 
     # Git utilities
     lazygit
     git-town
     gh
+    devcontainer
 
     # Network & Utilities
     unzip
@@ -40,6 +43,11 @@
     gnupg
     tmux
     zsh
+    delta
+    tailscale
+
+    postgresql
+
 
     # Zsh Theme, Plugins & Fonts
     oh-my-zsh
