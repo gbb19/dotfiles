@@ -1072,9 +1072,17 @@ dev-up() {
   agy_state="$HOME/.local/share/devcontainer-agy"
   dotfiles="${DOTFILES_DIR:-$HOME/Repos/github.com/gbb19/dotfiles}"
 
-  if [[ ! -d "$dotfiles/.git" &&
-        -d "$HOME/.local/share/dotfiles/.git" ]]; then
-    dotfiles="$HOME/.local/share/dotfiles"
+  if [[ ! -d "$dotfiles" ]]; then
+    if [[ -d "$HOME/.local/share/dotfiles" ]]; then
+      dotfiles="$HOME/.local/share/dotfiles"
+    elif [[ -d "$HOME/dotfiles" ]]; then
+      dotfiles="$HOME/dotfiles"
+    elif command -v git >/dev/null 2>&1; then
+      echo "📦 Dotfiles not found locally. Cloning from github.com/gbb19/dotfiles..."
+      mkdir -p "$(dirname "$dotfiles")"
+      git clone git@github.com:gbb19/dotfiles.git "$dotfiles" 2>/dev/null || \
+      git clone https://github.com/gbb19/dotfiles.git "$dotfiles" || true
+    fi
   fi
 
   mkdir -p "$codex_state" || return
@@ -1139,7 +1147,7 @@ dev-up() {
           "${DEV_UP_SKIP_DOTFILES_PULL:-0}" != "1" ]]; then
 
       if command -v git >/dev/null 2>&1; then
-        if ! git -C "$dotfiles" pull --ff-only; then
+        if ! git -C "$dotfiles" pull --ff-only 2>/dev/null; then
           echo "Warning: Could not update dotfiles; continuing with the local copy." >&2
         fi
       else
@@ -1167,8 +1175,7 @@ dev-up() {
   fi
 
   if [[ ! -x "$dotfiles/setup/setup_devcontainer.sh" ]]; then
-    echo "Error: setup_devcontainer.sh exists but is not executable." >&2
-    return 1
+    chmod +x "$dotfiles/setup/setup_devcontainer.sh" 2>/dev/null || true
   fi
 
   container_id="$(
