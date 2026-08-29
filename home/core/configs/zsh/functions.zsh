@@ -247,10 +247,21 @@ _dev_metadata_value() {
 
   [[ -n "$metadata" ]] || return 0
 
-  command -v python3 >/dev/null 2>&1 || return 0
+  if command -v jq >/dev/null 2>&1; then
+    printf '%s' "$metadata" |
+      jq -r --arg key "$key" '
+        (if type == "array" then . else [.] end)
+        | reverse
+        | map(select(type == "object" and .[$key] != null and .[$key] != ""))
+        | first
+        | .[$key] // empty
+      ' 2>/dev/null
+    return 0
+  fi
 
-  printf '%s' "$metadata" |
-    python3 -c '
+  if command -v python3 >/dev/null 2>&1; then
+    printf '%s' "$metadata" |
+      python3 -c '
 import json
 import sys
 
@@ -281,6 +292,7 @@ for item in reversed(items):
             print(value)
         break
 ' "$key" 2>/dev/null
+  fi
 }
 
 # Return all containers associated with the host workspace.

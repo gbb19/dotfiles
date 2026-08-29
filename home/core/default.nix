@@ -28,6 +28,7 @@
     codebook
     pandoc
     ghq
+    python3
 
     # Git utilities
     lazygit
