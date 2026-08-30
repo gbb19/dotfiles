@@ -262,7 +262,13 @@ function M.setup(blink)
       },
       documentation = { window = { border = "rounded" } },
     },
-    signature = { window = { border = "rounded" } },
+    signature = {
+      enabled = true,
+      window = {
+        border = "rounded",
+        show_documentation = false,
+      },
+    },
     fuzzy = {
       sorts = {
         function(a, b)

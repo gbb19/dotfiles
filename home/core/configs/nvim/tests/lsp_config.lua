@@ -249,6 +249,15 @@ check(
   "Blink should load the local Kulala GraphQL completion provider"
 )
 check(blink_config.sources.providers.kulala_graphql.async == true, "Kulala GraphQL completion should be declared async")
+check(blink_config.signature.enabled == true, "Blink should show LSP signature help while entering function arguments")
+check(
+  blink_config.signature.trigger.enabled == true and blink_config.signature.trigger.show_on_trigger_character == true,
+  "Blink signature help should open automatically after LSP trigger characters such as ("
+)
+check(
+  blink_config.signature.window.show_documentation == false,
+  "Blink signature help should stay compact; full documentation remains available through LSP hover"
+)
 
 local draw_cols = type(blink_config.completion.menu.draw.columns) == "function"
     and blink_config.completion.menu.draw.columns()
