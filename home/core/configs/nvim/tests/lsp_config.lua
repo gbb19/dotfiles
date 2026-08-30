@@ -240,6 +240,13 @@ check(
     and blink_config.keymap["<C-Space>"][1] == "show",
   "Blink should support all terminal encodings of Ctrl-Space (<C-@>, <C-space>, <C-Space>)"
 )
+local ghost_text_enabled = blink_config.completion.ghost_text.enabled
+if type(ghost_text_enabled) == "function" then ghost_text_enabled = ghost_text_enabled() end
+check(ghost_text_enabled == true, "Blink should show the best completion as inline ghost text")
+check(
+  blink_config.completion.ghost_text.show_with_menu == false,
+  "Inline ghost text should stay hidden while the full completion menu is open"
+)
 check(
   vim.tbl_contains(blink_config.sources.per_filetype.http, "kulala_graphql"),
   "HTTP completion should include the context-correct Kulala GraphQL source"

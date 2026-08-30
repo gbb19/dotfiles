@@ -261,6 +261,10 @@ function M.setup(blink)
         },
       },
       documentation = { window = { border = "rounded" } },
+      ghost_text = {
+        enabled = true,
+        show_with_menu = false,
+      },
     },
     signature = {
       enabled = true,
