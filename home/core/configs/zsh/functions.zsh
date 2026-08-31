@@ -177,6 +177,40 @@ _dev_require() {
   }
 }
 
+# Make sure the container backend is available before invoking devcontainer.
+# On macOS this normally means starting the selected Colima context first.
+_dev_require_container_runtime() {
+  _dev_require docker || return
+
+  if docker info >/dev/null 2>&1; then
+    return 0
+  fi
+
+  local context
+  context="$(docker context show 2>/dev/null)"
+
+  if [[ "$context" == "colima" &&
+        "${DEV_UP_AUTO_START_COLIMA:-1}" == "1" ]] &&
+     command -v colima >/dev/null 2>&1; then
+    echo "Container runtime is not running; starting Colima..." >&2
+
+    if colima start >/dev/null 2>&1 &&
+       docker info >/dev/null 2>&1; then
+      return 0
+    fi
+  fi
+
+  echo "Error: Container runtime is unavailable for Docker context '$context'." >&2
+
+  if [[ "$context" == "colima" ]]; then
+    echo "Run 'colima start' and retry. Set DEV_UP_AUTO_START_COLIMA=0 to disable automatic startup." >&2
+  else
+    echo "Start Docker Desktop/OrbStack (or the selected container runtime) and retry." >&2
+  fi
+
+  return 1
+}
+
 # Find the host workspace root.
 #
 # Supported markers:
@@ -1057,7 +1091,7 @@ dev-exec() {
 # -----------------------------------------------------------------------------
 
 dev-up() {
-  _dev_require docker || return
+  _dev_require_container_runtime || return
   _dev_require devcontainer || return
 
   local ws_dir
