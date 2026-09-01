@@ -195,12 +195,18 @@ function M.setup(blink)
           name = "SQL Columns",
           module = "plugins.database.columns",
           score_offset = 100,
+          -- Column metadata comes from a database CLI process. Let keyword and
+          -- buffer results render while that process is still running.
+          async = true,
           opts = {},
         },
         sql_tables = {
           name = "SQL Tables",
           module = "plugins.database.tables",
           score_offset = 100,
+          -- A schema scan may take longer than Blink's synchronous provider
+          -- window, especially over a remote database connection.
+          async = true,
           opts = {},
         },
         sql_keywords = {

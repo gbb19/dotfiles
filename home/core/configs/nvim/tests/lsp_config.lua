@@ -256,6 +256,14 @@ check(
   "Blink should load the local Kulala GraphQL completion provider"
 )
 check(blink_config.sources.providers.kulala_graphql.async == true, "Kulala GraphQL completion should be declared async")
+check(
+  blink_config.sources.providers.sql_columns.async == true,
+  "SQL column metadata should not block keyword and buffer completions"
+)
+check(
+  blink_config.sources.providers.sql_tables.async == true,
+  "SQL table metadata should not block keyword and buffer completions"
+)
 check(blink_config.signature.enabled == true, "Blink should show LSP signature help while entering function arguments")
 check(
   blink_config.signature.trigger.enabled == true and blink_config.signature.trigger.show_on_trigger_character == true,
