@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ pkgs, inputs, ... }:
 
 {
   home.username = "onez";
@@ -54,6 +54,8 @@
     zsh-autosuggestions
     zsh-syntax-highlighting
     nerd-fonts.meslo-lg
+
+    inputs.codex.packages.${pkgs.system}.default
   ];
 
   # Symlink XDG configurations (~/.config/...)
