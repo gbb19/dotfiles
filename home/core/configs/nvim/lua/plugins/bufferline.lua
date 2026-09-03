@@ -108,5 +108,8 @@ end
 -- Buffer management keymaps (under <leader>b)
 vim.keymap.set("n", "<leader>bd", navigation.delete, { desc = "Delete Buffer" })
 vim.keymap.set("n", "<leader>bo", navigation.close_others, { desc = "Close Other Unpinned Buffers" })
-vim.keymap.set("n", "<leader>bp", "<cmd>BufferLineTogglePin<cr>", { desc = "Toggle Pin Buffer" })
+vim.keymap.set("n", "<leader>bp", function()
+  local pinned, err = require("plugins.bufferline.pins").toggle()
+  if not pinned then vim.notify(err, vim.log.levels.ERROR, { title = "Bufferline" }) end
+end, { desc = "Toggle Pin Buffer" })
 vim.keymap.set("n", "<leader>bj", "<cmd>BufferLinePick<cr>", { desc = "Pick Buffer by Letter" })

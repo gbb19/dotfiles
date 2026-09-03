@@ -14,6 +14,26 @@ local function runtime_is_pinned(bufnr, value)
   return type(value._is_pinned) == "function" and value._is_pinned({ id = bufnr }) == true
 end
 
+local function append_to_pinned_group(bufnr)
+  -- Re-render once so Bufferline has already split the newly pinned buffer
+  -- into its pinned group. Moving it right one slot at a time preserves the
+  -- order of every existing pin instead of swapping with the group's tail.
+  if type(_G.nvim_bufferline) == "function" then pcall(_G.nvim_bufferline) end
+  local ok, bufferline = pcall(require, "bufferline")
+  if not ok or type(bufferline.get_elements) ~= "function" or type(bufferline.move_to) ~= "function" then return end
+
+  local elements = bufferline.get_elements().elements or {}
+  local from, last_pinned
+  for index, element in ipairs(elements) do
+    if element.id == bufnr then from = index end
+    if M.is_pinned(element.id) then last_pinned = index end
+  end
+  if not from or not last_pinned or from >= last_pinned then return end
+  for index = from, last_pinned - 1 do
+    bufferline.move_to(index + 1, index)
+  end
+end
+
 ---@param bufnr number
 ---@return boolean
 function M.is_pinned(bufnr)
@@ -57,6 +77,19 @@ function M.set(bufnr, pinned)
     end
   end
   if runtime_is_pinned(bufnr, value) ~= pinned then return false, "could not update the Bufferline pin" end
+  return true, nil
+end
+
+---@param bufnr? number
+---@return boolean
+---@return string|nil
+function M.toggle(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local pinned = not M.is_pinned(bufnr)
+  local ok, err = M.set(bufnr, pinned)
+  if not ok then return false, err end
+  if pinned then append_to_pinned_group(bufnr) end
+  pcall(vim.cmd, "redrawtabline")
   return true, nil
 end
 

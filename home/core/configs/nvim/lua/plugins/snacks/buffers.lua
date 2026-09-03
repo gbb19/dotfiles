@@ -3,6 +3,19 @@
 local M = {}
 local pins = require("plugins.bufferline.pins")
 
+local function bufferline_positions()
+  -- The public list is populated while rendering and already includes group
+  -- ordering (pinned first) plus any manual Bufferline moves.
+  if type(_G.nvim_bufferline) == "function" then pcall(_G.nvim_bufferline) end
+  local ok, bufferline = pcall(require, "bufferline")
+  if not ok or type(bufferline.get_elements) ~= "function" then return {} end
+  local positions = {}
+  for index, element in ipairs(bufferline.get_elements().elements or {}) do
+    positions[element.id] = index
+  end
+  return positions
+end
+
 local function quick_confirm(view)
   return function(picker)
     picker.list:view(view)
@@ -18,6 +31,7 @@ function M.setup(ensure_unfixed_window)
       title = "Buffers",
       finder = function(_, ctx)
         local current, alternate = vim.api.nvim_get_current_buf(), vim.fn.bufnr("#")
+        local positions = bufferline_positions()
         local items = {}
         for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
           local filetype = vim.api.nvim_buf_is_valid(bufnr) and vim.bo[bufnr].filetype or ""
@@ -54,8 +68,11 @@ function M.setup(ensure_unfixed_window)
           end
         end
         table.sort(items, function(a, b)
-          if a.is_pinned ~= b.is_pinned then return a.is_pinned end
-          return (a.lastused or 0) > (b.lastused or 0)
+          local a_position, b_position = positions[a.buf], positions[b.buf]
+          if a_position and b_position then return a_position < b_position end
+          if a_position ~= nil then return true end
+          if b_position ~= nil then return false end
+          return a.buf < b.buf
         end)
         return ctx.filter:filter(items)
       end,
@@ -89,7 +106,7 @@ function M.setup(ensure_unfixed_window)
         },
       },
     })
-  end, { desc = "Find Buffers (Pinned First + MRU)" })
+  end, { desc = "Find Buffers (Bufferline Order)" })
 end
 
 return M

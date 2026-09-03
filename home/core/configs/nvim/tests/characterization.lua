@@ -24,7 +24,7 @@ local expected_keymaps = {
   { "n", " fF", "Find Files (Fresh Search)" },
   { "n", " fg", "Live Grep (Resume; [count]=edit filters)" },
   { "n", " fG", "Live Grep (Fresh Search)" },
-  { "n", " fb", "Find Buffers (Pinned First + MRU)" },
+  { "n", " fb", "Find Buffers (Bufferline Order)" },
   { "n", " ft", "Select Colorscheme / Themes" },
   { "n", " fr", "Recent Files" },
   { "n", " fh", "Help Tags" },
