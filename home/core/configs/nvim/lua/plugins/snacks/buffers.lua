@@ -26,9 +26,14 @@ end
 function M.setup(ensure_unfixed_window)
   vim.keymap.set("n", "<leader>fb", function()
     if not ensure_unfixed_window() then return end
+    local workspace_root = require("core.workspace_tabs").root()
     Snacks.picker({
       source = "buffers",
       title = "Buffers",
+      -- Keep path context stable even for buffers that have never been
+      -- visited. Otherwise Snacks may later discover the Git root and change
+      -- `flake.nix` into the special `⋮dotfiles/flake.nix` representation.
+      cwd = workspace_root,
       finder = function(_, ctx)
         local current, alternate = vim.api.nvim_get_current_buf(), vim.fn.bufnr("#")
         local positions = bufferline_positions()
@@ -62,7 +67,7 @@ function M.setup(ensure_unfixed_window)
               flags = table.concat(flags),
               buftype = vim.bo[bufnr].buftype,
               filetype = vim.bo[bufnr].filetype,
-              pos = mark[1] ~= 0 and mark or { info.lnum or 1, 0 },
+              pos = mark[1] ~= 0 and mark or { (info.lnum or 0) > 0 and info.lnum or 1, 0 },
             }
             items[#items].text = Snacks.picker.util.text(items[#items], { "buf", "name", "filetype", "buftype" })
           end

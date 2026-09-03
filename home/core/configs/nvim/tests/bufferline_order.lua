@@ -48,10 +48,15 @@ local picker_options
 Snacks.picker = function(options) picker_options = options end
 find_buffers.callback()
 Snacks.picker = original_picker
+check(
+  picker_options.cwd == root,
+  "the buffer picker should render every path relative to the workspace root"
+)
 local items = picker_options.finder(nil, { filter = { filter = function(_, values) return values end } })
 local previous = 0
 for _, item in ipairs(items) do
   check(positions[item.buf] and positions[item.buf] > previous, "the picker should follow Bufferline's displayed order")
+  check(item.pos[1] >= 1, "an unvisited buffer preview should start at a valid line")
   previous = positions[item.buf] or previous
 end
 
