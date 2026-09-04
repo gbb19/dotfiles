@@ -3,18 +3,28 @@
 local M = {}
 local history = {}
 
-local function current_history()
-  local tabpage = vim.api.nvim_get_current_tabpage()
-  history[tabpage] = history[tabpage] or {}
-  return history[tabpage]
+local function allowed(bufnr, win)
+  if type(bufnr) ~= "number" or bufnr < 0 or not vim.api.nvim_buf_is_valid(bufnr) then return false end
+  local tabpage = win and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_tabpage(win) or nil
+  return vim.bo[bufnr].buflisted and require("core.workspace_tabs").buffer_belongs(bufnr, tabpage)
 end
 
-local function allowed(bufnr)
-  return type(bufnr) == "number"
-    and bufnr >= 0
-    and vim.api.nvim_buf_is_valid(bufnr)
-    and vim.bo[bufnr].buflisted
-    and require("core.workspace_tabs").buffer_belongs(bufnr)
+local function history_allowed(bufnr, win)
+  if not allowed(bufnr, win) then return false end
+  local filetype = vim.bo[bufnr].filetype
+  return vim.bo[bufnr].buftype == "" and filetype ~= "database_result" and filetype ~= "kulala_result"
+end
+
+local function seed_window(win)
+  if not vim.api.nvim_win_is_valid(win) or history[win] then return end
+  local bufnr = vim.api.nvim_win_get_buf(win)
+  history[win] = { current = history_allowed(bufnr, win) and bufnr or nil }
+end
+
+local function current_history()
+  local win = vim.api.nvim_get_current_win()
+  seed_window(win)
+  return history[win]
 end
 
 local function forget_buffer(bufnr)
@@ -191,7 +201,7 @@ function M.cycle(command)
   use_unfixed_window(function()
     if command == "b#" then
       local state = current_history()
-      local target = allowed(state.previous) and state.previous or vim.fn.bufnr("#")
+      local target = state and state.previous
       if allowed(target) then vim.cmd("buffer " .. target) end
       return
     end
@@ -201,10 +211,30 @@ end
 
 function M.setup()
   local group = vim.api.nvim_create_augroup("BufferlineWorkspaceHistory", { clear = true })
+  for _, tabpage in ipairs(vim.api.nvim_list_tabpages()) do
+    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tabpage)) do
+      seed_window(win)
+    end
+  end
+  vim.api.nvim_create_autocmd("WinNew", {
+    group = group,
+    callback = function()
+      -- WinNew does not expose the new window id. Seed every unknown window;
+      -- existing entries are left untouched, so a split never inherits the
+      -- source window's previous-buffer history.
+      for _, tabpage in ipairs(vim.api.nvim_list_tabpages()) do
+        for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tabpage)) do
+          seed_window(win)
+        end
+      end
+    end,
+    desc = "Start each split with independent alternate-buffer history",
+  })
   vim.api.nvim_create_autocmd("BufEnter", {
     group = group,
     callback = function(args)
-      if not allowed(args.buf) then return end
+      local win = vim.api.nvim_get_current_win()
+      if not history_allowed(args.buf, win) then return end
       local state = current_history()
       if state.current ~= args.buf then
         state.previous, state.current = state.current, args.buf
@@ -215,6 +245,11 @@ function M.setup()
     group = group,
     callback = function(args) forget_buffer(args.buf) end,
     desc = "Remove deleted buffers from workspace alternate-buffer history",
+  })
+  vim.api.nvim_create_autocmd("WinClosed", {
+    group = group,
+    callback = function(args) history[tonumber(args.match)] = nil end,
+    desc = "Remove closed split alternate-buffer history",
   })
 end
 

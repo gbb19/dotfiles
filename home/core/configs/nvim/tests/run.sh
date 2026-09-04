@@ -18,6 +18,7 @@ printf '\n'
 for script in \
   tests/characterization.lua \
   tests/bufferline_order.lua \
+  tests/bufferline_navigation.lua \
   tests/bufferline_close_others.lua \
   tests/lazy_loading.lua \
   tests/snacks_dashboard_compat.lua \

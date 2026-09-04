@@ -40,8 +40,9 @@ The suite currently covers:
   memoization, buffer-local formatting arbitration, vtsls modified-buffer
   rename, picker insertion/toggle behavior, and removed project helper exports.
 
-- Core commands, keymaps, autocmd groups, Snacks configuration, and rejection
-  of deleted/unlisted alternate-buffer history.
+- Core commands, keymaps, autocmd groups, Snacks configuration, split-local
+  alternate-buffer history, fresh split seeding, and rejection of
+  deleted/unlisted alternate-buffer history.
 - Project-config trust classification, early loading of hash-matched content,
   isolated popup review without file-read/filetype autocmds or modelines,
   exact-buffer trust, persistent deny, and changed-file race rejection.

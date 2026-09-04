@@ -378,9 +378,11 @@ optional-feature warning
   ใน workspace ปัจจุบัน โดยคง current buffer, pinned/modified buffer, result
   buffer และ buffer ของ workspace อื่นไว้ ส่วน `<leader>bd` ยังคงใช้ลบ pinned
   buffer แบบเจาะจงได้
-- `<leader><leader>` ต้องเลือกเฉพาะ listed buffer ใน workspace ปัจจุบัน และ
-  history ต้องลืม buffer เมื่อ `BufDelete`/`BufWipeout` เพื่อห้ามเปิด buffer ที่
-  `<leader>bd` ลบแล้วแต่ Neovim ยังเก็บ buffer id ไว้
+- `<leader><leader>` ต้องเลือกเฉพาะ listed buffer ใน workspace ปัจจุบัน,
+  เก็บ alternate-buffer history แยกต่อ split โดย split ใหม่เริ่มจาก buffer
+  ที่แสดงอยู่โดยไม่รับ previous history จาก split ต้นทาง และ history ต้องลืม
+  buffer เมื่อ `BufDelete`/`BufWipeout` เพื่อห้ามเปิด buffer ที่ `<leader>bd`
+  ลบแล้วแต่ Neovim ยังเก็บ buffer id ไว้
 - Database tooling ใช้ `<leader>re` เปลี่ยน environment และ result buffer ใช้
   `<leader>bd` ลบ in-memory result; history อยู่เฉพาะ process และไม่มี result
   file บน disk; `<leader>yc`/`<leader>yj` yank current/selected rows เป็น
