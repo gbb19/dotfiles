@@ -55,7 +55,7 @@
     zsh-syntax-highlighting
     nerd-fonts.meslo-lg
 
-    inputs.codex.packages.${pkgs.system}.default
+    inputs.codex.packages.${pkgs.stdenv.hostPlatform.system}.default
   ];
 
   # Symlink XDG configurations (~/.config/...)
