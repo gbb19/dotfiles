@@ -384,9 +384,11 @@ if diffview_ok then
       view_post_layout = function(view)
         if review.supports(view) then pcall(update_review_extmarks, view) end
       end,
-      diff_buf_read = function()
-        -- Disable folding so full file content is always visible
-        vim.opt_local.foldenable = false
+      diff_buf_win_enter = function(_, winid)
+        -- Diffview reapplies its file window options whenever the selected file
+        -- changes. Disable folding after that step so every diff opens as a
+        -- full file, including already-loaded buffers and line history views.
+        vim.wo[winid].foldenable = false
       end,
     },
   })

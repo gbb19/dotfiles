@@ -172,6 +172,15 @@ local diffview_config = require("diffview.config").get_config()
 check(diffview_config.use_icons == false, "Diffview should not require nvim-web-devicons")
 check(type(diffview_config.hooks.view_opened) == "function", "Diffview should attach persistent review state on open")
 check(type(diffview_config.hooks.view_closed) == "function", "Diffview should preserve review position before close")
+check(
+  type(diffview_config.hooks.diff_buf_win_enter) == "function",
+  "Diffview should configure every displayed diff window"
+)
+
+local diff_win = vim.api.nvim_get_current_win()
+vim.wo[diff_win].foldenable = true
+diffview_config.hooks.diff_buf_win_enter(vim.api.nvim_get_current_buf(), diff_win, {})
+check(vim.wo[diff_win].foldenable == false, "Diffview should show the full file whenever a diff buffer is displayed")
 
 local function has_mapping(group, lhs, description)
   for _, mapping in ipairs(diffview_config.keymaps[group] or {}) do

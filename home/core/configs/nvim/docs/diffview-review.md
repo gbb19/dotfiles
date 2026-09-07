@@ -20,6 +20,9 @@ The file panel shows a check mark beside reviewed entries and a
 the next unreviewed entry while keeping focus in the file panel, instead of
 cycling through files that are already complete.
 
+Diff windows always open with folding disabled, so branch diffs, working-tree
+diffs, and file or line history show the full file without requiring `zR`.
+
 Opening a branch review with `<leader>gov` or a current-line feature/merge
 review with `<leader>gm` also starts a temporary highlight session in the
 source workspace. Files opened with `gf`, a picker, or normal buffer navigation
