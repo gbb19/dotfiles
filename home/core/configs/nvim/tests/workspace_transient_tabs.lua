@@ -28,6 +28,7 @@ local owner_root = tabs.root(original_tab)
 local temp_root = vim.fn.tempname()
 local worktree_root = vim.fs.joinpath(temp_root, "repo-diffview-worktree")
 vim.fn.mkdir(vim.fs.joinpath(worktree_root, ".git"), "p")
+vim.fn.writefile({ "ref: refs/heads/main" }, vim.fs.joinpath(worktree_root, ".git", "HEAD"))
 worktree_root = vim.uv.fs_realpath(worktree_root)
 local worktree_tab
 local owner_diffview

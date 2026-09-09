@@ -43,6 +43,7 @@ local target_root = vim.fs.joinpath(temp_root, "session-worktree")
 local target_cwd = vim.fs.joinpath(target_root, "packages", "app")
 local state_directory = vim.fs.joinpath(temp_root, "sessions")
 vim.fn.mkdir(vim.fs.joinpath(target_root, ".git"), "p")
+vim.fn.writefile({ "ref: refs/heads/main" }, vim.fs.joinpath(target_root, ".git", "HEAD"))
 vim.fn.mkdir(target_cwd, "p")
 for _, name in ipairs({ "a.lua", "b.lua", "c.lua", "d.lua" }) do
   local lines = {}

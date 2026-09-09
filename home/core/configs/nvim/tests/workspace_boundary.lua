@@ -15,6 +15,7 @@ local temp_root = ("/tmp/nvim-workspace-boundary-%d-%d"):format(vim.fn.getpid(),
 local target = vim.fs.joinpath(temp_root, "external project", "notes.lua")
 local target_root = vim.fs.dirname(target)
 vim.fn.mkdir(vim.fs.joinpath(target_root, ".git"), "p")
+vim.fn.writefile({ "ref: refs/heads/main" }, vim.fs.joinpath(target_root, ".git", "HEAD"))
 vim.fn.writefile({ "return 'isolated'" }, target)
 target_root = vim.uv.fs_realpath(target_root)
 target = vim.uv.fs_realpath(target)

@@ -102,9 +102,27 @@ local function notify(key, detail)
   })
 end
 
+---Return whether a path is a plausible Git metadata marker without invoking
+---Git. An empty `.git` directory can be left behind by an editor/sandbox
+---mount and must not split an otherwise continuous parent repository.
+---@param path string
+---@return boolean
+local function is_git_marker(path)
+  local stat = vim.uv.fs_stat(path)
+  if not stat then return false end
+  if stat.type ~= "directory" then return true end
+
+  local scanner = vim.uv.fs_scandir(path)
+  -- Keep an unreadable marker conservative; only a directory confirmed to be
+  -- empty is safe to ignore.
+  if not scanner then return true end
+  return vim.uv.fs_scandir_next(scanner) ~= nil
+end
+
 ---Resolve a workspace without invoking Git or another project executable.
----The nearest parent containing a .git file/directory is a distinct workspace,
----which naturally keeps linked worktrees separate from their primary checkout.
+---The nearest parent containing a .git file/non-empty directory is a distinct
+---workspace, which naturally keeps linked worktrees separate from their
+---primary checkout.
 ---@param start? string
 ---@return string
 function M.resolve_root(start)
@@ -114,7 +132,7 @@ function M.resolve_root(start)
   local fallback = path
 
   while path and path ~= "" do
-    if vim.uv.fs_stat(vim.fs.joinpath(path, ".git")) then return path end
+    if is_git_marker(vim.fs.joinpath(path, ".git")) then return path end
     local parent = vim.fs.dirname(path)
     if parent == path then break end
     path = parent
@@ -230,7 +248,7 @@ function M.workspace_for_path(path, current_root)
   local root = M.resolve_root(directory)
   current_root = normalize(current_root or M.current_root() or M.root or vim.fn.getcwd())
 
-  if not vim.uv.fs_stat(vim.fs.joinpath(root, ".git")) and is_within(path, current_root) then return current_root end
+  if not is_git_marker(vim.fs.joinpath(root, ".git")) and is_within(path, current_root) then return current_root end
   return root
 end
 

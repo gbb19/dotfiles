@@ -24,6 +24,7 @@ local temp_root = vim.fn.tempname()
 local auxiliary_root = vim.fs.joinpath(temp_root, "primary-dormancy-worktree")
 local state_directory = vim.fs.joinpath(temp_root, "sessions")
 vim.fn.mkdir(vim.fs.joinpath(auxiliary_root, ".git"), "p")
+vim.fn.writefile({ "ref: refs/heads/main" }, vim.fs.joinpath(auxiliary_root, ".git", "HEAD"))
 auxiliary_root = vim.uv.fs_realpath(auxiliary_root)
 session.setup({ directory = state_directory })
 

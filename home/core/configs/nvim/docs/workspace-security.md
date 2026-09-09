@@ -1,9 +1,10 @@
 # Workspace Safe Mode
 
 Neovim classifies the current workspace before project-triggered tooling is
-loaded. The nearest parent containing a `.git` file or directory is the
-workspace root; outside Git, the launch directory is the workspace. Linked Git
-worktrees therefore have independent trust identities.
+loaded. The nearest parent containing a `.git` file or non-empty directory is
+the workspace root; an empty `.git` placeholder is ignored. Outside Git, the
+launch directory is the workspace. Linked Git worktrees therefore have
+independent trust identities.
 
 On a fresh launch with an explicit file argument, that file defines the
 workspace even when the shell's cwd is inside another Git checkout. For

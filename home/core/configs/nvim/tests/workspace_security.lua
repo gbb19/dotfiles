@@ -54,6 +54,17 @@ local worktree_root = security.resolve_root(worktree_child)
 check(primary_root == vim.uv.fs_realpath(primary), "nested paths should resolve to the primary Git workspace")
 check(worktree_root == vim.uv.fs_realpath(worktree), "a linked worktree should resolve as its own workspace")
 check(primary_root ~= worktree_root, "primary and linked worktrees must have separate trust identities")
+local empty_marker = vim.fs.joinpath(nested, ".git")
+vim.fn.mkdir(empty_marker, "p")
+check(
+  security.resolve_root(nested) == primary_root,
+  "an empty nested .git directory should not split the parent workspace"
+)
+vim.fn.writefile({ "ref: refs/heads/main" }, vim.fs.joinpath(empty_marker, "HEAD"))
+check(
+  security.resolve_root(nested) == vim.uv.fs_realpath(nested),
+  "a non-empty nested .git directory should retain its own buffer boundary"
+)
 check(
   security.workspace_for_path(plain_child, plain_project) == vim.uv.fs_realpath(plain_project),
   "nested files should remain inside their non-Git launch workspace"
