@@ -160,6 +160,11 @@ end
 -- Utility: clear the cache
 function SqlTableSource.clear_cache() _cache = {} end
 
+function SqlTableSource.prime_cache(db_url, tables)
+  if type(db_url) ~= "string" or db_url == "" or type(tables) ~= "table" then return end
+  _cache[db_url] = { tables = tables, ts = os.time() }
+end
+
 SqlTableSource._test = {
   request_is_current = request_is_current,
   next_request = next_request,

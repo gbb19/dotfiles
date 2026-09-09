@@ -73,4 +73,53 @@ function M.parse_tables(stdout)
   return tables
 end
 
+function M.build_metadata(db_url)
+  local query = [[
+SELECT
+    'main' AS table_schema,
+    m.name AS table_name,
+    p.name AS column_name,
+    p.type AS type,
+    CASE p."notnull" WHEN 1 THEN 'NO' ELSE 'YES' END AS is_nullable,
+    '' AS description
+FROM sqlite_master m
+LEFT JOIN pragma_table_info(m.name) p
+WHERE m.type = 'table'
+  AND m.name NOT LIKE 'sqlite_%'
+ORDER BY m.name, p.cid;
+]]
+  local spec, err = M.build_process(db_url, { format = "csv" })
+  if spec then spec.stdin = query end
+  return spec, M.parse_metadata, err
+end
+
+function M.parse_metadata(stdout)
+  local data = delimited.parse_csv(stdout)
+  local metadata = { tables = {}, columns = {} }
+  local seen_tables = {}
+  for index = 2, #data do
+    local row = data[index]
+    local schema, tbl = row[1], row[2]
+    if tbl and tbl ~= "" then
+      local key = tostring(schema or "") .. "\0" .. tbl
+      if not seen_tables[key] then
+        seen_tables[key] = true
+        metadata.tables[#metadata.tables + 1] = { schema = schema, name = tbl }
+      end
+      if row[3] and row[3] ~= "" then
+        local detail = row[4] or ""
+        if row[5] == "YES" then detail = detail .. " | nullable" end
+        metadata.columns[#metadata.columns + 1] = {
+          schema = schema,
+          table = tbl,
+          col = row[3],
+          detail = detail,
+          desc = row[6] or "",
+        }
+      end
+    end
+  end
+  return metadata
+end
+
 return M

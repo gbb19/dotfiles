@@ -247,6 +247,57 @@ function M.fetch_tables_async(db_url, bufnr, opts, on_done)
   end)
 end
 
+--- Fetch tables and all their columns in one background database process.
+--- @param db_url string
+--- @param bufnr integer|nil
+--- @param on_done fun(metadata: table|nil, result: table)
+function M.fetch_metadata_async(db_url, bufnr, on_done)
+  db_url = type(db_url) == "table" and (db_url.url or db_url[1] or "") or tostring(db_url)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+
+  local adapter_name = M.get_adapter(db_url)
+  local adapter = adapters[adapter_name]
+  if not adapter or type(adapter.build_metadata) ~= "function" then
+    on_done(nil, { code = -1, stderr = "Unsupported database metadata adapter", unsupported = true })
+    return
+  end
+
+  local spec, parse_fn, build_error = adapter.build_metadata(db_url)
+  if not spec then
+    on_done(nil, { code = -1, stderr = build_error or "Could not build database metadata process" })
+    return
+  end
+
+  runner.run(spec, {
+    bufnr = bufnr,
+    scope = "metadata_prefetch",
+    stdin = spec.stdin,
+    max_output_bytes = 8 * 1024 * 1024,
+    timeout_ms = 30000,
+  }, function(result)
+    result = result or { code = -1, stderr = "Database metadata process returned no result" }
+    if
+      result.code ~= 0
+      or result.output_limit
+      or result.timed_out
+      or result.cancelled
+      or result.missing
+      or result.busy
+    then
+      on_done(nil, result)
+      return
+    end
+    local parsed, metadata = pcall(parse_fn, result.stdout or "")
+    if not parsed then
+      result.parse_error = true
+      result.stderr = tostring(metadata)
+      on_done(nil, result)
+      return
+    end
+    on_done(metadata or { tables = {}, columns = {} }, result)
+  end)
+end
+
 -- ---------------------------------------------------------------------------
 -- Hover & Autocomplete formatters
 -- ---------------------------------------------------------------------------

@@ -107,4 +107,45 @@ function M.parse_tables(stdout)
   return tables
 end
 
+function M.build_metadata(db_url)
+  local query = "SELECT t.TABLE_SCHEMA, t.TABLE_NAME, c.COLUMN_NAME, c.COLUMN_TYPE, c.IS_NULLABLE, c.COLUMN_COMMENT "
+    .. "FROM INFORMATION_SCHEMA.TABLES t "
+    .. "LEFT JOIN INFORMATION_SCHEMA.COLUMNS c "
+    .. "ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME "
+    .. "WHERE t.TABLE_SCHEMA NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys') "
+    .. "ORDER BY t.TABLE_SCHEMA, t.TABLE_NAME, c.ORDINAL_POSITION;"
+  local spec, err = M.build_process(db_url, { format = "machine", connect_timeout = 3 })
+  if spec then spec.stdin = query end
+  return spec, M.parse_metadata, err
+end
+
+function M.parse_metadata(stdout)
+  local data = delimited.parse_mysql_tsv(stdout)
+  local metadata = { tables = {}, columns = {} }
+  local seen_tables = {}
+  for index = 2, #data do
+    local row = data[index]
+    local schema, tbl = row[1], row[2]
+    if tbl and tbl ~= "" then
+      local key = tostring(schema or "") .. "\0" .. tbl
+      if not seen_tables[key] then
+        seen_tables[key] = true
+        metadata.tables[#metadata.tables + 1] = { schema = schema, name = tbl }
+      end
+      if row[3] and row[3] ~= "" then
+        local detail = row[4] or ""
+        if row[5] == "YES" then detail = detail .. " | nullable" end
+        metadata.columns[#metadata.columns + 1] = {
+          schema = schema,
+          table = tbl,
+          col = row[3],
+          detail = detail,
+          desc = row[6] or "",
+        }
+      end
+    end
+  end
+  return metadata
+end
+
 return M

@@ -334,8 +334,17 @@ check(
 check(not blink_config.completion.menu.auto_show({ bufnr = lua_completion_buf }, {
   { source_id = "lsp", client_name = "lua_ls" },
 }), "completion should remain manual outside HTTP/REST buffers")
+local sql_completion_buf = vim.api.nvim_create_buf(false, true)
+vim.bo[sql_completion_buf].filetype = "sql"
+check(
+  not blink_config.completion.menu.auto_show({ bufnr = sql_completion_buf }, {
+    { source_id = "sql_tables" },
+  }),
+  "SQL completion should remain manual even when its metadata is prefetched"
+)
 vim.api.nvim_buf_delete(http_completion_buf, { force = true })
 vim.api.nvim_buf_delete(lua_completion_buf, { force = true })
+vim.api.nvim_buf_delete(sql_completion_buf, { force = true })
 
 local tabs = require("core.workspace_tabs")
 local completion_root = tabs.root()

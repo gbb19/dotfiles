@@ -25,6 +25,7 @@ local function invalidate_connection(bufnr)
   if type(bufnr) ~= "number" then return nil end
   local generation = next_connection_generation(bufnr)
   jobs.kill_for_buf(bufnr, "connection")
+  require("plugins.database.metadata").invalidate(bufnr)
   return generation
 end
 
@@ -351,6 +352,8 @@ function M.test_connection_async(db_url, bufnr, profile_name, opts)
       vim.b[bufnr].db_connection_status = "connected"
       vim.b[bufnr].db = db_url
       vim.bo[bufnr].omnifunc = ""
+
+      require("plugins.database.metadata").prefetch(db_url, bufnr)
 
       -- Dynamically launch postgres_lsp for this postgres buffer
       if adapter == "postgres" then

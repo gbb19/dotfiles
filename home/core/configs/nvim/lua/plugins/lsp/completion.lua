@@ -43,7 +43,7 @@ local function is_http_context(context)
   return filetype == "http" or filetype == "rest"
 end
 
-local function should_auto_show_kulala(context, items) return false end
+local function should_auto_show() return false end
 
 function M.detect_sql_context(bufnr, row, col, line)
   local line_before = line:sub(1, col)
@@ -232,10 +232,9 @@ function M.setup(blink)
       },
       menu = {
         border = "rounded",
-        -- Keep manual completion everywhere else. HTTP/REST completion is
-        -- process-backed and may arrive after Blink has closed its temporary
-        -- Loading view, so reopen only for real Kulala results.
-        auto_show = should_auto_show_kulala,
+        -- Completion remains an explicit Ctrl-Space action. Database metadata
+        -- is prefetched independently when an SQL connection becomes active.
+        auto_show = should_auto_show,
         draw = {
           columns = {
             { "kind_icon", "label", "label_description", gap = 1 },

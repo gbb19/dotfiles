@@ -83,18 +83,24 @@ end
 
 function M.build_tables(db_url)
   local query = [[
-SELECT table_schema, table_name
-FROM information_schema.tables
-WHERE table_schema NOT IN (
-    'pg_catalog', 'information_schema', 'pgagent',
-    '_timescaledb_internal', '_timescaledb_cache',
-    '_timescaledb_config', '_timescaledb_catalog',
-    'timescaledb_experimental', 'timescaledb_information'
-)
-AND table_name NOT LIKE '_timescaledb_%'
-AND table_name NOT LIKE '%_columnstore%'
-AND table_name NOT LIKE '%_compressed%'
-ORDER BY table_schema, table_name;
+SELECT n.nspname AS table_schema, r.relname AS table_name
+FROM pg_catalog.pg_class r
+JOIN pg_catalog.pg_namespace n ON n.oid = r.relnamespace
+WHERE r.relkind IN ('r', 'p', 'v', 'm', 'f')
+  AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pgagent')
+  AND n.nspname NOT LIKE '\_timescaledb\_%' ESCAPE '\'
+  AND n.nspname NOT LIKE 'timescaledb\_%' ESCAPE '\'
+  AND lower(r.relname) NOT LIKE '%columnstore%'
+  AND lower(r.relname) NOT LIKE '%compressed%'
+  AND r.relname NOT LIKE '\_hyper\_%\_chunk' ESCAPE '\'
+  AND NOT EXISTS (
+      SELECT 1 FROM pg_catalog.pg_inherits i WHERE i.inhrelid = r.oid
+  )
+  AND (
+      pg_catalog.has_table_privilege(r.oid, 'SELECT')
+      OR pg_catalog.has_any_column_privilege(r.oid, 'SELECT')
+  )
+ORDER BY n.nspname, r.relname;
 ]]
   local spec, err = M.build_process(db_url, { format = "csv", connect_timeout = 3 })
   if spec then spec.stdin = query end
@@ -109,6 +115,75 @@ function M.parse_tables(stdout)
     if row[2] and row[2] ~= "" then tables[#tables + 1] = { schema = row[1], name = row[2] } end
   end
   return tables
+end
+
+function M.build_metadata(db_url)
+  local query = [[
+WITH eligible_relations AS MATERIALIZED (
+    SELECT n.nspname AS table_schema, r.relname AS table_name, r.oid
+    FROM pg_catalog.pg_class r
+    JOIN pg_catalog.pg_namespace n ON n.oid = r.relnamespace
+    WHERE r.relkind IN ('r', 'p', 'v', 'm', 'f')
+      AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pgagent')
+      AND n.nspname NOT LIKE '\_timescaledb\_%' ESCAPE '\'
+      AND n.nspname NOT LIKE 'timescaledb\_%' ESCAPE '\'
+      AND lower(r.relname) NOT LIKE '%columnstore%'
+      AND lower(r.relname) NOT LIKE '%compressed%'
+      AND r.relname NOT LIKE '\_hyper\_%\_chunk' ESCAPE '\'
+      AND NOT EXISTS (
+          SELECT 1 FROM pg_catalog.pg_inherits i WHERE i.inhrelid = r.oid
+      )
+      AND (
+          pg_catalog.has_table_privilege(r.oid, 'SELECT')
+          OR pg_catalog.has_any_column_privilege(r.oid, 'SELECT')
+      )
+)
+SELECT
+    r.table_schema,
+    r.table_name,
+    a.attname AS column_name,
+    pg_catalog.format_type(a.atttypid, a.atttypmod) AS type,
+    CASE WHEN a.attnotnull THEN 'NO' ELSE 'YES' END AS is_nullable,
+    coalesce(pg_catalog.col_description(r.oid, a.attnum), '') AS description
+FROM eligible_relations r
+LEFT JOIN pg_catalog.pg_attribute a
+       ON a.attrelid = r.oid
+      AND a.attnum > 0
+      AND NOT a.attisdropped
+ORDER BY r.table_schema, r.table_name, a.attnum;
+]]
+  local spec, err = M.build_process(db_url, { format = "csv", connect_timeout = 3 })
+  if spec then spec.stdin = query end
+  return spec, M.parse_metadata, err
+end
+
+function M.parse_metadata(stdout)
+  local data = delimited.parse_csv(stdout)
+  local metadata = { tables = {}, columns = {} }
+  local seen_tables = {}
+  for index = 2, #data do
+    local row = data[index]
+    local schema, tbl = row[1], row[2]
+    if tbl and tbl ~= "" then
+      local key = tostring(schema or "") .. "\0" .. tbl
+      if not seen_tables[key] then
+        seen_tables[key] = true
+        metadata.tables[#metadata.tables + 1] = { schema = schema, name = tbl }
+      end
+      if row[3] and row[3] ~= "" then
+        local detail = row[4] or ""
+        if row[5] == "YES" then detail = detail .. " | nullable" end
+        metadata.columns[#metadata.columns + 1] = {
+          schema = schema,
+          table = tbl,
+          col = row[3],
+          detail = detail,
+          desc = row[6] or "",
+        }
+      end
+    end
+  end
+  return metadata
 end
 
 return M

@@ -40,7 +40,8 @@ unbounded result:
 - output: 8 MiB per database process;
 - query/export/EXPLAIN: no timeout; they run until completion or cancellation;
 - result history: 10 buffers per SQL source;
-- metadata timeout/output: 10 seconds and 2 MiB;
+- on-demand metadata timeout/output: 10 seconds and 2 MiB;
+- connection-time metadata prefetch timeout/output: 30 seconds and 8 MiB;
 - connection test timeout: 5 seconds.
 
 Query and EXPLAIN may run concurrently, with a default maximum of three
@@ -67,6 +68,15 @@ vim.g.database_max_concurrent = 8
 buffer. Closing the source buffer or Neovim also terminates tracked processes.
 Metadata and connection probes retain their short internal timeouts so
 background completion and health checks cannot remain stuck indefinitely.
+
+After a connection becomes active, the editor fetches its tables and columns
+in one background process and warms the SQL completion caches. SQL completion
+remains manual and opens with `<C-Space>`. Fidget reports metadata loading and
+its ready, failed, timed-out, or cancelled result. Switching profiles
+invalidates the previous prefetch and starts a new one for the selected
+environment. PostgreSQL metadata discovery filters
+TimescaleDB internal schemas, inherited chunk relations, and compressed or
+columnstore backing relations before loading their columns.
 
 CSV and JSON clipboard export use the same escaped tabular stream on every
 adapter. JSON cell values are therefore encoded as strings so identifiers such

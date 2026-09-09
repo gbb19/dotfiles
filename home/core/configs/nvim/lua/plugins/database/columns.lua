@@ -125,6 +125,38 @@ function SqlColumnSource.clear_cache()
   require("core.notify").notify("db_cache_cleared")
 end
 
+function SqlColumnSource.prime_cache(db_url, rows)
+  if type(db_url) ~= "string" or db_url == "" or type(rows) ~= "table" then return end
+  local adapter = shared.get_adapter(db_url)
+  local default_schema
+  if adapter == "mysql" then
+    local parsed = require("plugins.database.uri").parse(db_url)
+    default_schema = parsed and parsed.path or nil
+  end
+  local grouped = {}
+
+  for _, row in ipairs(rows) do
+    if row.table and row.table ~= "" and row.col and row.col ~= "" then
+      local qualified = row.schema and row.schema ~= "" and (row.schema .. "." .. row.table) or row.table
+      grouped[qualified] = grouped[qualified] or {}
+      grouped[qualified][#grouped[qualified] + 1] = row
+
+      if row.schema == "public" or row.schema == "main" or row.schema == default_schema then
+        grouped[row.table] = grouped[row.table] or {}
+        grouped[row.table][#grouped[row.table] + 1] = row
+      end
+    end
+  end
+
+  local now = os.time()
+  for table_name, table_rows in pairs(grouped) do
+    _cache[db_url .. "|" .. table_name] = {
+      items = shared.rows_to_completion_items(table_rows, adapter),
+      ts = now,
+    }
+  end
+end
+
 -- blink.cmp expects the module itself to be the source class (calls source.new())
 SqlColumnSource._test = {
   request_is_current = request_is_current,

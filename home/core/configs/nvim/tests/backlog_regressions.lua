@@ -162,6 +162,10 @@ runner.run = function(_, _, callback)
 end
 local original_lsp_start = vim.lsp.start
 vim.lsp.start = function() end
+local metadata = require("plugins.database.metadata")
+local original_metadata_prefetch = metadata.prefetch
+local prefetched_urls = {}
+metadata.prefetch = function(db_url) prefetched_urls[#prefetched_urls + 1] = db_url end
 local connection_buf = vim.api.nvim_create_buf(false, true)
 vim.b[connection_buf].db_connection_status = "connecting"
 db.test_connection_async("sqlite:///tmp/profile-a.db", connection_buf, "A")
@@ -170,11 +174,13 @@ callbacks[1]({ code = 0, stdout = "ok", stderr = "" })
 check(vim.b[connection_buf].db == nil, "stale connection success should not activate profile A")
 callbacks[2]({ code = 0, stdout = "ok", stderr = "" })
 check(vim.b[connection_buf].db == "sqlite:///tmp/profile-b.db", "latest connection should activate profile B")
+check(prefetched_urls[1] == "sqlite:///tmp/profile-b.db", "active connection should prefetch its metadata")
 db.test_connection_async("sqlite:///tmp/profile-d.db", connection_buf, "D")
 db.test_connection_async("sqlite:///tmp/profile-e.db", connection_buf, "E")
 callbacks[4]({ code = 0, stdout = "ok", stderr = "" })
 callbacks[3]({ code = 1, stdout = "", stderr = "late failure" })
 check(vim.b[connection_buf].db == "sqlite:///tmp/profile-e.db", "stale connection failure should not clear profile E")
+check(prefetched_urls[2] == "sqlite:///tmp/profile-e.db", "new active profile should start a new metadata prefetch")
 db.test_connection_async("sqlite:///tmp/profile-c.db", connection_buf, "C")
 local status_before_cancel = vim.b[connection_buf].db_connection_status
 callbacks[5]({ code = 143, cancelled = true, stderr = "killed" })
@@ -182,6 +188,7 @@ check(vim.b[connection_buf].db_connection_status == status_before_cancel, "cance
 vim.api.nvim_buf_delete(connection_buf, { force = true })
 runner.run = original_run
 vim.lsp.start = original_lsp_start
+metadata.prefetch = original_metadata_prefetch
 
 -- DB-002/DB-003: source ownership must fail closed when the source window or
 -- cursor context changes while metadata is in flight.
