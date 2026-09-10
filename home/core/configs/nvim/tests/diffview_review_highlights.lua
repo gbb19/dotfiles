@@ -147,10 +147,14 @@ check(
   "review highlights must not change the Gitsigns base"
 )
 
-local toggled, hidden = highlights.toggle_buffer(review_buf)
-check(toggled and hidden, "review highlight toggle should hide the current source buffer")
-check(#marks(review_buf, namespace) == 0, "hiding a source buffer should clear its review highlights")
-check(#marks(rename_buf, namespace) > 0, "hiding one source buffer should preserve other review highlights")
+local original_diffview_lib = package.loaded["diffview.lib"]
+package.loaded["diffview.lib"] = { get_current_view = function() return view end }
+local toggled, hidden = highlights.toggle_all(other_buf)
+package.loaded["diffview.lib"] = original_diffview_lib
+check(toggled and hidden, "review highlight toggle should resolve and hide the session from its Diffview tab")
+check(#marks(review_buf, namespace) == 0, "hiding a review should clear the current source buffer")
+check(#marks(rename_buf, namespace) == 0, "hiding a review should clear renamed-file highlights")
+check(#marks(untracked_buf, namespace) == 0, "hiding a review should clear untracked-file highlights")
 
 vim.api.nvim_exec_autocmds("TextChanged", { buf = review_buf })
 view.emitter.files_updated()
@@ -160,16 +164,30 @@ check(
     return active
       and active.base
       and #marks(review_buf, active.namespace) == 0
-      and #marks(rename_buf, active.namespace) > 0
+      and #marks(rename_buf, active.namespace) == 0
+      and #marks(untracked_buf, active.namespace) == 0
   end, 10),
-  "hidden source buffers should stay hidden after edits and Diffview refreshes"
+  "all review buffers should stay hidden after edits and Diffview refreshes"
 )
 
-local shown, visible = highlights.toggle_buffer(review_buf)
-check(shown and not visible, "review highlight toggle should show the current source buffer")
+local shown, visible = highlights.toggle_all(review_buf)
+check(shown and not visible, "review highlight toggle should show the active review session")
+local all_restored = vim.wait(
+  3000,
+  function()
+    return has_group(review_buf, namespace, "DiffChange", 1)
+      and has_group(rename_buf, namespace, "DiffChange", 1)
+      and has_group(untracked_buf, namespace, "DiffAdd", 0)
+  end,
+  10
+)
 check(
-  vim.wait(3000, function() return has_group(review_buf, namespace, "DiffChange", 1) end, 10),
-  "showing a source buffer should render its review highlights again"
+  all_restored,
+  ("showing a review should render every loaded source buffer again (marks: %d/%d/%d)"):format(
+    #marks(review_buf, namespace),
+    #marks(rename_buf, namespace),
+    #marks(untracked_buf, namespace)
+  )
 )
 
 vim.api.nvim_buf_set_lines(review_buf, 0, 1, false, { "same changed" })
@@ -311,14 +329,15 @@ check(
   end, 10),
   "<leader>gm should resolve the exact first-parent commit"
 )
-local line_toggled, line_hidden = highlights.toggle_buffer(review_buf)
-check(line_toggled and line_hidden, "the source-buffer highlight toggle should also work for <leader>gm")
+local line_toggled, line_hidden = highlights.toggle_all(review_buf)
+check(line_toggled and line_hidden, "the session-wide highlight toggle should also work for <leader>gm")
 check(
   #marks(review_buf, line_session.namespace) == 0,
-  "<leader>gm source highlights should be hideable without closing Diffview"
+  "<leader>gm review highlights should be hideable without closing Diffview"
 )
-local line_shown, line_visible = highlights.toggle_buffer(review_buf)
-check(line_shown and not line_visible, "the <leader>gm source highlight should be showable again")
+check(#marks(rename_buf, line_session.namespace) == 0, "<leader>gm should hide highlights in every loaded file")
+local line_shown, line_visible = highlights.toggle_all(review_buf)
+check(line_shown and not line_visible, "the <leader>gm review highlights should be showable again")
 check(
   vim.wait(3000, function() return has_group(review_buf, line_session.namespace, "DiffChange", 1) end, 10),
   "<leader>gm source highlights should render again after toggling on"

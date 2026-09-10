@@ -11,7 +11,7 @@ current branch, and the comparison passed to `:DiffviewOpen`, such as
 |---|---|---|
 | File panel | `v` | Toggle the selected file's reviewed state |
 | Diff buffer | `<leader>v` | Toggle the open file's reviewed state |
-| Source buffer | `<leader>gV` | Toggle review highlights for the current buffer |
+| Source workspace or Diffview | `<leader>gV` | Toggle review highlights for every file in the active review |
 | Either | `<M-u>` | Select from the remaining unreviewed files |
 | Either | `<M-r>` | Resume the last file, falling back to the first unreviewed file |
 
@@ -36,8 +36,9 @@ The highlight session follows unsaved buffer edits and refreshes when Diffview
 reports updated files. Closing the view with `<leader>gx`, `:DiffviewClose`, or
 its normal tab lifecycle removes every highlight and virtual line belonging to
 that review. While the view remains open, `<leader>gV` hides or restores the
-highlight and virtual lines for the current source buffer only. This works for
-both `<leader>gov` branch reviews and `<leader>gm` feature/merge reviews.
+highlight and virtual lines for every loaded file in that review. The toggle
+works from either the source workspace or its Diffview tab, for both
+`<leader>gov` branch reviews and `<leader>gm` feature/merge reviews.
 Sessions are scoped by canonical worktree root, so reviews in other workspace
 tabs remain independent.
 

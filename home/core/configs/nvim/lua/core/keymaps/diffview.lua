@@ -35,7 +35,7 @@ end, { desc = "Close Git Diffview" })
 
 vim.keymap.set("n", "<leader>gV", function()
   with_actions(function(module) module.toggle_highlight(vim.api.nvim_get_current_buf()) end)
-end, { desc = "Toggle Git Diff Highlight" })
+end, { desc = "Toggle All Git Diff Highlights" })
 
 vim.keymap.set("n", "<leader>gl", function()
   with_actions(function(module) module.open_line_history() end)

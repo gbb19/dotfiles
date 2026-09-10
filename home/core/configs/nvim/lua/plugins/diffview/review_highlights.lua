@@ -155,7 +155,7 @@ local function render(session, bufnr, base_lines)
   if not vim.api.nvim_buf_is_valid(bufnr) or not vim.api.nvim_buf_is_loaded(bufnr) then return end
   clear_buffer(session, bufnr)
   session.buffers[bufnr] = true
-  if session.hidden[bufnr] then return end
+  if session.hidden then return end
 
   local current_lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
   if #current_lines > MAX_FILE_LINES or #base_lines > MAX_FILE_LINES or vim.bo[bufnr].binary then return end
@@ -247,7 +247,7 @@ local function update_session_buffer(session, bufnr)
 
   local generation = session.generation
   session.buffers[bufnr] = true
-  if session.hidden[bufnr] then
+  if session.hidden then
     clear_buffer(session, bufnr)
     return
   end
@@ -339,7 +339,7 @@ function M.start(view, opts)
     blobs = {},
     eligible = {},
     buffers = {},
-    hidden = {},
+    hidden = false,
     update_tokens = {},
   }
   sessions[view] = session
@@ -366,22 +366,32 @@ function M.stop(view)
   return true
 end
 
-function M.toggle_buffer(bufnr)
+function M.toggle_all(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local target
   for _, session in pairs(sessions) do
     if relative_path(session, bufnr) then
-      local hidden = not session.hidden[bufnr]
-      session.hidden[bufnr] = hidden or nil
-      if hidden then
-        session.buffers[bufnr] = true
-        clear_buffer(session, bufnr)
-      else
-        update_session_buffer(session, bufnr)
-      end
-      return true, hidden
+      target = session
+      break
     end
   end
-  return false, nil
+
+  if not target then
+    local ok, lib = pcall(require, "diffview.lib")
+    local view = ok and lib.get_current_view() or nil
+    target = view and sessions[view] or nil
+  end
+  if not target then return false, nil end
+
+  target.hidden = not target.hidden
+  if target.hidden then
+    for buffer in pairs(target.buffers) do
+      clear_buffer(target, buffer)
+    end
+  else
+    scan_loaded_buffers(target)
+  end
+  return true, target.hidden
 end
 
 function M.update_buffer(bufnr)
@@ -405,7 +415,6 @@ vim.api.nvim_create_autocmd({ "BufDelete", "BufWipeout" }, {
   callback = function(args)
     for _, session in pairs(sessions) do
       session.buffers[args.buf] = nil
-      session.hidden[args.buf] = nil
       session.update_tokens[args.buf] = nil
     end
   end,

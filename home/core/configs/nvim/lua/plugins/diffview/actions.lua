@@ -330,7 +330,7 @@ function M.reset_base()
   set_action_cancel(state, cancel)
 end
 
-function M.toggle_highlight(bufnr) return require("plugins.diffview.review_highlights").toggle_buffer(bufnr) end
+function M.toggle_highlight(bufnr) return require("plugins.diffview.review_highlights").toggle_all(bufnr) end
 
 local function format_branch(item)
   local align = Snacks.picker.util.align
