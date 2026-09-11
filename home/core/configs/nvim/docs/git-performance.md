@@ -2,9 +2,10 @@
 
 Production Git pickers and explicit Diffview actions use asynchronous service
 boundaries. Branch and worktree pickers open without waiting for worktree
-context; branch discovery and line-feature resolution also suspend their UI
-tasks while dependent Git commands run. Each picker/action captures its tab and
-cwd, cancels active work on close or reopen, and suppresses stale callbacks.
+context; branch discovery, buffer status decoration, and line-feature resolution
+also suspend their UI tasks while dependent Git commands run. Each picker/action
+captures its tab and cwd, cancels active work on close or reopen, and suppresses
+stale callbacks.
 
 The synchronous `core.git.repo.root()`/`current_branch()` and
 `core.git.worktrees.context()` functions remain compatibility APIs for bounded

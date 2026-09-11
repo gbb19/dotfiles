@@ -44,6 +44,8 @@ check(
 
 local find_buffers = mapping(" fb")
 local original_picker = Snacks.picker
+local git_repo = require("core.git.repo")
+local original_status_async = git_repo.status_async
 local picker_options
 Snacks.picker = function(options) picker_options = options end
 find_buffers.callback()
@@ -52,7 +54,28 @@ check(
   picker_options.cwd == root,
   "the buffer picker should render every path relative to the workspace root"
 )
-local items = picker_options.finder(nil, { filter = { filter = function(_, values) return values end } })
+git_repo.status_async = function(_, callback)
+  callback({})
+  return function() end
+end
+local async = {
+  aborted = function() return false end,
+  on = function() end,
+  resume = function() end,
+  suspend = function() end,
+}
+local found = picker_options.finder(nil, {
+  async = async,
+  filter = { filter = function(_, values) return values end },
+  picker = { closed = false },
+})
+git_repo.status_async = original_status_async
+local items = {}
+if type(found) == "function" then
+  found(function(item) items[#items + 1] = item end)
+else
+  items = found
+end
 local previous = 0
 for _, item in ipairs(items) do
   check(positions[item.buf] and positions[item.buf] > previous, "the picker should follow Bufferline's displayed order")

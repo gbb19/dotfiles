@@ -38,6 +38,18 @@ local function flush()
   check(vim.wait(1000, function() return flushed end, 10), "scheduled Git callback should be delivered")
 end
 
+do
+  local statuses = repo.parse_status(
+    " M tracked.lua\0M  staged.lua\0?? dir/new file.lua\0R  renamed.lua\0old.lua\0UU conflicted.lua\0"
+  )
+  check(statuses["tracked.lua"] == " M", "status parser should preserve an unstaged status")
+  check(statuses["staged.lua"] == "M ", "status parser should preserve a staged status")
+  check(statuses["dir/new file.lua"] == "??", "status parser should preserve untracked paths containing spaces")
+  check(statuses["renamed.lua"] == "R ", "status parser should use the destination of a rename")
+  check(statuses["old.lua"] == nil, "status parser should consume the rename source path")
+  check(statuses["conflicted.lua"] == "UU", "status parser should preserve an unmerged status")
+end
+
 vim.system = fake_system
 
 do
@@ -69,6 +81,47 @@ do
   complete(1, { code = 0, stdout = "late\n", stderr = "" })
   flush()
   check(callback_count == 1, "repository context callback should run exactly once")
+end
+
+do
+  reset_pending()
+  local callback_count, statuses, status_error
+  local cancel = repo.status_async("/repo", function(result, error)
+    callback_count = (callback_count or 0) + 1
+    statuses, status_error = result, error
+  end)
+  check(type(cancel) == "function", "repository status should return a cancellation function")
+  check(#pending == 1, "repository status should use one Git process")
+  check(
+    vim.deep_equal(pending[1].process.command, {
+      "git",
+      "--no-optional-locks",
+      "status",
+      "--porcelain=v1",
+      "-z",
+      "--untracked-files=all",
+    }),
+    "repository status should use the exact non-locking porcelain argv"
+  )
+  check(
+    pending[1].process.opts.cwd == "/repo" and pending[1].process.opts.text == true,
+    "repository status should preserve its captured cwd and text mode"
+  )
+  complete(1, { code = 0, stdout = " M tracked.lua\0?? new.lua\0", stderr = "" })
+  wait_for(function() return callback_count == 1 end, "repository status should complete asynchronously")
+  check(statuses and statuses["tracked.lua"] == " M" and statuses["new.lua"] == "??", "status result should be parsed")
+  check(status_error == nil, "successful repository status should not report an error")
+end
+
+do
+  reset_pending()
+  local callback_count
+  local cancel = repo.status_async("/repo", function() callback_count = (callback_count or 0) + 1 end)
+  cancel()
+  check(pending[1].process.killed and pending[1].process.signal == 15, "status cancellation should terminate Git")
+  complete(1, { code = 0, stdout = " M late.lua\0", stderr = "" })
+  flush()
+  check(not callback_count, "status cancellation should suppress late callbacks")
 end
 
 do

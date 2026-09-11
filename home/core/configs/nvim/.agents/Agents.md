@@ -383,6 +383,10 @@ optional-feature warning
   ที่แสดงอยู่โดยไม่รับ previous history จาก split ต้นทาง และ history ต้องลืม
   buffer เมื่อ `BufDelete`/`BufWipeout` เพื่อห้ามเปิด buffer ที่ `<leader>bd`
   ลบแล้วแต่ Neovim ยังเก็บ buffer id ไว้
+- `<leader>fb` ต้องคงลำดับเดียวกับ Bufferline และแสดง `[P]` สำหรับ pinned,
+  `[+]` สำหรับ buffer ที่แก้แล้วยังไม่ save และ Git `XY` status สำหรับไฟล์ที่
+  เปลี่ยนบน disk; การอ่าน Git status ต้องเป็น async/cancellable และ Safe Mode
+  ต้องยังเปิด buffer picker ได้โดยไม่เรียก Git
 - Database tooling ใช้ `<leader>re` เปลี่ยน environment และ result buffer ใช้
   `<leader>bd` ลบ in-memory result; history อยู่เฉพาะ process และไม่มี result
   file บน disk; `<leader>yc`/`<leader>yj` yank current/selected rows เป็น
