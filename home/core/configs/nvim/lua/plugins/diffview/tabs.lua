@@ -29,9 +29,7 @@ end
 
 ---@param tabpage integer
 ---@param slot string
-function M.set_slot(tabpage, slot)
-  vim.api.nvim_tabpage_set_var(tabpage, action_slot_var, slot)
-end
+function M.set_slot(tabpage, slot) vim.api.nvim_tabpage_set_var(tabpage, action_slot_var, slot) end
 
 ---@param tabpage integer
 ---@return number
@@ -48,9 +46,7 @@ function M.touch(tabpage)
   vim.api.nvim_tabpage_set_var(tabpage, last_used_var, last_used_sequence)
   local tabs = require("core.workspace_tabs")
   local parent = tabs.parent(tabpage)
-  if parent and type(tabs.set_active_focus) == "function" then
-    tabs.set_active_focus(parent, tabpage)
-  end
+  if parent and type(tabs.set_active_focus) == "function" then tabs.set_active_focus(parent, tabpage) end
   return true
 end
 

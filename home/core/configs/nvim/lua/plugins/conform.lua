@@ -13,13 +13,7 @@ if ok then
     formatters_by_ft = languages.formatters,
     -- Automatically format when writing the buffer (saving the file)
     format_on_save = function(bufnr)
-      if
-        require("core.workspace_security").is_safe()
-        or vim.g.disable_autoformat
-        or vim.b[bufnr].disable_autoformat
-      then
-        return
-      end
+      if not require("core.autoformat").is_enabled(bufnr) then return end
       return {
         timeout_ms = 2000,
         lsp_format = "fallback",

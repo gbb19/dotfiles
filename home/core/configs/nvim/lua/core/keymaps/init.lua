@@ -8,6 +8,8 @@ end, { desc = "Close Hover / Clear Search Highlight" })
 vim.api.nvim_create_user_command("Q", "qa", { bang = true, desc = "Quit all" })
 vim.api.nvim_create_user_command("Qa", "qa", { bang = true, desc = "Quit all" })
 
+require("core.autoformat").setup()
+
 -- Easy window navigation
 vim.keymap.set("n", "<C-h>", "<C-w>h", { desc = "Go to left window" })
 vim.keymap.set("n", "<C-j>", "<C-w>j", { desc = "Go to lower window" })

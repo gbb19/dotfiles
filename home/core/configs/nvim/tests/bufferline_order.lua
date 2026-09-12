@@ -50,10 +50,7 @@ local picker_options
 Snacks.picker = function(options) picker_options = options end
 find_buffers.callback()
 Snacks.picker = original_picker
-check(
-  picker_options.cwd == root,
-  "the buffer picker should render every path relative to the workspace root"
-)
+check(picker_options.cwd == root, "the buffer picker should render every path relative to the workspace root")
 git_repo.status_async = function(_, callback)
   callback({})
   return function() end

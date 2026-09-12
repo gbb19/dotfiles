@@ -189,6 +189,36 @@ check(
   "JavaScript should not configure unsupported enum member hints"
 )
 
+local eslint = require("plugins.lsp.servers.eslint")
+local original_project_lsp_servers = vim.g.project_lsp_servers
+vim.g.project_lsp_servers = {}
+local eslint_root = vim.fn.tempname()
+local eslint_source_dir = vim.fs.joinpath(eslint_root, "packages", "app", "src")
+vim.fn.mkdir(eslint_source_dir, "p")
+local expected_eslint_root = vim.uv.fs_realpath(eslint_root) or vim.fs.normalize(eslint_root)
+local eslint_buf = vim.api.nvim_create_buf(false, false)
+vim.api.nvim_buf_set_name(eslint_buf, vim.fs.joinpath(eslint_source_dir, "app.ts"))
+
+for _, config_name in ipairs({ "eslint.config.ts", "eslint.config.mts", "eslint.config.cts", ".eslintrc.cjs" }) do
+  local config_path = vim.fs.joinpath(eslint_root, config_name)
+  vim.fn.writefile({ "// test config" }, config_path)
+  local detected_root
+  eslint.root_dir(eslint_buf, function(root) detected_root = root end)
+  check(
+    detected_root and vim.fs.normalize(detected_root) == vim.fs.normalize(expected_eslint_root),
+    "ESLint should detect config " .. config_name
+  )
+  vim.fn.delete(config_path)
+end
+
+vim.fn.writefile({ "{}" }, vim.fs.joinpath(eslint_root, ".oxlintrc.json"))
+local oxlint_root
+eslint.root_dir(eslint_buf, function(root) oxlint_root = root end)
+check(oxlint_root == nil, "Oxlint configuration alone should not start the ESLint server")
+vim.fn.delete(eslint_root, "rf")
+vim.api.nvim_buf_delete(eslint_buf, { force = true })
+vim.g.project_lsp_servers = original_project_lsp_servers
+
 local diff_buf = vim.api.nvim_create_buf(false, false)
 vim.api.nvim_buf_set_name(diff_buf, "diffview:///project/revision/src/app.tsx")
 check(vim.bo[diff_buf].buftype == "", "Diffview regression fixture must look like a writable index buffer")
@@ -278,9 +308,7 @@ local draw_cols = type(blink_config.completion.menu.draw.columns) == "function"
     and blink_config.completion.menu.draw.columns()
   or blink_config.completion.menu.draw.columns
 check(
-  type(draw_cols) == "table"
-    and type(draw_cols[1]) == "table"
-    and vim.tbl_contains(draw_cols[1], "label_description"),
+  type(draw_cols) == "table" and type(draw_cols[1]) == "table" and vim.tbl_contains(draw_cols[1], "label_description"),
   "Blink completion menu should include inline label_description in the label column"
 )
 
@@ -288,7 +316,10 @@ local label_desc_comp = blink_config.completion.menu.draw.components.label_descr
 check(label_desc_comp ~= nil, "Blink completion menu should define a custom label_description component")
 check(label_desc_comp.width.max == 30, "label_description should cap width at 30")
 check(label_desc_comp.ellipsis == true, "label_description should enable ellipsis")
-check(label_desc_comp.highlight == "BlinkCmpLabelDescription", "label_description should use BlinkCmpLabelDescription highlight")
+check(
+  label_desc_comp.highlight == "BlinkCmpLabelDescription",
+  "label_description should use BlinkCmpLabelDescription highlight"
+)
 
 local cwd = vim.fn.getcwd()
 local path_test_file = vim.fs.joinpath(cwd, "lua", "core", "test.lua")
@@ -296,7 +327,10 @@ local path_desc = label_desc_comp.text({
   source_id = "path",
   item = { data = { full_path = path_test_file } },
 })
-check(path_desc == "lua/core/", "path source should format label_description relative to cwd: got " .. tostring(path_desc))
+check(
+  path_desc == "lua/core/",
+  "path source should format label_description relative to cwd: got " .. tostring(path_desc)
+)
 
 local lsp_desc = label_desc_comp.text({
   source_id = "lsp",
@@ -336,12 +370,9 @@ check(not blink_config.completion.menu.auto_show({ bufnr = lua_completion_buf },
 }), "completion should remain manual outside HTTP/REST buffers")
 local sql_completion_buf = vim.api.nvim_create_buf(false, true)
 vim.bo[sql_completion_buf].filetype = "sql"
-check(
-  not blink_config.completion.menu.auto_show({ bufnr = sql_completion_buf }, {
-    { source_id = "sql_tables" },
-  }),
-  "SQL completion should remain manual even when its metadata is prefetched"
-)
+check(not blink_config.completion.menu.auto_show({ bufnr = sql_completion_buf }, {
+  { source_id = "sql_tables" },
+}), "SQL completion should remain manual even when its metadata is prefetched")
 vim.api.nvim_buf_delete(http_completion_buf, { force = true })
 vim.api.nvim_buf_delete(lua_completion_buf, { force = true })
 vim.api.nvim_buf_delete(sql_completion_buf, { force = true })

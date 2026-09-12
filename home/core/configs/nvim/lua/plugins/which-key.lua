@@ -24,6 +24,7 @@ if ok then
     { "<leader>r", group = "Database" },
     { "<leader>s", group = "Session" },
     { "<leader>t", group = "Tasks / Terminal" },
+    { "<leader>u", group = "Format on Save" },
     -- nvim-surround mappings documentation
     { "ys", group = "Add Surround" },
     { "yss", desc = "Add Surround Line" },

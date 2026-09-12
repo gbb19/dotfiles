@@ -1,23 +1,27 @@
 local project = require("core.project")
 
--- Helper to dynamically select formatter based on configuration files in workspace
+local oxfmt_config_files = {
+  ".oxfmtrc.json",
+  ".oxfmtrc.jsonc",
+  "oxfmt.config.ts",
+  "oxfmt.config.mts",
+}
+
+---Select Oxfmt only when an Oxfmt config is present in the file's ancestry.
+---Project formatter overrides are resolved first, including for unnamed buffers.
 local function get_formatter(bufnr)
   local bufname = vim.api.nvim_buf_get_name(bufnr)
-  if bufname == "" then return { "prettierd", "prettier", stop_after_first = true } end
-
   local function default_check()
-    -- Detect Oxc/Oxfmt configs upward from the current buffer's file location
-    local root = vim.fs.find({ ".oxfmtrc.json", ".oxlintrc.json", "oxlint.json" }, {
-      upward = true,
-      path = vim.fs.dirname(bufname),
-    })[1]
+    if bufname == "" then return { "prettierd", "prettier", stop_after_first = true } end
+
+    local root = vim.fs.find(oxfmt_config_files, { upward = true, path = vim.fs.dirname(bufname) })[1]
 
     if root then return { "oxfmt" } end
 
     return { "prettierd", "prettier", stop_after_first = true }
   end
 
-  return project.get_formatter("typescript", default_check)
+  return project.get_formatter(vim.bo[bufnr].filetype, default_check)
 end
 
 ---@type LanguageConfig

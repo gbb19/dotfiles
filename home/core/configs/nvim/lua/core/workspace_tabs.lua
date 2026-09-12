@@ -308,9 +308,7 @@ function M.focused_tab(workspace_tab)
 
   local last_active = workspace_active_focus[workspace_tab]
   if last_active and vim.api.nvim_tabpage_is_valid(last_active) then
-    if last_active == workspace_tab or M.parent(last_active) == workspace_tab then
-      return last_active
-    end
+    if last_active == workspace_tab or M.parent(last_active) == workspace_tab then return last_active end
   end
 
   local children = M.transient_children(workspace_tab)
@@ -327,9 +325,7 @@ function M.focused_tab(workspace_tab)
         end
       end
     end
-    if target_child and vim.api.nvim_tabpage_is_valid(target_child) then
-      return target_child
-    end
+    if target_child and vim.api.nvim_tabpage_is_valid(target_child) then return target_child end
   end
 
   return workspace_tab
@@ -358,12 +354,14 @@ local function track_active_tab()
   if not vim.api.nvim_tabpage_is_valid(current) then return end
 
   local parent = M.effective_workspace_tab(current)
-  if parent and vim.api.nvim_tabpage_is_valid(parent) then
-    workspace_active_focus[parent] = current
-  end
+  if parent and vim.api.nvim_tabpage_is_valid(parent) then workspace_active_focus[parent] = current end
 
   if not M.is_transient(current) then
-    if active_workspace_tab and active_workspace_tab ~= current and vim.api.nvim_tabpage_is_valid(active_workspace_tab) then
+    if
+      active_workspace_tab
+      and active_workspace_tab ~= current
+      and vim.api.nvim_tabpage_is_valid(active_workspace_tab)
+    then
       previous_workspace_tab = active_workspace_tab
     end
     active_workspace_tab = current

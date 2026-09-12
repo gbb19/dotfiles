@@ -142,3 +142,30 @@ Headless checks can legitimately report inactive lazy-loaded plugins, missing UI
 adapters, clipboard/tmux limitations, sandbox write failures, and missing
 optional image/PDF/LaTeX/Mermaid tools. Record and fix core failures separately
 from optional-feature warnings.
+
+## Configuration review follow-up (2026-09-13)
+
+The follow-up adds regression coverage for Oxfmt-only configuration detection,
+independent JS/JSX/TS/TSX formatter overrides (including unnamed buffers),
+TypeScript ESLint config discovery, and buffer/global format-on-save controls.
+The controls preserve workspace restrictions and the existing save timeout.
+
+The Diffview test now holds the rename-discovery callback while toggling review
+highlights, then checks that renamed files use the correct base after release.
+The original intermittent workspace-session terminal failure did not reproduce
+in three focused repetitions; its assertion now includes job and ownership
+diagnostics. No production terminal guard was weakened or changed.
+
+An interactive `:checkhealth vim.lsp mason conform` on Neovim 0.12.5 reported
+no errors. LuaLS and Codebook attached to `init.lua`. StyLua, Ruff formatting,
+SQL formatting, and the HTTP formatter were available. From this checkout,
+Conform reported missing `black`, `gofumpt`, `prettier`, `prettierd`, and
+`rustfmt`; project-local tools may be available in their own projects. Mason
+also reported unavailable optional ecosystem tools. No dependencies were
+installed or updated as part of this change.
+
+Three warm empty headless starts on this machine measured 39.06–39.71 ms before
+and 39.72–41.14 ms after the change. Loading `core.autoformat` took
+0.135–0.140 ms. These measurements were collected while other review work was
+running and are informational, not a stable performance threshold. The startup
+smoke check also verified registration of both format-toggle commands.

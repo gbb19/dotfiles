@@ -304,11 +304,11 @@ function M.refresh(view)
       notify_failure(result.stderr ~= "" and result.stderr or "Could not resolve merge base")
       return
     end
-    session.base = base
-
     run_git(session, { "diff", "--name-status", "-z", "--find-renames", base, "--" }, function(diff_result)
       if not session_active(session, generation) then return end
       if diff_result.code == 0 then session.oldpaths = parse_rename_map(diff_result.stdout or "") end
+      -- Publish the base with its rename map so a toggle cannot cache a renamed path as an addition.
+      session.base = base
       scan_loaded_buffers(session)
     end)
   end)

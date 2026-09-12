@@ -215,9 +215,19 @@ local ok, err = xpcall(function()
   check(terminal_job > 0, "the active-terminal fixture should start")
   vim.b[terminal_buf].snacks_terminal = { cwd = target_root }
   local active_restore, active_error = session.restore({ quiet = true })
+  local terminal_status = vim.fn.jobwait({ terminal_job }, 0)[1]
+  local terminal_info_ok, terminal_info = pcall(vim.fn.jobinfo, terminal_job)
+  local terminal_diagnostic = vim.inspect({
+    restore = active_restore,
+    error = active_error,
+    job_status = terminal_status,
+    job_info = terminal_info_ok and terminal_info or tostring(terminal_info),
+    buffer_root = tabs.buffer_root(terminal_buf),
+    cwd = vim.b[terminal_buf].snacks_terminal.cwd,
+  })
   check(
-    not active_restore and active_error:find("terminal", 1, true),
-    "restore should refuse an active worktree terminal command"
+    not active_restore and type(active_error) == "string" and active_error:find("terminal", 1, true),
+    "restore should refuse an active worktree terminal command (" .. terminal_diagnostic .. ")"
   )
   check(#normal_windows(target_tab) == window_count, "an active-process refusal must leave the layout intact")
   pcall(vim.fn.jobstop, terminal_job)
@@ -300,12 +310,18 @@ local ok, err = xpcall(function()
   local stale_cwd = vim.fn.getcwd()
   local stale_restored, stale_detail = session.restore({ quiet = true })
   check(stale_restored and stale_detail == "stale", "an entirely stale session should be a safe no-op")
-  check(vim.deep_equal(vim.fn.winlayout(), stale_layout), "an entirely stale session should preserve the current layout")
+  check(
+    vim.deep_equal(vim.fn.winlayout(), stale_layout),
+    "an entirely stale session should preserve the current layout"
+  )
   check(vim.api.nvim_get_current_buf() == stale_buffer, "an entirely stale session should preserve the current buffer")
   check(vim.fn.getcwd() == stale_cwd, "an entirely stale session should preserve the current cwd")
   vim.fn.writefile({ before_empty_save }, state_path, "b")
   check(session.restore({ quiet = true }), "the original session should remain restorable after branch drift")
-  check(#normal_windows(target_tab) == window_count, "restoring the original session should recover its complete layout")
+  check(
+    #normal_windows(target_tab) == window_count,
+    "restoring the original session should recover its complete layout"
+  )
 
   local tampered = vim.deepcopy(valid_state)
   tampered.root = original_cwd

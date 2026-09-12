@@ -40,3 +40,31 @@ again. A denied file stays silent. Native management remains available:
 
 Use `:ProjectConfigReview` to rescan and review undecided or changed project
 configuration without restarting first.
+
+## Format on save
+
+Format on save is available only in trusted workspaces. The current buffer and
+global settings can be toggled with commands or their normal-mode mappings:
+
+| Scope | Command | Keymap |
+|---|---|---|
+| Current buffer | `:FormatToggle` | `<leader>uf` |
+| Global | `:FormatToggleGlobal` | `<leader>uF` |
+
+Each toggle reports the selected setting and the effective state for the
+current buffer. A global disable affects every buffer; a buffer disable only
+affects that buffer. Workspace Safe Mode, quarantined files, and protected Git
+editor buffers remain unformatted regardless of these toggles. Format-on-save
+keeps its 2000 ms timeout and LSP fallback.
+
+JavaScript, JSX, TypeScript, and TSX formatter selection uses the buffer's
+actual filetype. `vim.g.project_formatters` overrides a specific filetype and
+`vim.g.project_formatter` provides a global override; both are checked before
+the default formatter, including for unnamed buffers. By default, Oxfmt is
+selected only when an ancestor contains one of its supported configuration
+files: `.oxfmtrc.json`, `.oxfmtrc.jsonc`, `oxfmt.config.ts`, or
+`oxfmt.config.mts`. Oxlint configuration files do not select a formatter.
+
+ESLint starts when an ESLint config is present. Flat config discovery supports
+`eslint.config.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, and `.cts`; legacy `.eslintrc`
+files, including `.eslintrc.cjs`, are also recognized.

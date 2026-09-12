@@ -19,9 +19,7 @@ function M.install(snacks)
         if (line < scope.from or line > scope.to) and type(scope.expand) == "function" then
           local expanded = scope:expand(line)
           if expanded then
-            if opts.edge and type(expanded.with_edge) == "function" then
-              expanded = expanded:with_edge()
-            end
+            if opts.edge and type(expanded.with_edge) == "function" then expanded = expanded:with_edge() end
             scope = expanded
           end
         end

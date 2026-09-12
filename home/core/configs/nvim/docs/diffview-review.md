@@ -42,6 +42,10 @@ works from either the source workspace or its Diffview tab, for both
 Sessions are scoped by canonical worktree root, so reviews in other workspace
 tabs remain independent.
 
+During a refresh, highlighting waits until both the base revision and renamed
+file paths are resolved. Toggling highlights while Git is still discovering
+renames cannot temporarily compare a renamed file against an empty base.
+
 `<leader>gl` opens Diffview's Git `-L` history for the cursor line. Focus stays
 in the history panel so commits can be traversed immediately with `j`/`k`, while
 the diff windows center the traced source line using normalized text and nearby

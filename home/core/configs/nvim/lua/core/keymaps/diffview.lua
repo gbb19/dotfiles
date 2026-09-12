@@ -9,9 +9,7 @@ local function with_actions(callback)
 end
 
 vim.api.nvim_create_user_command("DiffviewOpen", function(opts)
-  with_actions(function(module)
-    module.open_command("DiffviewOpen " .. opts.args)
-  end)
+  with_actions(function(module) module.open_command("DiffviewOpen " .. opts.args) end)
 end, { nargs = "*" })
 
 vim.api.nvim_create_user_command("DiffviewFileHistory", function(opts)

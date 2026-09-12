@@ -157,12 +157,53 @@ check(#marks(rename_buf, namespace) == 0, "hiding a review should clear renamed-
 check(#marks(untracked_buf, namespace) == 0, "hiding a review should clear untracked-file highlights")
 
 vim.api.nvim_exec_autocmds("TextChanged", { buf = review_buf })
+local original_system = vim.system
+local deferred_diff_callbacks = {}
+local early_blob_reads = {}
+vim.system = function(command, opts, callback)
+  local is_review_git = type(command) == "table"
+    and command[1] == "git"
+    and command[2] == "-c"
+    and command[3] == "core.quotepath=false"
+    and command[4] == "--no-pager"
+    and type(opts) == "table"
+    and opts.cwd == session.root
+  if is_review_git and vim.tbl_contains(command, "show") then
+    early_blob_reads[#early_blob_reads + 1] = table.concat(command, " ")
+  end
+  if is_review_git and vim.tbl_contains(command, "--name-status") and type(callback) == "function" then
+    return original_system(command, opts, function(result)
+      deferred_diff_callbacks[#deferred_diff_callbacks + 1] = function() callback(result) end
+    end)
+  end
+  return original_system(command, opts, callback)
+end
 view.emitter.files_updated()
+local rename_map_pending = vim.wait(5000, function() return #deferred_diff_callbacks > 0 end, 10)
+local refreshing_session = highlights._test.session(view)
+check(rename_map_pending, "Diffview refresh should reach the deferred rename-map result")
+check(
+  refreshing_session and refreshing_session.base == nil,
+  "refresh should not publish a base snapshot before its rename map is ready"
+)
+local shown_while_refreshing, hidden_while_refreshing = highlights.toggle_all(review_buf)
+check(
+  shown_while_refreshing and not hidden_while_refreshing,
+  "review highlights should be showable while refresh metadata is pending"
+)
+check(#early_blob_reads == 0, "showing during refresh should not read blobs before the rename map is ready")
+local hidden_again, hidden_after_toggle = highlights.toggle_all(review_buf)
+check(hidden_again and hidden_after_toggle, "review highlights should remain hideable during a pending refresh")
+vim.system = original_system
+for _, resume in ipairs(deferred_diff_callbacks) do
+  resume()
+end
 check(
   vim.wait(5000, function()
     local active = highlights._test.session(view)
     return active
       and active.base
+      and active.oldpaths["rename-new.txt"] == "rename-old.txt"
       and #marks(review_buf, active.namespace) == 0
       and #marks(rename_buf, active.namespace) == 0
       and #marks(untracked_buf, active.namespace) == 0

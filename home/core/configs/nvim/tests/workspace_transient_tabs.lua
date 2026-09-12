@@ -159,10 +159,7 @@ local ok, err = xpcall(function()
 
   -- Navigating back to primary should land directly on primary Diffview
   tabs.cycle(-1)
-  check(
-    vim.api.nvim_get_current_tabpage() == owner_diffview,
-    "[t from worktree should land on intact primary Diffview"
-  )
+  check(vim.api.nvim_get_current_tabpage() == owner_diffview, "[t from worktree should land on intact primary Diffview")
   tabs.cycle(1)
   check(
     vim.api.nvim_get_current_tabpage() == worktree_tab,

@@ -416,7 +416,8 @@ local function validate_state(state, root)
     pinned = pinned,
     layout = layout,
     missing = missing_paths,
-  }, nil
+  },
+    nil
 end
 
 local function prepare_buffer(path, root, load)
@@ -513,9 +514,7 @@ local function partial_restore_detail(validated, stale)
     for index = 1, shown do
       lines[#lines + 1] = "- " .. validated.missing[index]
     end
-    if #validated.missing > shown then
-      lines[#lines + 1] = ("- and %d more"):format(#validated.missing - shown)
-    end
+    if #validated.missing > shown then lines[#lines + 1] = ("- and %d more"):format(#validated.missing - shown) end
   end
   if validated.cwd_fallback and not stale then
     lines[#lines + 1] = "Saved working directory no longer exists; used the workspace root"

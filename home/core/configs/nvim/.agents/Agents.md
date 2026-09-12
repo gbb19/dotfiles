@@ -239,6 +239,14 @@ Language module contract:
   `rust-analyzer`; mason-lspconfig ทำหน้าที่แปลงชื่อ
 - formatter ใช้ project-local executable หรือ system `PATH` เพื่อให้ version
   ตรงกับ project; นี่เป็น repository policy ไม่ใช่ข้อจำกัดของ Mason
+- JavaScript/TypeScript formatter overrides must use the actual buffer filetype,
+  including unnamed buffers. Auto-detection selects Oxfmt only from its own
+  configuration files, never from Oxlint configuration. ESLint discovery must
+  include supported TypeScript flat-config filenames.
+- `core.autoformat` owns format-on-save state and controls: `:FormatToggle` /
+  `<leader>uf` for the current buffer and `:FormatToggleGlobal` / `<leader>uF`
+  for the process-wide flag. Reuse the existing disable flags, report effective
+  state, and never allow toggles to bypass workspace safety restrictions.
 - `web.lua` เป็นเจ้าของ formatter และ parser ที่ใช้ร่วมกันของ CSS, SCSS และ
   HTML; `typescript.lua` เป็นเจ้าของเฉพาะ JavaScript/TypeScript, ส่วน JSON
   และ Markdown เป็นเจ้าของ formatter ของตัวเอง
@@ -409,6 +417,9 @@ optional-feature warning
   file ใหม่ หรือ rename ไม่รับ stale mark; state อยู่ใต้ `stdpath("state")`
   แบบ `0600`, update ด้วย lock + atomic replace และห้ามเก็บ file contents
   หรือ patch
+- Diffview source-highlight refresh must publish its base revision only after
+  the matching rename map is ready, so a toggle during refresh cannot cache a
+  renamed file against an empty base. Keep regression coverage for this ordering.
 - ข้อความผู้ใช้ที่ใช้ซ้ำลงทะเบียนใน `core.notify.messages`
 - raw error detail จาก external process ส่งเป็น argument ให้ notification
   owner ได้ ไม่ต้องลงทะเบียนข้อความ dynamic ทุกค่า
