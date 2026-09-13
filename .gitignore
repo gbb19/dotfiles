@@ -16,3 +16,6 @@ result-*
 # OS artifacts
 .DS_Store
 Thumbs.db
+
+## zed
+home/core/configs/zed/prompts/
