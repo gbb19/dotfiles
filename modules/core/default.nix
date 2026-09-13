@@ -26,6 +26,7 @@
     vim
     tmux
     htop
+    bubblewrap
   ];
 
   fonts.packages = with pkgs; [
