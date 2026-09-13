@@ -378,7 +378,13 @@ optional-feature warning
 
 ## 9. UI, keymaps และ notifications
 
-- Hex colors และ highlight definitions อยู่ใน `lua/plugins/theme.lua`
+- ระบบ theme อยู่ใน `lua/core/theme/`: `providers.lua`/`onedark.lua` เป็นเจ้าของ
+  palette และ `highlights.lua` เป็นเจ้าของ shared UI highlights;
+  `lua/plugins/theme.lua` เป็น startup entrypoint เท่านั้น ดู `docs/themes.md`
+- UI consumers ใช้ semantic palette หรือ shared highlight references ห้าม cache
+  สี OneDark; เปลี่ยนผ่าน native ColorScheme ต้อง refresh โดยไม่ eager-load plugins
+- `<leader>ft`/`:Theme` preview แล้ว confirm จึงบันทึก global preference;
+  cancel คืนค่าเดิมและ native `:colorscheme` ไม่บันทึก ใช้ isolated state path ใน tests
 - keymap ที่เป็น config ส่วนตัวใช้ `vim.keymap.set()` พร้อม `desc`
 - ตรวจ duplicate/conflict ใน mode และ scope ที่เกี่ยวข้อง; ไม่จำเป็นต้องใช้
   `<Plug>` สำหรับทุก personal-config mapping

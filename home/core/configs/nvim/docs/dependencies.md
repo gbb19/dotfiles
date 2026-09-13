@@ -24,6 +24,9 @@ these tools instead of assuming that all plugins use prebuilt binaries.
 
 ## Search and UI
 
+- Themes: OneDark, TokyoNight and Catppuccin are managed by the native package
+  registry. No separate theme manager is needed; see [themes.md](themes.md).
+  Catppuccin builds its normal compiled cache under Neovim's cache directory.
 - ripgrep (`rg`): Snacks grep and live-grep.
 - fd: Snacks file discovery.
 - A Nerd Font: configured icons.

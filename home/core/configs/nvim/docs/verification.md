@@ -30,6 +30,12 @@ POSIX-oriented fixture from `tests/run.sh`.
 
 The suite currently covers:
 
+- `tests/theme.lua` covers included dark/light variants, generic palette
+  roundtrips, shared UI and native ColorScheme refresh, lazy consumers, real
+  Snacks theme preview/confirm/cancel, stale callbacks, atomic persistence,
+  invalid state and restart recovery. Both runners isolate theme preferences
+  so tests neither use nor overwrite the user's saved choice.
+
 - `tests/backlog_regressions.lua` covers transactional file rename rollback,
   connection generations, source-bound database metadata, case-insensitive
   credential policy, delayed query/export/EXPLAIN execution boundaries,

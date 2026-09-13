@@ -4,13 +4,13 @@ set -eu
 run_test() {
   script=$1
   nvim --headless -n -i NONE \
-    --cmd "let g:workspace_security_test_trusted = v:true | let g:workspace_session_test_directory = tempname()" \
+    --cmd "let g:workspace_security_test_trusted = v:true | let g:workspace_session_test_directory = tempname() | let g:theme_test_state_path = tempname()" \
     "+lua local ok, err = pcall(dofile, '$script'); if not ok then io.stderr:write(tostring(err) .. '\\n'); vim.cmd('cquit 1') end" \
     +qa
   printf '\n'
 }
 
-nvim --headless -n -i NONE --cmd "let g:workspace_session_test_directory = tempname()" lua/core/workspace_security.lua \
+nvim --headless -n -i NONE --cmd "let g:workspace_session_test_directory = tempname() | let g:theme_test_state_path = tempname()" lua/core/workspace_security.lua \
   "+lua local ok, err = pcall(dofile, 'tests/workspace_boundary.lua'); if not ok then io.stderr:write(tostring(err) .. '\\n'); vim.cmd('cquit 1') end" \
   +qa
 printf '\n'
@@ -74,6 +74,7 @@ for script in \
   tests/kulala_statusline.lua \
   tests/kulala_formatter.lua \
   tests/plugin_entrypoints.lua \
+  tests/theme.lua \
   tests/packages.lua \
   tests/languages.lua \
   tests/modern_api.lua \

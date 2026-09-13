@@ -5,6 +5,8 @@ local levels = vim.log.levels
 
 -- Pre-defined messages to ensure consistent terminology and severities across the configuration
 M.messages = {
+  theme_load_failed = { "Could not load theme", levels.WARN },
+  theme_state_failed = { "Could not read or save theme preference", levels.WARN },
   imports_organized = { "Organized imports successfully", levels.INFO },
   imports_added = { "Added missing imports successfully", levels.INFO },
   file_renamed = { "File renamed and imports updated successfully", levels.INFO },

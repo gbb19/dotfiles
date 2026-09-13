@@ -6,7 +6,7 @@ function Invoke-NvimTest {
   $lua = "local ok, err = pcall(dofile, '$Script'); if not ok then io.stderr:write(tostring(err) .. '\n'); vim.cmd('cquit 1') end"
   $arguments = @(
     '--headless', '-n', '-i', 'NONE',
-    '--cmd', 'let g:workspace_security_test_trusted = v:true | let g:workspace_session_test_directory = tempname()',
+    '--cmd', 'let g:workspace_security_test_trusted = v:true | let g:workspace_session_test_directory = tempname() | let g:theme_test_state_path = tempname()',
     "+lua $lua",
     '+qa'
   )
@@ -31,6 +31,7 @@ try {
     'tests/diffview_actions_async.lua',
     'tests/diffview_line_feature_async.lua',
     'tests/lsp_config.lua',
+    'tests/theme.lua',
     'tests/packages.lua',
     'tests/languages.lua',
     'tests/plugin_entrypoints.lua',

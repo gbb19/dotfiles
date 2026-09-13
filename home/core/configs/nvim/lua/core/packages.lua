@@ -91,6 +91,8 @@ local groups = {
   },
   theme = {
     plain("onedark.nvim", "https://github.com/navarasu/onedark.nvim"),
+    plain("tokyonight.nvim", "https://github.com/folke/tokyonight.nvim"),
+    plain("catppuccin", "https://github.com/catppuccin/nvim"),
   },
   treesitter = {
     plain("nvim-treesitter", "https://github.com/nvim-treesitter/nvim-treesitter"),
@@ -116,11 +118,16 @@ for _, group in ipairs(group_order) do
   local group_entries = groups[group]
   if type(group_entries) ~= "table" then error("missing plugin group: " .. group) end
   for index, entry in ipairs(group_entries) do
-    if type(entry.name) ~= "string" or entry.name == "" then
+    if
+      type(entry.name) ~= "string"
+      or not entry.name:match("^[%w_.-]+$")
+      or entry.name == "."
+      or entry.name == ".."
+    then
       error(("invalid plugin name in group %s at index %d"):format(group, index))
     end
-    if type(entry.src) ~= "string" or source_name(entry.src) ~= entry.name then
-      error(("plugin source/name mismatch for %s in group %s"):format(entry.name, group))
+    if type(entry.src) ~= "string" or entry.src == "" then
+      error(("invalid plugin source for %s in group %s"):format(entry.name, group))
     end
     if entry.range ~= nil and type(entry.range) ~= "string" then
       error(("invalid version range for %s"):format(entry.name))
@@ -137,10 +144,13 @@ for group in pairs(groups) do
 end
 
 local function native_spec(entry)
-  if entry.range then return {
-    src = entry.src,
-    version = vim.version.range(entry.range),
-  } end
+  if entry.range or source_name(entry.src) ~= entry.name then
+    return {
+      src = entry.src,
+      name = source_name(entry.src) ~= entry.name and entry.name or nil,
+      version = entry.range and vim.version.range(entry.range) or nil,
+    }
+  end
   return entry.src
 end
 
@@ -155,7 +165,9 @@ local function sorted_entries()
   return result
 end
 
-function M.add(group)
+---@param group string
+---@param opts? vim.pack.keyset.add
+function M.add(group, opts)
   local group_entries = groups[group]
   if group_entries == nil then error("unknown plugin group: " .. tostring(group), 2) end
 
@@ -163,7 +175,7 @@ function M.add(group)
   for _, entry in ipairs(group_entries) do
     specs[#specs + 1] = copy_spec(entry)
   end
-  vim.pack.add(specs)
+  vim.pack.add(specs, opts)
   return specs
 end
 

@@ -13,6 +13,10 @@ or Treesitter behavior:
   <https://github.com/nvim-treesitter/nvim-treesitter>
 - blink.cmp: <https://cmp.saghen.dev/>
 - Snacks picker: <https://github.com/folke/snacks.nvim/blob/main/docs/picker.md>
+- Theme integration contracts: native `ColorSchemePre`/`ColorScheme`, lualine's
+  theme function and native ColorScheme refresh, Bufferline's highlight references,
+  and Snacks picker `on_change`, `on_close`, `confirm` callbacks. See
+  [themes.md](themes.md); do not reuse Snacks' built-in colorscheme preview state.
 - Kulala HTTP/GraphQL client: <https://github.com/mistweaverco/kulala.nvim>
 
 Repository policy:

@@ -44,7 +44,7 @@ function M.setup(opts)
 
   vim.keymap.set("n", "<leader>ft", function()
     if not opts.ensure_unfixed_window() then return end
-    Snacks.picker.colorschemes()
+    require("core.theme").picker()
   end, { desc = "Select Colorscheme / Themes" })
 end
 

@@ -5,46 +5,28 @@ local kulala_statusline = require("plugins.kulala.statusline")
 local database_statusline = require("plugins.database.statusline")
 local worktree_statusline = require("plugins.lualine.worktree")
 local workspace_security = require("core.workspace_security")
-local theme = require("plugins.theme")
-local colors = theme.colors
-
-local function highlight_color(group, attribute, fallback)
-  local value = vim.api.nvim_get_hl(0, { name = group })[attribute]
-  return value and string.format("#%06x", value) or fallback
+local function lualine_theme()
+  local colors = require("core.theme").palette()
+  local color = require("core.theme.palette").color
+  local bg, fg, muted = colors.bg, colors.fg, colors.muted
+  return {
+    normal = {
+      a = { fg = color("String", "fg", colors.green), bg = bg, gui = "bold" },
+      b = { fg = muted, bg = bg },
+      c = { fg = fg, bg = bg },
+    },
+    insert = { a = { fg = color("Function", "fg", colors.blue), bg = bg, gui = "bold" } },
+    visual = { a = { fg = color("Keyword", "fg", colors.purple), bg = bg, gui = "bold" } },
+    replace = { a = { fg = color("DiagnosticError", "fg", colors.red), bg = bg, gui = "bold" } },
+    command = { a = { fg = color("DiagnosticWarn", "fg", colors.yellow), bg = bg, gui = "bold" } },
+    terminal = { a = { fg = color("Title", "fg", colors.cyan), bg = bg, gui = "bold" } },
+    inactive = {
+      a = { fg = muted, bg = bg },
+      b = { fg = muted, bg = bg },
+      c = { fg = muted, bg = bg },
+    },
+  }
 end
-
-local status_bg = highlight_color("Normal", "bg", colors.bg0)
-local status_fg = highlight_color("Normal", "fg", colors.fg)
-local status_muted = highlight_color("Comment", "fg", colors.muted)
-
-local lualine_theme = {
-  normal = {
-    a = { fg = highlight_color("String", "fg", colors.green), bg = status_bg, gui = "bold" },
-    b = { fg = status_muted, bg = status_bg },
-    c = { fg = status_fg, bg = status_bg },
-  },
-  insert = {
-    a = { fg = highlight_color("Function", "fg", colors.blue), bg = status_bg, gui = "bold" },
-  },
-  visual = {
-    a = { fg = highlight_color("Keyword", "fg", colors.purple), bg = status_bg, gui = "bold" },
-  },
-  replace = {
-    a = { fg = highlight_color("DiagnosticError", "fg", colors.red), bg = status_bg, gui = "bold" },
-  },
-  command = {
-    a = { fg = highlight_color("DiagnosticWarn", "fg", colors.yellow), bg = status_bg, gui = "bold" },
-  },
-  terminal = {
-    a = { fg = highlight_color("Title", "fg", colors.cyan), bg = status_bg, gui = "bold" },
-  },
-  inactive = {
-    a = { fg = status_muted, bg = status_bg },
-    b = { fg = status_muted, bg = status_bg },
-    c = { fg = status_muted, bg = status_bg },
-  },
-}
-
 -- Custom Git Blame component for statusline (displays quietly at the bottom)
 local function git_blame()
   local blame = vim.b.gitsigns_blame_line
@@ -126,7 +108,7 @@ lualine.setup({
       },
       {
         git_blame,
-        color = "LualineGitBlame", -- Defined centrally in lua/plugins/theme.lua
+        color = "LualineGitBlame", -- Defined centrally in core/theme/highlights.lua
       },
     },
     lualine_y = { "progress" },

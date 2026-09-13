@@ -12,8 +12,8 @@ local specs = packages.specs()
 local names = packages.declared_names()
 local owners = packages.owners()
 local groups = packages.group_names()
-check(#specs == 28, ("package registry should declare 28 plugins, got %d"):format(#specs))
-check(#names == 28, ("package registry should expose 28 names, got %d"):format(#names))
+check(#specs == 30, ("package registry should declare 30 plugins, got %d"):format(#specs))
+check(#names == 30, ("package registry should expose 30 names, got %d"):format(#names))
 check(#groups == 20, ("package registry should expose 20 loading groups, got %d"):format(#groups))
 
 local seen_groups = {}
@@ -37,6 +37,17 @@ end
 local unknown_ok = pcall(packages.add, "__unknown_package_group__")
 check(not unknown_ok, "registry should reject unknown plugin groups")
 
+local native_add = vim.pack.add
+local received, received_opts
+vim.pack.add = function(entries, opts)
+  received, received_opts = entries, opts
+end
+packages.add("theme", { load = false })
+vim.pack.add = native_add
+check(received[3].name == "catppuccin", "native spec must preserve Catppuccin alias")
+check(received[3].src == "https://github.com/catppuccin/nvim", "alias must retain source")
+check(received_opts.load == false, "registry should forward native add options")
+
 local lock_path = vim.fs.joinpath(vim.fn.stdpath("config"), "nvim-pack-lock.json")
 local lock_file = assert(io.open(lock_path, "r"), "could not open nvim-pack-lock.json")
 local lock = vim.json.decode(lock_file:read("*a"))
@@ -44,7 +55,7 @@ lock_file:close()
 
 local locked_names = vim.tbl_keys(lock.plugins)
 table.sort(locked_names)
-check(#locked_names == 28, ("lockfile should contain 28 plugins, got %d"):format(#locked_names))
+check(#locked_names == 30, ("lockfile should contain 30 plugins, got %d"):format(#locked_names))
 check(vim.deep_equal(names, locked_names), "registry names should match every lockfile plugin name")
 
 for _, spec in ipairs(specs) do

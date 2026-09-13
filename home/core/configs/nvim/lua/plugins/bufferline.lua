@@ -43,7 +43,7 @@ if ok then
     options = {
       mode = "buffers",
       style_preset = "minimal",
-      themable = false, -- Keep custom colors stable after colorscheme reloads
+      themable = false, -- Native ColorScheme refresh resolves the shared highlight references above
       always_show_bufferline = true,
       show_buffer_icons = false, -- Disable icons to match our clean iconless theme
       show_buffer_close_icons = false, -- Disable tab close buttons
