@@ -93,6 +93,9 @@ local groups = {
     plain("onedark.nvim", "https://github.com/navarasu/onedark.nvim"),
     plain("tokyonight.nvim", "https://github.com/folke/tokyonight.nvim"),
     plain("catppuccin", "https://github.com/catppuccin/nvim"),
+    plain("kanagawa.nvim", "https://github.com/rebelot/kanagawa.nvim"),
+    plain("vscode.nvim", "https://github.com/mofiqul/vscode.nvim"),
+    plain("cendre", "https://github.com/Aejkatappaja/cendre"),
   },
   treesitter = {
     plain("nvim-treesitter", "https://github.com/nvim-treesitter/nvim-treesitter"),
