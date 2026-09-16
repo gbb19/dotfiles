@@ -97,6 +97,7 @@ local groups = {
     plain("vscode.nvim", "https://github.com/mofiqul/vscode.nvim"),
     plain("cendre", "https://github.com/Aejkatappaja/cendre"),
     plain("dark-2026", "https://github.com/code-2026-theme/nvim"),
+    plain("kanagawa-paper.nvim", "https://github.com/thesimonho/kanagawa-paper.nvim"),
   },
   treesitter = {
     plain("nvim-treesitter", "https://github.com/nvim-treesitter/nvim-treesitter"),
