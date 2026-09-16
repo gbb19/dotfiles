@@ -17,5 +17,7 @@ result-*
 .DS_Store
 Thumbs.db
 
+nvim.log
+
 ## zed
 home/core/configs/zed/prompts/
