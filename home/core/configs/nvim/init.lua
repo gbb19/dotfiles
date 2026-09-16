@@ -51,6 +51,7 @@ vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile" }, {
     local modules = {
       "plugins.fidget",
       "plugins.bufferline",
+      "plugins.spider",
       "plugins.surround",
     }
     if workspace_security.is_trusted() then

@@ -26,6 +26,7 @@ local group_order = {
   "overseer",
   "render-markdown",
   "snacks",
+  "spider",
   "surround",
   "theme",
   "treesitter",
@@ -85,6 +86,9 @@ local groups = {
   },
   snacks = {
     plain("snacks.nvim", "https://github.com/folke/snacks.nvim"),
+  },
+  spider = {
+    plain("nvim-spider", "https://github.com/chrisgrieser/nvim-spider"),
   },
   surround = {
     plain("nvim-surround", "https://github.com/kylechui/nvim-surround"),

@@ -12,9 +12,9 @@ local specs = packages.specs()
 local names = packages.declared_names()
 local owners = packages.owners()
 local groups = packages.group_names()
-check(#specs == 30, ("package registry should declare 30 plugins, got %d"):format(#specs))
-check(#names == 30, ("package registry should expose 30 names, got %d"):format(#names))
-check(#groups == 20, ("package registry should expose 20 loading groups, got %d"):format(#groups))
+check(#specs == 36, ("package registry should declare 36 plugins, got %d"):format(#specs))
+check(#names == 36, ("package registry should expose 36 names, got %d"):format(#names))
+check(#groups == 21, ("package registry should expose 21 loading groups, got %d"):format(#groups))
 
 local seen_groups = {}
 for _, group in ipairs(groups) do
@@ -55,7 +55,7 @@ lock_file:close()
 
 local locked_names = vim.tbl_keys(lock.plugins)
 table.sort(locked_names)
-check(#locked_names == 30, ("lockfile should contain 30 plugins, got %d"):format(#locked_names))
+check(#locked_names == 36, ("lockfile should contain 36 plugins, got %d"):format(#locked_names))
 check(vim.deep_equal(names, locked_names), "registry names should match every lockfile plugin name")
 
 for _, spec in ipairs(specs) do
