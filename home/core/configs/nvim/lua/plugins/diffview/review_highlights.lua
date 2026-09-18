@@ -4,6 +4,7 @@ local MAX_FILE_LINES = 40000
 local UPDATE_DELAY_MS = 80
 local sessions = setmetatable({}, { __mode = "k" })
 local next_session_id = 0
+local previews = {}
 
 local function canonical_path(path)
   path = vim.fs.normalize(path)
@@ -22,6 +23,8 @@ end
 
 local function buffer_path(bufnr)
   if not vim.api.nvim_buf_is_valid(bufnr) or not vim.api.nvim_buf_is_loaded(bufnr) then return end
+  local preview = previews[bufnr]
+  if preview then return preview.valid() and preview.path or nil end
   if vim.bo[bufnr].buftype ~= "" then return end
   local name = vim.api.nvim_buf_get_name(bufnr)
   if name == "" then return end
@@ -246,6 +249,7 @@ local function update_session_buffer(session, bufnr)
   end
 
   local generation = session.generation
+  local preview = previews[bufnr]
   session.buffers[bufnr] = true
   if session.hidden then
     clear_buffer(session, bufnr)
@@ -253,6 +257,7 @@ local function update_session_buffer(session, bufnr)
   end
   get_base_lines(session, relative, generation, function(base_lines)
     if not session_active(session, generation) then return end
+    if previews[bufnr] ~= preview then return end
     local current_relative = relative_path(session, bufnr)
     if current_relative ~= relative then return end
     if base_lines then
@@ -400,6 +405,27 @@ function M.update_buffer(bufnr)
   end
 end
 
+-- Picker scratch buffers have no file name. Associate them with the displayed
+-- path only while that exact preview is current, including across Git callbacks.
+function M.clear_preview(bufnr)
+  if not bufnr or not previews[bufnr] then return end
+  previews[bufnr] = nil
+  for _, session in pairs(sessions) do
+    clear_buffer(session, bufnr)
+    session.buffers[bufnr] = nil
+    session.update_tokens[bufnr] = nil
+  end
+end
+
+function M.preview(bufnr, path, valid)
+  M.clear_preview(bufnr)
+  if not valid() then return end
+  previews[bufnr] = { path = canonical_path(path), valid = valid }
+  for _, session in pairs(sessions) do
+    if relative_path(session, bufnr) then update_session_buffer(session, bufnr) end
+  end
+end
+
 local group = vim.api.nvim_create_augroup("DiffviewBranchReviewHighlights", { clear = true })
 vim.api.nvim_create_autocmd(
   { "BufReadPost", "BufEnter", "BufWritePost", "TextChanged", "TextChangedI", "BufFilePost" },
@@ -413,6 +439,7 @@ vim.api.nvim_create_autocmd({ "BufDelete", "BufWipeout" }, {
   group = group,
   desc = "Forget closed Diffview branch review buffers",
   callback = function(args)
+    previews[args.buf] = nil
     for _, session in pairs(sessions) do
       session.buffers[args.buf] = nil
       session.update_tokens[args.buf] = nil

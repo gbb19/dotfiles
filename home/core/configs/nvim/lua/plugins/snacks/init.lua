@@ -203,6 +203,7 @@ snacks.setup({
   input = { enabled = true },
   picker = {
     enabled = true,
+    config = function(opts) require("plugins.snacks.review_preview").configure(opts) end,
     ui_select = true,
     layout = picker_layout.wide(),
     layouts = {

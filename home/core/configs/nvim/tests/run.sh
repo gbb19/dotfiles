@@ -28,6 +28,7 @@ for script in \
   tests/project_config.lua \
   tests/windows.lua \
   tests/snacks_files.lua \
+  tests/snacks_review_preview.lua \
   tests/snacks_buffers.lua \
   tests/snacks_resume.lua \
   tests/snacks_terminal.lua \
