@@ -208,6 +208,8 @@ local inlay_hints = {
   { kind = type_hint_kind, label = structural_label_parts },
   { kind = type_hint_kind, label = ": { nested: { value: number }; state: '}' } | undefined" },
   { kind = type_hint_kind, label = ": { id: string } & Tagged" },
+  { kind = type_hint_kind, label = ": never[] | { structure: { value: string } }" },
+  { kind = type_hint_kind, label = ": { left: string } | never[] | { right: number } & Tagged" },
   { kind = type_hint_kind, label = ": KitWorkOrderCommand" },
   { kind = parameter_hint_kind, label = ": { parameter: string }" },
 }
@@ -221,8 +223,16 @@ check(
   "vtsls should retain union suffixes after nested structural types"
 )
 check(inlay_hints[4].label == ": {...} & Tagged", "vtsls should retain intersection suffixes")
-check(inlay_hints[5].label == ": KitWorkOrderCommand", "vtsls should preserve named type hints")
-check(inlay_hints[6].label == ": { parameter: string }", "vtsls should preserve non-type hints")
+check(
+  inlay_hints[5].label == ": never[] | {...}",
+  "vtsls should collapse a structural type after another union member"
+)
+check(
+  inlay_hints[6].label == ": {...} | never[] | {...} & Tagged",
+  "vtsls should collapse every structural union and intersection member"
+)
+check(inlay_hints[7].label == ": KitWorkOrderCommand", "vtsls should preserve named type hints")
+check(inlay_hints[8].label == ": { parameter: string }", "vtsls should preserve non-type hints")
 check(
   vim.lsp.handlers[inlay_hint_method] ~= vtsls.handlers[inlay_hint_method],
   "vtsls inlay filtering should remain scoped to the TypeScript client"
