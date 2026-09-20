@@ -1,6 +1,68 @@
 local M = {}
 local utils = require("core.notify")
 
+local inlay_hint_method = "textDocument/inlayHint"
+-- LSP 3.17 defines Type as 1; Neovim exposes this as a LuaCATS alias, not a runtime enum table.
+---@type lsp.InlayHintKind
+local type_hint_kind = 1
+
+---@param label string|lsp.InlayHintLabelPart[]
+---@return string
+local function inlay_hint_label(label)
+  if type(label) == "string" then return label end
+
+  local parts = {}
+  for _, part in ipairs(label) do
+    parts[#parts + 1] = part.value
+  end
+  return table.concat(parts)
+end
+
+---@param label string
+---@return string?
+local function collapse_structural_type(label)
+  local _, opening_brace = label:find("^:%s*{")
+  if not opening_brace then return end
+
+  local depth = 0
+  local quote
+  local escaped = false
+  for index = opening_brace, #label do
+    local character = label:sub(index, index)
+    if quote then
+      if escaped then
+        escaped = false
+      elseif character == "\\" then
+        escaped = true
+      elseif character == quote then
+        quote = nil
+      end
+    elseif character == '"' or character == "'" or character == "`" then
+      quote = character
+    elseif character == "{" then
+      depth = depth + 1
+    elseif character == "}" then
+      depth = depth - 1
+      if depth == 0 then return label:sub(1, opening_brace) .. "..." .. label:sub(index) end
+    end
+  end
+end
+
+M.handlers = {
+  [inlay_hint_method] = function(err, result, ctx, config)
+    if result then
+      for _, hint in ipairs(result) do
+        if hint.kind == type_hint_kind then
+          local collapsed = collapse_structural_type(inlay_hint_label(hint.label))
+          if collapsed then hint.label = collapsed end
+        end
+      end
+    end
+
+    return vim.lsp.handlers[inlay_hint_method](err, result, ctx, config)
+  end,
+}
+
 M.settings = {
   typescript = {
     updateImportsOnFileMove = { enabled = "always" },

@@ -166,7 +166,8 @@ check(
   "LuaLS should rely on Neovim runtime types instead of a hard-coded vim diagnostic"
 )
 
-local vtsls_settings = require("plugins.lsp.servers.vtsls").settings
+local vtsls = require("plugins.lsp.servers.vtsls")
+local vtsls_settings = vtsls.settings
 for _, language in ipairs({ "typescript", "javascript" }) do
   local hints = vtsls_settings[language].inlayHints
   check(hints.parameterNames.enabled == "all", language .. " should show all parameter name hints")
@@ -187,6 +188,44 @@ check(vtsls_settings.typescript.inlayHints.enumMemberValues.enabled == true, "Ty
 check(
   vtsls_settings.javascript.inlayHints.enumMemberValues == nil,
   "JavaScript should not configure unsupported enum member hints"
+)
+
+local inlay_hint_method = "textDocument/inlayHint"
+local original_inlay_handler = vim.lsp.handlers[inlay_hint_method]
+local forwarded_hints
+vim.lsp.handlers[inlay_hint_method] = function(_, result)
+  forwarded_hints = result
+  return "handled"
+end
+local type_hint_kind = 1
+local parameter_hint_kind = 2
+local structural_label_parts = {
+  { value = ": " },
+  { value = "{ foo: string; bar: number }" },
+}
+local inlay_hints = {
+  { kind = type_hint_kind, label = ": { foo: string; bar: number }" },
+  { kind = type_hint_kind, label = structural_label_parts },
+  { kind = type_hint_kind, label = ": { nested: { value: number }; state: '}' } | undefined" },
+  { kind = type_hint_kind, label = ": { id: string } & Tagged" },
+  { kind = type_hint_kind, label = ": KitWorkOrderCommand" },
+  { kind = parameter_hint_kind, label = ": { parameter: string }" },
+}
+local inlay_result = vtsls.handlers[inlay_hint_method](nil, inlay_hints, {}, {})
+vim.lsp.handlers[inlay_hint_method] = original_inlay_handler
+check(inlay_result == "handled" and forwarded_hints == inlay_hints, "vtsls should forward filtered inlay hints")
+check(inlay_hints[1].label == ": {...}", "vtsls should collapse string structural type hints")
+check(inlay_hints[2].label == ": {...}", "vtsls should collapse multipart structural type hints")
+check(
+  inlay_hints[3].label == ": {...} | undefined",
+  "vtsls should retain union suffixes after nested structural types"
+)
+check(inlay_hints[4].label == ": {...} & Tagged", "vtsls should retain intersection suffixes")
+check(inlay_hints[5].label == ": KitWorkOrderCommand", "vtsls should preserve named type hints")
+check(inlay_hints[6].label == ": { parameter: string }", "vtsls should preserve non-type hints")
+check(
+  vim.lsp.handlers[inlay_hint_method] ~= vtsls.handlers[inlay_hint_method],
+  "vtsls inlay filtering should remain scoped to the TypeScript client"
 )
 
 local eslint = require("plugins.lsp.servers.eslint")
