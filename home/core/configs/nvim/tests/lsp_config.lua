@@ -239,6 +239,7 @@ check(
 )
 
 local eslint = require("plugins.lsp.servers.eslint")
+local oxlint = require("plugins.lsp.servers.oxlint")
 local original_project_lsp_servers = vim.g.project_lsp_servers
 vim.g.project_lsp_servers = {}
 local eslint_root = vim.fn.tempname()
@@ -256,6 +257,18 @@ for _, config_name in ipairs({ "eslint.config.ts", "eslint.config.mts", "eslint.
   check(
     detected_root and vim.fs.normalize(detected_root) == vim.fs.normalize(expected_eslint_root),
     "ESLint should detect config " .. config_name
+  )
+  vim.fn.delete(config_path)
+end
+
+for _, config_name in ipairs({ ".oxlintrc.json", ".oxlintrc.jsonc", "oxlint.config.ts", "oxlint.config.mts" }) do
+  local config_path = vim.fs.joinpath(eslint_root, config_name)
+  vim.fn.writefile({ "{}" }, config_path)
+  local detected_root
+  oxlint.root_dir(eslint_buf, function(root) detected_root = root end)
+  check(
+    detected_root and vim.fs.normalize(detected_root) == vim.fs.normalize(expected_eslint_root),
+    "Oxlint should detect config " .. config_name
   )
   vim.fn.delete(config_path)
 end

@@ -16,6 +16,8 @@ M.root_dir = function(bufnr, on_dir)
   local oxlint_configs = {
     ".oxlintrc.json",
     ".oxlintrc.jsonc",
+    "oxlint.config.ts",
+    "oxlint.config.mts",
     "oxlint.json",
   }
 
