@@ -154,6 +154,7 @@ M.messages = {
   db_mysql_missing = { "mysql command is not installed on the system", levels.WARN },
   db_sqlite_missing = { "sqlite3 command is not installed on the system", levels.WARN },
   db_no_tables = { "No tables found in this database", levels.WARN },
+  db_table_no_select = { "No SELECT access to table", levels.WARN },
   db_metadata_busy = { "Database tables are already loading", levels.WARN },
   db_metadata_timeout = { "Loading database tables timed out", levels.WARN },
   db_metadata_failed = { "Could not load database tables", levels.ERROR },

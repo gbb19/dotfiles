@@ -83,7 +83,15 @@ end
 
 function M.build_tables(db_url)
   local query = [[
-SELECT n.nspname AS table_schema, r.relname AS table_name
+SELECT
+    n.nspname AS table_schema,
+    r.relname AS table_name,
+    CASE WHEN pg_catalog.has_schema_privilege(n.oid, 'USAGE')
+          AND (
+              pg_catalog.has_table_privilege(r.oid, 'SELECT')
+              OR pg_catalog.has_any_column_privilege(r.oid, 'SELECT')
+          )
+         THEN 'yes' ELSE 'no' END AS can_select
 FROM pg_catalog.pg_class r
 JOIN pg_catalog.pg_namespace n ON n.oid = r.relnamespace
 WHERE r.relkind IN ('r', 'p', 'v', 'm', 'f')
@@ -95,10 +103,6 @@ WHERE r.relkind IN ('r', 'p', 'v', 'm', 'f')
   AND r.relname NOT LIKE '\_hyper\_%\_chunk' ESCAPE '\'
   AND NOT EXISTS (
       SELECT 1 FROM pg_catalog.pg_inherits i WHERE i.inhrelid = r.oid
-  )
-  AND (
-      pg_catalog.has_table_privilege(r.oid, 'SELECT')
-      OR pg_catalog.has_any_column_privilege(r.oid, 'SELECT')
   )
 ORDER BY n.nspname, r.relname;
 ]]
@@ -112,7 +116,9 @@ function M.parse_tables(stdout)
   local tables = {}
   for index = 2, #data do
     local row = data[index]
-    if row[2] and row[2] ~= "" then tables[#tables + 1] = { schema = row[1], name = row[2] } end
+    if row[2] and row[2] ~= "" then
+      tables[#tables + 1] = { schema = row[1], name = row[2], can_select = row[3] ~= "no" }
+    end
   end
   return tables
 end

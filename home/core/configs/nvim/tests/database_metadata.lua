@@ -7,6 +7,22 @@ local function check(condition, message)
 end
 
 local postgres = require("plugins.database.adapters.postgres")
+local pg_tables_spec = select(1, postgres.build_tables("postgresql://localhost/app"))
+check(
+  pg_tables_spec
+    and pg_tables_spec.stdin:find("AS can_select", 1, true)
+    and not pg_tables_spec.stdin:find("AND (%s*pg_catalog.has_table_privilege"),
+  "PostgreSQL table discovery should report SELECT access without filtering out inaccessible relations"
+)
+local pg_discovered = postgres.parse_tables(table.concat({
+  "table_schema,table_name,can_select",
+  "public,users,yes",
+  "private,hidden,no",
+}, "\n"))
+check(
+  #pg_discovered == 2 and pg_discovered[1].can_select and not pg_discovered[2].can_select,
+  "PostgreSQL discovery should retain tables without SELECT access and mark them"
+)
 local pg_metadata_spec = select(1, postgres.build_metadata("postgresql://localhost/app"))
 check(
   pg_metadata_spec
@@ -62,6 +78,25 @@ require("plugins.database.tables").new():get_completions({
   cursor = { 1, 12 },
 }, function(result) table_result = result end)
 check(table_result and #table_result.items == 1, "prefetched PostgreSQL tables should complete without another query")
+
+local access_url = "postgresql://localhost/access"
+require("plugins.database.tables").prime_cache(access_url, pg_discovered)
+vim.b[bufnr].db = access_url
+local access_completion
+require("plugins.database.tables").new():get_completions({
+  bufnr = bufnr,
+  line = "FROM ",
+  cursor = { 1, 5 },
+}, function(result) access_completion = result end)
+check(
+  access_completion
+    and #access_completion.items == 2
+    and vim
+      .iter(access_completion.items)
+      :all(function(item) return item.label ~= "private.hidden" and item.label ~= "private" end),
+  "SQL completion should not suggest tables that the current role cannot select"
+)
+vim.b[bufnr].db = db_url
 
 local column_result
 require("plugins.database.columns").new():get_completions({

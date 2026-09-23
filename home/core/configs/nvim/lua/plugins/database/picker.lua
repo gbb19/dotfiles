@@ -191,6 +191,7 @@ function M.browse_tables(opts)
           tbl_name = display_name,
           schema = t.schema,
           name = t.name,
+          can_select = t.can_select,
         })
       end
     end
@@ -276,6 +277,7 @@ function M.browse_tables(opts)
         else
           table.insert(ret, { item.tbl_name, "Normal" })
         end
+        if item.can_select == false then table.insert(ret, { "  [no SELECT]", "DiagnosticWarn" }) end
         return ret
       end,
       preview = function(ctx)
@@ -287,6 +289,14 @@ function M.browse_tables(opts)
         preview_generation = preview_generation + 1
         local generation = preview_generation
         vim.b[p_bufnr].preview_target = tbl
+        if ctx.item.can_select == false then
+          preview_pending = nil
+          render_preview(p_bufnr, {
+            "-- Table: " .. tbl,
+            "-- This connection has no SELECT access to this table or schema.",
+          }, "sql")
+          return
+        end
         preview_pending = { generation = generation, table = tbl, buf = p_bufnr }
         render_preview(p_bufnr, { "-- Loading columns for " .. tbl .. "..." })
 
@@ -309,6 +319,11 @@ function M.browse_tables(opts)
           end
 
           if is_view_only then
+            if item.can_select == false then
+              require("core.notify").notify("db_table_no_select", item.tbl_name)
+              release_source_mark(source)
+              return
+            end
             local query_text = string.format("SELECT * FROM %s LIMIT 50;", item.tbl_name)
             local snippet = "inspect_" .. (item.name or item.tbl_name):gsub("[^%w%s_-]", ""):gsub("%s+", "_")
             require("plugins.database.query").run_query_async(source.db_url, query_text, source.buf, snippet)

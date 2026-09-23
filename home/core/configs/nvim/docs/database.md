@@ -19,6 +19,13 @@ The search stops at the current workspace root. PostgreSQL service URIs and
 credentials supplied through the clients' standard configuration remain
 supported.
 
+In PostgreSQL, `<leader>ri` lists user tables and views exposed by the system
+catalog even when the current role cannot select from them. Such entries show
+`[no SELECT]`; their preview explains the restriction, and confirming one does
+not run a query. SQL completion and connection-time metadata prefetch continue
+to include only selectable relations. MySQL metadata visibility is controlled
+by the server's privileges, so the picker cannot list objects the server hides.
+
 An inline URI password is accepted only when `.db` has no group or world
 permission bits. On macOS or Linux:
 

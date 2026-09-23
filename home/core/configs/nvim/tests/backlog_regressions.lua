@@ -606,6 +606,7 @@ shared.fetch_tables_async = function(_, _, _, callback)
     { schema = "sales", name = "alpha" },
     { schema = "sales", name = "beta" },
     { schema = "sales", name = "gamma" },
+    { schema = "sales", name = "restricted", can_select = false },
   }, { code = 0 })
 end
 local column_requests = {}
@@ -618,12 +619,26 @@ shared.fetch_columns_async = function(_, table_name, preview_buf, options, callb
   }
 end
 picker_module.browse_tables()
-check(picker_options and #picker_options.items == 3, "table metadata success should open the picker")
+check(picker_options and #picker_options.items == 4, "table metadata success should open the picker")
+local restricted_item = picker_options.items[4]
+local restricted_chunks = picker_options.format(restricted_item, {})
+check(
+  restricted_item.tbl_name == "sales.restricted"
+    and vim.iter(restricted_chunks):any(function(chunk) return chunk[1]:find("[no SELECT]", 1, true) ~= nil end),
+  "the picker should show PostgreSQL tables without SELECT access and mark them"
+)
 
 -- Ignore the progress-handle finish callback; subsequent callbacks belong to
 -- the debounced preview queue.
 deferred_callbacks = {}
 local preview_buf = vim.api.nvim_create_buf(false, true)
+picker_options.preview({ buf = preview_buf, item = restricted_item })
+check(
+  vim.api.nvim_buf_get_lines(preview_buf, 0, 2, false)[2]
+      == "-- This connection has no SELECT access to this table or schema."
+    and #column_requests == 0,
+  "a restricted table should explain its access status without requesting columns"
+)
 local function drain_deferred()
   local queued = deferred_callbacks
   deferred_callbacks = {}
@@ -660,6 +675,26 @@ check(
 
 picker_options.preview({ buf = preview_buf, item = picker_options.items[3] })
 drain_deferred()
+local query_module = require("plugins.database.query")
+local saved_run_query = query_module.run_query_async
+local restricted_queries = 0
+query_module.run_query_async = function() restricted_queries = restricted_queries + 1 end
+picker_options.confirm({ close = function() end }, restricted_item)
+snacks_module.picker = saved_snacks_picker
+vim.wait(
+  100,
+  function()
+    return picker_notifications[#picker_notifications]
+      and picker_notifications[#picker_notifications].key == "db_table_no_select"
+  end
+)
+check(
+  restricted_queries == 0
+    and picker_notifications[#picker_notifications]
+    and picker_notifications[#picker_notifications].key == "db_table_no_select",
+  "confirming a restricted table in view-only mode should explain access without sending SELECT"
+)
+query_module.run_query_async = saved_run_query
 local jobs_module = require("plugins.database.jobs")
 local saved_kill_for_buf = jobs_module.kill_for_buf
 local killed_preview_buf, killed_preview_scope

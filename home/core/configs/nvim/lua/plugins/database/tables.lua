@@ -77,7 +77,7 @@ function SqlTableSource:get_completions(ctx, callback)
     if schema_prefix then
       -- User typed "schema.", return only tables under this schema (case-insensitive)
       for _, t in ipairs(tables) do
-        if t.schema and t.schema:lower() == schema_prefix:lower() then
+        if t.can_select ~= false and t.schema and t.schema:lower() == schema_prefix:lower() then
           local q_name = shared.quote_identifier(t.name, adapter)
           table.insert(items, {
             label = q_name,
@@ -92,29 +92,31 @@ function SqlTableSource:get_completions(ctx, callback)
       -- User typed without schema, return schema names AND tables (qualified if not public/main)
       local schemas = {}
       for _, t in ipairs(tables) do
-        if t.schema and t.schema ~= "" and t.schema ~= "main" then schemas[t.schema] = true end
+        if t.can_select ~= false then
+          if t.schema and t.schema ~= "" and t.schema ~= "main" then schemas[t.schema] = true end
 
-        local q_name = shared.quote_identifier(t.name, adapter)
-        if not t.schema or t.schema == "" or t.schema == "public" or t.schema == "main" then
-          -- Public/default tables are suggested directly
-          table.insert(items, {
-            label = q_name,
-            kind = vim.lsp.protocol.CompletionItemKind.Class,
-            detail = t.schema and (t.schema .. " table") or "table",
-            insertText = q_name,
-            sortText = "2_" .. q_name,
-          })
-        else
-          -- Non-public/custom schema tables are suggested as schema-qualified names
-          local q_schema = shared.quote_identifier(t.schema, adapter)
-          local full_name = q_schema .. "." .. q_name
-          table.insert(items, {
-            label = full_name,
-            kind = vim.lsp.protocol.CompletionItemKind.Class,
-            detail = t.schema .. " table",
-            insertText = full_name,
-            sortText = "2_" .. full_name,
-          })
+          local q_name = shared.quote_identifier(t.name, adapter)
+          if not t.schema or t.schema == "" or t.schema == "public" or t.schema == "main" then
+            -- Public/default tables are suggested directly
+            table.insert(items, {
+              label = q_name,
+              kind = vim.lsp.protocol.CompletionItemKind.Class,
+              detail = t.schema and (t.schema .. " table") or "table",
+              insertText = q_name,
+              sortText = "2_" .. q_name,
+            })
+          else
+            -- Non-public/custom schema tables are suggested as schema-qualified names
+            local q_schema = shared.quote_identifier(t.schema, adapter)
+            local full_name = q_schema .. "." .. q_name
+            table.insert(items, {
+              label = full_name,
+              kind = vim.lsp.protocol.CompletionItemKind.Class,
+              detail = t.schema .. " table",
+              insertText = full_name,
+              sortText = "2_" .. full_name,
+            })
+          end
         end
       end
 
