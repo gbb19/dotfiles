@@ -151,4 +151,7 @@ local opts = { on_close = function() closed = true end }
 integration.configure(opts)
 opts.on_close({})
 check(closed, "existing picker close handlers should still run")
+-- The preview fixture leaves an unnamed regular buffer modified; keep :qa in
+-- tests/run.sh able to finish without prompting after this test passes.
+if vim.api.nvim_buf_is_valid(buf) then vim.bo[buf].modified = false end
 print(("Snacks review preview test passed: %d assertions"):format(assertions))

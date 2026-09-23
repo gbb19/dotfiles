@@ -163,6 +163,7 @@ snacks.setup({
         dashboard_key(" ", "f", "Find File", ":lua Snacks.dashboard.pick('files')"),
         dashboard_key(" ", "r", "Recent Files", ":lua Snacks.dashboard.pick('recent')"),
         dashboard_key(" ", "g", "Find Text", ":lua Snacks.dashboard.pick('live_grep')"),
+        dashboard_key(" ", "p", "Project Setup", function() require("core.commands.project_setup").open() end),
         dashboard_key(
           " ",
           "s",
