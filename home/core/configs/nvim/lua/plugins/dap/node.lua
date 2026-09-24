@@ -78,12 +78,14 @@ local function configurations()
     vim.tbl_deep_extend("force", common, {
       request = "attach",
       name = "Attach to Port 9229 with child process",
+      address = "127.0.0.1",
       port = 9229,
       autoAttachChildProcesses = true,
     }),
     vim.tbl_deep_extend("force", common, {
       request = "attach",
       name = "Attach to Port 9229 without child process",
+      address = "127.0.0.1",
       port = 9229,
       autoAttachChildProcesses = false,
     }),
