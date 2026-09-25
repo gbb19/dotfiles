@@ -3,6 +3,19 @@
 
 local M = {}
 
+-- Table names from metadata are raw identifiers. Quote each component before
+-- using one in SQL so PostgreSQL preserves case and embedded quotes stay safe.
+local function quote_table_name(db_url, schema, name)
+  local adapter = require("plugins.database.shared").get_adapter(db_url)
+  local quote = adapter == "mysql" and "`" or '"'
+  local function part(value)
+    value = tostring(value)
+    return quote .. value:gsub(quote, quote .. quote) .. quote
+  end
+  if schema and schema ~= "" then return part(schema) .. "." .. part(name) end
+  return part(name)
+end
+
 local function connection_url(bufnr)
   if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return nil end
   local value = vim.b[bufnr].db or vim.g.db
@@ -189,6 +202,7 @@ function M.browse_tables(opts)
         table.insert(items, {
           text = display_name,
           tbl_name = display_name,
+          sql_name = quote_table_name(db_url, t.schema, t.name),
           schema = t.schema,
           name = t.name,
           can_select = t.can_select,
@@ -331,7 +345,7 @@ function M.browse_tables(opts)
               release_source_mark(source)
               return
             end
-            local query_text = string.format("SELECT * FROM %s LIMIT 50;", item.tbl_name)
+            local query_text = string.format("SELECT * FROM %s LIMIT 50;", item.sql_name)
             local snippet = "inspect_" .. (item.name or item.tbl_name):gsub("[^%w%s_-]", ""):gsub("%s+", "_")
             require("plugins.database.query").run_query_async(source.db_url, query_text, source.buf, snippet)
           else
@@ -340,7 +354,7 @@ function M.browse_tables(opts)
               release_source_mark(source)
               return
             end
-            vim.api.nvim_buf_set_text(source.buf, row, col, row, col, { item.tbl_name })
+            vim.api.nvim_buf_set_text(source.buf, row, col, row, col, { item.sql_name })
           end
           release_source_mark(source)
         end)
@@ -361,6 +375,7 @@ end
 function M.inspect_tables() M.browse_tables({ view_only = true }) end
 
 M._test = {
+  quote_table_name = quote_table_name,
   capture_source = capture_source,
   source_is_current = source_is_current,
   source_insert_position = source_insert_position,

@@ -187,8 +187,27 @@ check(
 vim.api.nvim_win_close(newer_view, true)
 shared.fetch_columns_async = original_fetch
 
--- The existing inspect picker should route a multi-selection to comparison.
+-- The picker must preserve raw identifier case when it builds SQL.
 vim.api.nvim_set_current_win(source_win)
+local picker_module = require("plugins.database.picker")
+local quote_table_name = picker_module._test.quote_table_name
+check(
+  quote_table_name("postgresql://localhost/test", "machines", "refillOrderCandidate")
+    == '"machines"."refillOrderCandidate"',
+  "PostgreSQL table names should retain case in generated SQL"
+)
+check(
+  quote_table_name("postgresql://localhost/test", 'odd"schema', 'odd"table') == '"odd""schema"."odd""table"',
+  "embedded PostgreSQL identifier quotes should be escaped"
+)
+check(
+  quote_table_name("mysql://localhost/test", "machines", "refillOrderCandidate") == "`machines`.`refillOrderCandidate`",
+  "MySQL table names should use backticks"
+)
+check(
+  quote_table_name("sqlite:///tmp/test.db", "main", "refillOrderCandidate") == '"main"."refillOrderCandidate"',
+  "SQLite table names should use double quotes"
+)
 local original_tables = shared.fetch_tables_async
 local snacks = require("snacks")
 local original_picker = snacks.picker
@@ -203,8 +222,12 @@ shared.fetch_tables_async = function(_, _, _, callback)
 end
 snacks.picker = function(options) picker_options = options end
 compare.open = function(selected) compared = selected end
-require("plugins.database.picker").inspect_tables()
+picker_module.inspect_tables()
 check(picker_options and #picker_options.items == 3, "inspect picker should expose three tables")
+check(
+  picker_options and picker_options.items[2].sql_name == '"machines"."refillOrderCandidate"',
+  "picker items should retain a quoted SQL name separately from their display name"
+)
 if picker_options then
   local picker = {
     selected = function() return picker_options.items end,
@@ -214,6 +237,35 @@ if picker_options then
   vim.wait(100, function() return compared ~= nil end)
 end
 check(compared and #compared == 3, "confirming multiple picker selections should compare all of them")
+local query_module = require("plugins.database.query")
+local original_run_query = query_module.run_query_async
+local executed_sql
+query_module.run_query_async = function(_, sql) executed_sql = sql end
+picker_options.confirm({ selected = function() return {} end, close = function() end }, picker_options.items[2])
+vim.wait(100, function() return executed_sql ~= nil end)
+check(
+  executed_sql == 'SELECT * FROM "machines"."refillOrderCandidate" LIMIT 50;',
+  "confirming one table should query its exact quoted identifier"
+)
+query_module.run_query_async = original_run_query
+
+vim.api.nvim_buf_set_lines(source_buf, 0, -1, false, { "SELECT " })
+vim.api.nvim_win_set_cursor(source_win, { 1, 6 })
+picker_module.browse_tables({ view_only = false })
+local inserted_item = picker_options and picker_options.items[2]
+if inserted_item then
+  picker_options.confirm({ close = function() end }, inserted_item)
+  vim.wait(
+    100,
+    function()
+      return vim.api.nvim_buf_get_lines(source_buf, 0, 1, false)[1]:find("refillOrderCandidate", 1, true) ~= nil
+    end
+  )
+end
+check(
+  vim.api.nvim_buf_get_lines(source_buf, 0, 1, false)[1] == 'SELECT "machines"."refillOrderCandidate"',
+  "insert-table picker should write an exact quoted identifier"
+)
 shared.fetch_tables_async = original_tables
 snacks.picker = original_picker
 compare.open = original_open
