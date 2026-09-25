@@ -23,6 +23,7 @@ for script in \
   tests/lazy_loading.lua \
   tests/snacks_dashboard_compat.lua \
   tests/hover.lua \
+  tests/database_compare.lua \
   tests/backlog_regressions.lua \
   tests/workspace_security.lua \
   tests/project_config.lua \

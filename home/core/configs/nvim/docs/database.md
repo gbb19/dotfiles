@@ -26,6 +26,16 @@ not run a query. SQL completion and connection-time metadata prefetch continue
 to include only selectable relations. MySQL metadata visibility is controlled
 by the server's privileges, so the picker cannot list objects the server hides.
 
+To compare table schemas without writing SQL, open `<leader>ri`, mark two or
+more tables with `<Tab>`, then press `<CR>`. The read-only pane places each
+table's columns side by side in alphabetical order, with type and
+nullability visible next to each field. Rows across tables stay independent.
+Fields with the same name start paired, sharing a number and color. To pair
+fields with different names, move to one field and press `m`, then choose
+its counterpart; `u` undoes the last manual pair. Pairing changes only the
+visual marks, not the alphabetical order. Press `q` to close the pane. Confirming a
+single table keeps the existing sample-row inspection behavior.
+
 An inline URI password is accepted only when `.db` has no group or world
 permission bits. On macOS or Linux:
 

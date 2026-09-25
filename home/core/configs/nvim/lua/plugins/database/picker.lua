@@ -305,9 +305,11 @@ function M.browse_tables(opts)
         end, 100)
       end,
       confirm = function(picker, item)
+        local selected = is_view_only and type(picker.selected) == "function" and picker:selected({ fallback = false })
+          or {}
         closing_for_confirm = true
         picker:close()
-        if not item or not item.tbl_name or not source_is_current(source) then
+        if (#selected < 2 and (not item or not item.tbl_name)) or not source_is_current(source) then
           release_source_mark(source)
           return
         end
@@ -319,6 +321,11 @@ function M.browse_tables(opts)
           end
 
           if is_view_only then
+            if #selected >= 2 then
+              require("plugins.database.compare").open(selected, source, source_is_current)
+              release_source_mark(source)
+              return
+            end
             if item.can_select == false then
               require("core.notify").notify("db_table_no_select", item.tbl_name)
               release_source_mark(source)
