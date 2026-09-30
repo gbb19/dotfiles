@@ -19,6 +19,7 @@
     fastfetch
     htop
     antigravity-cli
+    openssl
 
     # Editors & Toolchains
     neovim
