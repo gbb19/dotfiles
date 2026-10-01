@@ -15,6 +15,7 @@
     tree
     bat
     delta
+    hurl
     zoxide
     fastfetch
     htop
