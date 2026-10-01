@@ -106,6 +106,14 @@ local function build_preview_lines(item, schema)
       if not is_nil(a.description) and a.description ~= "" then
         lines[#lines + 1] = ("    -- %s"):format(a.description)
       end
+      local arg_core_type = schema_mod.unwrap_type_name(a.type)
+      local input_t = schema.types and schema.types[arg_core_type]
+      if input_t and not is_nil(input_t.inputFields) and #input_t.inputFields > 0 then
+        lines[#lines + 1] = ("    Input Fields for %s:"):format(arg_core_type)
+        for _, inf in ipairs(input_t.inputFields) do
+          lines[#lines + 1] = ("      . %s: %s"):format(inf.name, schema_mod.format_type(inf.type))
+        end
+      end
     end
     lines[#lines + 1] = ""
   end
@@ -119,7 +127,7 @@ local function build_preview_lines(item, schema)
     lines[#lines + 1] = ""
   end
 
-  lines[#lines + 1] = "=== Query Template ==="
+  lines[#lines + 1] = item.kind == "Mutation" and "=== Mutation Template ===" or "=== Query Template ==="
   local snippet = schema_mod.generate_snippet(item, schema)
   vim.list_extend(lines, vim.split(snippet, "\n", { plain = true }))
 

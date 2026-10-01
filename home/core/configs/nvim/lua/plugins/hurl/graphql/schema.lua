@@ -163,6 +163,40 @@ local function generate_subfields(type_name, types_map, depth)
   return lines
 end
 
+---Format a placeholder value for an argument or input field based on its GraphQL type.
+---@param type_node table
+---@param types_map table<string, table>
+---@param depth? integer
+---@return string
+local function generate_arg_value(type_node, types_map, depth)
+  depth = depth or 1
+  if depth > 2 then return "{}" end
+
+  local core_type = M.unwrap_type_name(type_node)
+  local target_type = types_map and types_map[core_type]
+
+  if target_type and target_type.kind == "INPUT_OBJECT" and not is_nil(target_type.inputFields) and #target_type.inputFields > 0 then
+    local inner_pairs = {}
+    for _, inf in ipairs(target_type.inputFields) do
+      local val = generate_arg_value(inf.type, types_map, depth + 1)
+      inner_pairs[#inner_pairs + 1] = inf.name .. ": " .. val
+    end
+    return "{ " .. table.concat(inner_pairs, ", ") .. " }"
+  elseif core_type == "Int" then
+    return "1"
+  elseif core_type == "Float" then
+    return "1.0"
+  elseif core_type == "Boolean" then
+    return "true"
+  elseif core_type == "ID" then
+    return '"1"'
+  elseif core_type == "String" then
+    return '"test"'
+  else
+    return "null"
+  end
+end
+
 ---Generate a ready-to-run GraphQL operation snippet from a query/mutation item.
 ---@param item table
 ---@param schema table
@@ -177,13 +211,7 @@ function M.generate_snippet(item, schema)
   if item.args and #item.args > 0 then
     local arg_pairs = {}
     for _, a in ipairs(item.args) do
-      local core_arg_type = M.unwrap_type_name(a.type)
-      local val = "null"
-      if core_arg_type == "Int" then val = "1"
-      elseif core_arg_type == "String" then val = '"test"'
-      elseif core_arg_type == "Boolean" then val = "true"
-      elseif core_arg_type == "ID" then val = '"1"'
-      else val = "{}" end
+      local val = generate_arg_value(a.type, types_map, 1)
       arg_pairs[#arg_pairs + 1] = a.name .. ": " .. val
     end
     args_str = "(" .. table.concat(arg_pairs, ", ") .. ")"
@@ -305,11 +333,11 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
   local current_arg_field = nil
   local current_arg_parent_type = nil
   local current_arg_name = nil
-  local arg_input_type = nil
+  local input_type_stack = {}
 
   local last_ident = nil
   local prev_ident = nil
-  local colon_seen = false
+  local alias_seen = false
   local on_seen = false
   local fragment_type = nil
 
@@ -339,20 +367,22 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
         if on_seen then
           fragment_type = tok.val
           on_seen = false
-        elseif colon_seen then
-          if parens_depth > 0 then
-            current_arg_name = prev_ident
-          else
-            last_ident = tok.val
-          end
-          colon_seen = false
+        elseif alias_seen and parens_depth == 0 then
+          last_ident = tok.val
+          alias_seen = false
         else
           prev_ident = last_ident
           last_ident = tok.val
         end
       end
     elseif tok.kind == ":" then
-      colon_seen = true
+      if parens_depth > 0 then
+        if last_ident then
+          current_arg_name = last_ident
+        end
+      else
+        alias_seen = true
+      end
     elseif tok.kind == "(" then
       parens_depth = parens_depth + 1
       if parens_depth == 1 then
@@ -369,21 +399,40 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
         current_arg_field = nil
         current_arg_parent_type = nil
         current_arg_name = nil
-        arg_input_type = nil
+        input_type_stack = {}
       end
     elseif tok.kind == "{" then
       if parens_depth > 0 then
-        if current_arg_field and current_arg_parent_type and current_arg_name then
-          local f_def = find_field_def(current_arg_parent_type, current_arg_field)
-          if f_def and f_def.args then
-            for _, a in ipairs(f_def.args) do
-              if a.name == current_arg_name then
-                arg_input_type = M.unwrap_type_name(a.type)
+        local target_input_type = nil
+        if #input_type_stack == 0 then
+          if current_arg_field and current_arg_parent_type and current_arg_name then
+            local f_def = find_field_def(current_arg_parent_type, current_arg_field)
+            if f_def and f_def.args then
+              for _, a in ipairs(f_def.args) do
+                if a.name == current_arg_name then
+                  target_input_type = M.unwrap_type_name(a.type)
+                  break
+                end
+              end
+            end
+          end
+        else
+          local parent_input_name = input_type_stack[#input_type_stack]
+          local parent_input_t = schema and schema.types and schema.types[parent_input_name]
+          if parent_input_t and parent_input_t.inputFields and current_arg_name then
+            for _, inf in ipairs(parent_input_t.inputFields) do
+              if inf.name == current_arg_name then
+                target_input_type = M.unwrap_type_name(inf.type)
                 break
               end
             end
           end
         end
+        if target_input_type then
+          input_type_stack[#input_type_stack + 1] = target_input_type
+        end
+        last_ident = nil
+        prev_ident = nil
       else
         if #stack == 0 then
           stack[#stack + 1] = {
@@ -412,7 +461,9 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
       end
     elseif tok.kind == "}" then
       if parens_depth > 0 then
-        arg_input_type = nil
+        if #input_type_stack > 0 then
+          table.remove(input_type_stack)
+        end
       else
         if #stack > 0 then
           table.remove(stack)
@@ -428,12 +479,13 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
     if current_arg_parent_type and current_arg_field then
       field_def = find_field_def(current_arg_parent_type, current_arg_field)
     end
+    local active_input_type = #input_type_stack > 0 and input_type_stack[#input_type_stack] or nil
     return {
       context = "args",
       field_name = current_arg_field,
       parent_type = current_arg_parent_type,
       field_def = field_def,
-      input_type_name = arg_input_type,
+      input_type_name = active_input_type,
     }
   elseif #stack > 0 then
     local current_scope = stack[#stack]

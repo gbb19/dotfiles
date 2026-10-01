@@ -82,12 +82,24 @@ local mock_introspection = {
                   name = "id",
                   type = { kind = "NON_NULL", ofType = { kind = "SCALAR", name = "ID" } },
                 },
+                {
+                  name = "input",
+                  type = { kind = "NON_NULL", ofType = { kind = "INPUT_OBJECT", name = "UpdateCharacterInput" } },
+                },
               },
               type = {
                 kind = "OBJECT",
                 name = "Character",
               },
             },
+          },
+        },
+        {
+          name = "UpdateCharacterInput",
+          kind = "INPUT_OBJECT",
+          inputFields = {
+            { name = "name", type = { kind = "SCALAR", name = "String" } },
+            { name = "status", type = { kind = "SCALAR", name = "String" } },
           },
         },
         {
@@ -178,6 +190,27 @@ local ctx_args = schema_mod.resolve_cursor_context(text_args, parsed)
 check(ctx_args.context == "args", "context inside characters( should be 'args'")
 check(ctx_args.field_name == "characters", "arg field should be 'characters'")
 check(ctx_args.field_def ~= nil and #ctx_args.field_def.args == 2, "characters field should have 2 args")
+
+-- Test 4b: Mutation Scope and Input Objects
+local text_mutation_input = [[
+mutation {
+  updateCharacter(input: {
+]]
+local ctx_mut_inp = schema_mod.resolve_cursor_context(text_mutation_input, parsed)
+check(ctx_mut_inp.context == "args", "context inside mutation input should be 'args'")
+check(ctx_mut_inp.input_type_name == "UpdateCharacterInput", "input_type_name should be UpdateCharacterInput")
+
+local text_mutation_return = [[
+mutation {
+  updateCharacter(id: "1", input: { name: "Rick" }) {
+]]
+local ctx_mut_ret = schema_mod.resolve_cursor_context(text_mutation_return, parsed)
+check(ctx_mut_ret.context == "selection", "context inside mutation return should be 'selection'")
+check(ctx_mut_ret.type_name == "Character", "return type should be Character")
+
+local mut_snippet = schema_mod.generate_snippet(parsed.mutations[1], parsed)
+check(mut_snippet:match("mutation DoUpdateCharacter"), "snippet should contain 'mutation DoUpdateCharacter'")
+check(mut_snippet:match('input: { name: "test", status: "test" }'), "mutation snippet should populate input object fields")
 
 -- Test 5: Endpoint detection (direct and via variable)
 local test_buf = vim.api.nvim_create_buf(false, false)
