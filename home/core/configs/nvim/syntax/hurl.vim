@@ -91,30 +91,6 @@ syn keyword hurlNull null
 " ─── Special request body keywords ───────────────────────────────────────────
 syn match hurlBodyType "^\s*\(file,\|base64,\|hex,\)"
 
-" ─── Embedded GraphQL blocks ─────────────────────────────────────────────────
-" Include GraphQL syntax inside ```graphql ... ``` fences
-let s:has_graphql = 0
-try
-  unlet! b:current_syntax
-  syn include @GraphQL syntax/graphql.vim
-  let s:has_graphql = 1
-catch
-endtry
-
-if s:has_graphql
-  syn region hurlGraphQLBlock matchgroup=hurlCodeFence start="^```graphql\s*$" end="^```\s*$" contains=@GraphQL keepend
-else
-  " Fallback: basic GraphQL highlighting when syntax file not available
-  syn region hurlGraphQLBlock matchgroup=hurlCodeFence start="^```graphql\s*$" end="^```\s*$" keepend contains=hurlGqlKeyword,hurlGqlType,hurlGqlVariable,hurlGqlDirective,hurlGqlString,hurlGqlNumber,hurlGqlComment,hurlTemplate
-  syn keyword hurlGqlKeyword query mutation subscription fragment on type enum input interface union scalar contained containedin=hurlGraphQLBlock
-  syn match hurlGqlType "\<[A-Z][A-Za-z0-9_]*\>" contained containedin=hurlGraphQLBlock
-  syn match hurlGqlVariable "\$[A-Za-z_][A-Za-z0-9_]*" contained containedin=hurlGraphQLBlock
-  syn match hurlGqlDirective "@[A-Za-z_][A-Za-z0-9_]*" contained containedin=hurlGraphQLBlock
-  syn region hurlGqlString start=+"+ end=+"+ skip=+\\\\\|\\"+ contained containedin=hurlGraphQLBlock
-  syn match hurlGqlNumber "\<-\?\d\+\(\.\d\+\)\?\>" contained containedin=hurlGraphQLBlock
-  syn match hurlGqlComment "#.*$" contained containedin=hurlGraphQLBlock
-endif
-
 " ─── Embedded JSON blocks ────────────────────────────────────────────────────
 let s:has_json = 0
 try
@@ -129,6 +105,39 @@ if s:has_json
 else
   syn region hurlJSONBlock matchgroup=hurlCodeFence start="^```json\s*$" end="^```\s*$" keepend contains=hurlString,hurlNumber,hurlBoolean,hurlNull
 endif
+
+" ─── Embedded GraphQL blocks ─────────────────────────────────────────────────
+" Include GraphQL syntax inside ```graphql ... ``` fences
+let s:has_graphql = 0
+try
+  unlet! b:current_syntax
+  syn include @GraphQL syntax/graphql.vim
+  let s:has_graphql = 1
+catch
+endtry
+
+if s:has_graphql
+  syn region hurlGraphQLBlock matchgroup=hurlCodeFence start="^```graphql\s*$" end="^```\s*$" contains=@GraphQL,hurlGqlVariablesBlock keepend
+else
+  " Fallback: basic GraphQL highlighting when syntax file not available
+  syn region hurlGraphQLBlock matchgroup=hurlCodeFence start="^```graphql\s*$" end="^```\s*$" keepend contains=hurlGqlKeyword,hurlGqlType,hurlGqlVariable,hurlGqlDirective,hurlGqlString,hurlGqlNumber,hurlGqlComment,hurlTemplate,hurlGqlVariablesBlock
+  syn keyword hurlGqlKeyword query mutation subscription fragment on type enum input interface union scalar contained containedin=hurlGraphQLBlock
+  syn match hurlGqlType "\<[A-Z][A-Za-z0-9_]*\>" contained containedin=hurlGraphQLBlock
+  syn match hurlGqlVariable "\$[A-Za-z_][A-Za-z0-9_]*" contained containedin=hurlGraphQLBlock
+  syn match hurlGqlDirective "@[A-Za-z_][A-Za-z0-9_]*" contained containedin=hurlGraphQLBlock
+  syn region hurlGqlString start=+"+ end=+"+ skip=+\\\\\|\\"+ contained containedin=hurlGraphQLBlock
+  syn match hurlGqlNumber "\<-\?\d\+\(\.\d\+\)\?\>" contained containedin=hurlGraphQLBlock
+  syn match hurlGqlComment "#.*$" contained containedin=hurlGraphQLBlock
+endif
+
+" Hurl-specific variables { ... } block inside GraphQL code fences (introduced in Hurl 2.0.0)
+if s:has_json
+  syn region hurlGqlVariablesBlock matchgroup=hurlGqlVariables start="^\s*variables\s*{" end="}" contained containedin=hurlGraphQLBlock contains=@JSON,hurlTemplate keepend
+else
+  syn region hurlGqlVariablesBlock matchgroup=hurlGqlVariables start="^\s*variables\s*{" end="}" contained containedin=hurlGraphQLBlock contains=hurlString,hurlNumber,hurlBoolean,hurlNull,hurlTemplate keepend
+endif
+syn match hurlGqlVariables "^\s*variables\ze\s*{" contained
+hi def link hurlGqlVariables Keyword
 
 " ─── Embedded XML blocks ─────────────────────────────────────────────────────
 let s:has_xml = 0
