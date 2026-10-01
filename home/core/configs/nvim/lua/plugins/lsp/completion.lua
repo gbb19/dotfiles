@@ -163,9 +163,16 @@ function M.setup(blink)
       default = { "lazydev", "lsp", "path", "snippets", "buffer" },
       per_filetype = {
         sql = { "sql_columns", "sql_tables", "sql_keywords", "snippets", "buffer" },
+        hurl = { "hurl_graphql", "lsp", "snippets", "buffer" },
       },
       providers = {
         lsp = {},
+        hurl_graphql = {
+          name = "GraphQL",
+          module = "plugins.hurl.graphql.completion",
+          score_offset = 120,
+          opts = {},
+        },
         lazydev = {
           name = "LazyDev",
           module = "lazydev.integrations.blink",

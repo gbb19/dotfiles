@@ -69,6 +69,7 @@ for script in \
   tests/hurl_runner.lua \
   tests/hurl_results.lua \
   tests/hurl_statusline.lua \
+  tests/hurl_graphql.lua \
   tests/plugin_entrypoints.lua \
   tests/theme.lua \
   tests/packages.lua \

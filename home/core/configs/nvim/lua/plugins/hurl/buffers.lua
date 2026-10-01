@@ -63,6 +63,8 @@ function M.setup_buffer(bufnr)
   vim.keymap.set("n", "<leader>hh", function() results.select_history(bufnr) end, vim.tbl_extend("force", opts, { desc = "Hurl: Result History" }))
   vim.keymap.set("n", "<leader>hx", function() results.clear_results(bufnr) end, vim.tbl_extend("force", opts, { desc = "Hurl: Clear Buffer Results" }))
   vim.keymap.set("n", "<leader>hC", function() runner.cancel(bufnr) end, vim.tbl_extend("force", opts, { desc = "Hurl: Cancel Execution" }))
+  vim.keymap.set("n", "<leader>hg", function() require("plugins.hurl.graphql").interactive_download(bufnr) end, vim.tbl_extend("force", opts, { desc = "Hurl: Download GraphQL Schema" }))
+  vim.keymap.set("n", "<leader>hs", function() require("plugins.hurl.graphql.picker").open(bufnr) end, vim.tbl_extend("force", opts, { desc = "Hurl: Search GraphQL Operations" }))
 
   -- Navigation between request entries
   vim.keymap.set("n", "]r", function() jump_entry(bufnr, 1) end, vim.tbl_extend("force", opts, { desc = "Hurl: Next Request Entry" }))
@@ -76,6 +78,8 @@ function M.setup()
   vim.api.nvim_create_user_command("HurlTest", function() require("plugins.hurl.runner").run_test() end, { desc = "Run Hurl in test mode" })
   vim.api.nvim_create_user_command("HurlEnv", function() require("plugins.hurl.environment").select() end, { desc = "Select Hurl environment" })
   vim.api.nvim_create_user_command("HurlCurl", function() require("plugins.hurl.runner").copy_curl() end, { desc = "Export Hurl request as cURL" })
+  vim.api.nvim_create_user_command("HurlGraphQLDownload", function(opts) require("plugins.hurl.graphql").interactive_download(nil, opts.args ~= "" and opts.args or nil) end, { nargs = "?", desc = "Download GraphQL Schema" })
+  vim.api.nvim_create_user_command("HurlGraphQLSearch", function() require("plugins.hurl.graphql.picker").open() end, { desc = "Search and insert GraphQL operations" })
 
   local group = vim.api.nvim_create_augroup("HurlConfigBuffers", { clear = true })
   vim.api.nvim_create_autocmd("FileType", {
