@@ -89,6 +89,60 @@ local function cache_path_for(endpoint)
   return vim.fs.joinpath(cache_dir, safe .. ".json")
 end
 
+---Resolve an environment variable like {{graphql_api}} from active .env files.
+---@param bufnr integer
+---@param var_name string
+---@return string|nil
+local function resolve_env_variable(bufnr, var_name)
+  local ok_env, env_mod = pcall(require, "plugins.hurl.environment")
+  if not ok_env then return nil end
+  local chain = env_mod.chain(bufnr)
+  if #chain == 0 then
+    local root = env_mod.project_root(bufnr)
+    local env_map = env_mod.discover_envs(root, bufnr)
+    chain = vim.tbl_values(env_map)
+  end
+  local pattern = "^%s*" .. vim.pesc(var_name) .. "%s*=%s*(.-)%s*$"
+  local found = nil
+  for _, file in ipairs(chain) do
+    if vim.fn.filereadable(file) == 1 then
+      for _, line in ipairs(vim.fn.readfile(file)) do
+        local val = line:match(pattern)
+        if val then
+          val = val:gsub('^["\']', ''):gsub('["\']$', '')
+          found = val
+        end
+      end
+    end
+  end
+  return found
+end
+
+---Extract URL from an HTTP request line, resolving {{variables}} if needed.
+---@param bufnr integer
+---@param line string
+---@return string|nil
+local function extract_url_from_line(bufnr, line)
+  if not line then return nil end
+  local raw = line:match("^%s*[A-Z]+%s+(%S+)")
+  if not raw then return nil end
+
+  if raw:match("^https?://") then
+    return raw
+  end
+
+  local expanded = raw:gsub("{{([%w_]+)}}", function(var_name)
+    local val = resolve_env_variable(bufnr, var_name)
+    return val or ("{{" .. var_name .. "}}")
+  end)
+
+  if expanded:match("^https?://") then
+    return expanded
+  end
+
+  return nil
+end
+
 ---Try to detect GraphQL endpoint from buffer content, environment, or buffer variables.
 ---@param bufnr? integer
 ---@return string|nil endpoint
@@ -121,8 +175,8 @@ function M.get_endpoint(bufnr)
   for _, idx in ipairs(check_order) do
     local line = lines[idx]
     if line then
-      local url = line:match("^%s*[A-Z]+%s+(https?://[%w_.~!*';:@&=+$,/?%%#-]+)")
-      if url and (url:match("/graphql") or url:match("graphql")) then
+      local url = extract_url_from_line(bufnr, line)
+      if url and (url:match("/graphql") or url:match("graphql") or line:match("graphql")) then
         vim.b[bufnr].hurl_graphql_endpoint = url
         return url
       end
@@ -131,7 +185,7 @@ function M.get_endpoint(bufnr)
 
   -- Fallback: any HTTP request URL in buffer
   for _, line in ipairs(lines) do
-    local url = line:match("^%s*[A-Z]+%s+(https?://[%w_.~!*';:@&=+$,/?%%#-]+)")
+    local url = extract_url_from_line(bufnr, line)
     if url then
       vim.b[bufnr].hurl_graphql_endpoint = url
       return url

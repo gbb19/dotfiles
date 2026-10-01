@@ -102,7 +102,6 @@ function GqlCompletionSource:get_completions(ctx, callback)
   end
 
   local block_text = table.concat(block_lines, "\n")
-  local context = detect_context(block_text)
 
   local gql = require("plugins.hurl.graphql")
   local schema_mod = require("plugins.hurl.graphql.schema")
@@ -125,74 +124,100 @@ function GqlCompletionSource:get_completions(ctx, callback)
     gql.get_schema(bufnr, function(s) schema = s end)
   end
 
+  local ctx_info = schema_mod.resolve_cursor_context(block_text, schema)
+  local context = ctx_info.context
+
   if schema then
     if context == "args" then
-      -- Suggest arguments for all operations / fields
-      for _, q in ipairs(schema.queries or {}) do
-        if not is_nil(q.args) and type(q.args) == "table" then
-          for _, a in ipairs(q.args) do
-            local type_str = schema_mod.format_type(a.type)
-            local doc = (not is_nil(a.description) and type(a.description) == "string") and a.description or ""
+      if ctx_info.input_type_name and schema.types and schema.types[ctx_info.input_type_name] then
+        -- Inside input object argument: e.g. filter: { ... }
+        local in_t = schema.types[ctx_info.input_type_name]
+        if not is_nil(in_t.inputFields) and type(in_t.inputFields) == "table" then
+          for _, f in ipairs(in_t.inputFields) do
+            local type_str = schema_mod.format_type(f.type)
+            local doc = (not is_nil(f.description) and type(f.description) == "string") and f.description or ""
             add_item({
-              label = a.name .. ":",
-              kind = vim.lsp.protocol.CompletionItemKind.Variable,
-              detail = type_str .. " (arg for " .. q.name .. ")",
+              label = f.name .. ":",
+              kind = vim.lsp.protocol.CompletionItemKind.Field,
+              detail = type_str .. " (on " .. ctx_info.input_type_name .. ")",
               documentation = doc,
-              insertText = a.name .. ": ",
-              sortText = "0_" .. a.name,
+              insertText = f.name .. ": ",
+              sortText = "0_" .. f.name,
             })
           end
         end
-      end
-      for _, m in ipairs(schema.mutations or {}) do
-        if not is_nil(m.args) and type(m.args) == "table" then
-          for _, a in ipairs(m.args) do
-            local type_str = schema_mod.format_type(a.type)
-            local doc = (not is_nil(a.description) and type(a.description) == "string") and a.description or ""
-            add_item({
-              label = a.name .. ":",
-              kind = vim.lsp.protocol.CompletionItemKind.Variable,
-              detail = type_str .. " (arg for " .. m.name .. ")",
-              documentation = doc,
-              insertText = a.name .. ": ",
-              sortText = "0_" .. a.name,
-            })
+      elseif ctx_info.field_def and not is_nil(ctx_info.field_def.args) and type(ctx_info.field_def.args) == "table" then
+        -- Arguments for the specific field enclosing the cursor
+        for _, a in ipairs(ctx_info.field_def.args) do
+          local type_str = schema_mod.format_type(a.type)
+          local doc = (not is_nil(a.description) and type(a.description) == "string") and a.description or ""
+          add_item({
+            label = a.name .. ":",
+            kind = vim.lsp.protocol.CompletionItemKind.Variable,
+            detail = type_str .. " (arg for " .. (ctx_info.field_name or "") .. ")",
+            documentation = doc,
+            insertText = a.name .. ": ",
+            sortText = "0_" .. a.name,
+          })
+        end
+      else
+        -- Fallback: suggest args matching field_name across queries or mutations
+        local target_name = ctx_info.field_name
+        for _, q in ipairs(schema.queries or {}) do
+          if not target_name or q.name == target_name then
+            for _, a in ipairs(q.args or {}) do
+              local type_str = schema_mod.format_type(a.type)
+              local doc = (not is_nil(a.description) and type(a.description) == "string") and a.description or ""
+              add_item({
+                label = a.name .. ":",
+                kind = vim.lsp.protocol.CompletionItemKind.Variable,
+                detail = type_str .. " (arg for " .. q.name .. ")",
+                documentation = doc,
+                insertText = a.name .. ": ",
+                sortText = "0_" .. a.name,
+              })
+            end
           end
         end
       end
     elseif context == "selection" then
-      -- Suggest fields from schema types
-      for _, t in pairs(schema.types or {}) do
-        if not is_nil(t.fields) and type(t.fields) == "table" and not is_nil(t.name) and not t.name:match("^__") then
-          for _, f in ipairs(t.fields) do
-            local ret_type = schema_mod.format_type(f.type)
-            local doc = (not is_nil(f.description) and type(f.description) == "string") and f.description or ""
-            add_item({
-              label = f.name,
-              kind = vim.lsp.protocol.CompletionItemKind.Field,
-              detail = ret_type .. " (on " .. t.name .. ")",
-              documentation = doc,
-              insertText = f.name,
-              sortText = "1_" .. f.name,
-            })
-          end
+      if ctx_info.type_def and not is_nil(ctx_info.type_def.fields) and type(ctx_info.type_def.fields) == "table" then
+        -- Suggest fields ONLY belonging to this specific type!
+        for _, f in ipairs(ctx_info.type_def.fields) do
+          local ret_type = schema_mod.format_type(f.type)
+          local doc = (not is_nil(f.description) and type(f.description) == "string") and f.description or ""
+          add_item({
+            label = f.name,
+            kind = vim.lsp.protocol.CompletionItemKind.Field,
+            detail = ret_type .. " (on " .. (ctx_info.type_name or "") .. ")",
+            documentation = doc,
+            insertText = f.name,
+            sortText = "0_" .. f.name,
+          })
+        end
+        -- Meta field __typename
+        add_item({
+          label = "__typename",
+          kind = vim.lsp.protocol.CompletionItemKind.Field,
+          detail = "String! (meta field)",
+          insertText = "__typename",
+          sortText = "9___typename",
+        })
+      else
+        -- Unresolved type: if at root level or query root, suggest queries
+        for _, q in ipairs(schema.queries or {}) do
+          local doc = (not is_nil(q.description) and type(q.description) == "string") and q.description or ""
+          add_item({
+            label = q.name,
+            kind = vim.lsp.protocol.CompletionItemKind.Function,
+            detail = q.return_type .. (q.formatted_args ~= "" and (" " .. q.formatted_args) or ""),
+            documentation = doc,
+            insertText = q.name,
+            sortText = "0_" .. q.name,
+          })
         end
       end
-
-      -- Also suggest queries / root operations
-      for _, q in ipairs(schema.queries or {}) do
-        local doc = (not is_nil(q.description) and type(q.description) == "string") and q.description or ""
-        add_item({
-          label = q.name,
-          kind = vim.lsp.protocol.CompletionItemKind.Function,
-          detail = q.return_type .. (q.formatted_args ~= "" and (" " .. q.formatted_args) or ""),
-          documentation = doc,
-          insertText = q.name,
-          sortText = "0_" .. q.name,
-        })
-      end
     else -- context == "root"
-      -- Suggest query, mutation keywords and operation names
       for _, kw in ipairs(GRAPHQL_KEYWORDS) do
         add_item(kw)
       end
@@ -220,7 +245,6 @@ function GqlCompletionSource:get_completions(ctx, callback)
       end
     end
   else
-    -- Fallback to keywords
     for _, kw in ipairs(GRAPHQL_KEYWORDS) do
       add_item(kw)
     end

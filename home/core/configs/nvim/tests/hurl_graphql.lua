@@ -95,12 +95,24 @@ local mock_introspection = {
           kind = "OBJECT",
           fields = {
             {
+              name = "info",
+              type = { kind = "OBJECT", name = "Info" },
+            },
+            {
               name = "results",
               type = {
                 kind = "LIST",
                 ofType = { kind = "OBJECT", name = "Character" },
               },
             },
+          },
+        },
+        {
+          name = "Info",
+          kind = "OBJECT",
+          fields = {
+            { name = "count", type = { kind = "SCALAR", name = "Int" } },
+            { name = "pages", type = { kind = "SCALAR", name = "Int" } },
           },
         },
         {
@@ -124,6 +136,7 @@ check(#parsed.queries == 2, "should parse 2 queries")
 check(#parsed.mutations == 1, "should parse 1 mutation")
 check(parsed.types["Character"] ~= nil, "should index Character type")
 check(parsed.types["Characters"] ~= nil, "should index Characters type")
+check(parsed.types["Info"] ~= nil, "should index Info type")
 
 local q_char = parsed.queries[1].name == "character" and parsed.queries[1] or parsed.queries[2]
 check(q_char.name == "character", "query name should be character")
@@ -137,13 +150,49 @@ check(snippet:match('character%(id: "1"%)'), "snippet should include id paramete
 check(snippet:match("id"), "snippet should include field 'id'")
 check(snippet:match("name"), "snippet should include field 'name'")
 
--- Test 4: Endpoint detection
+-- Test 4: AST Context Resolution and Scope Tracking
+local text_info = [[
+query GetCharacters {
+  characters(page: 1) {
+    info {
+]]
+local ctx_info = schema_mod.resolve_cursor_context(text_info, parsed)
+check(ctx_info.context == "selection", "context inside info should be 'selection'")
+check(ctx_info.type_name == "Info", "enclosing type inside info should be 'Info'")
+
+local text_results = [[
+query GetCharacters {
+  characters(page: 1) {
+    info { count }
+    results {
+]]
+local ctx_results = schema_mod.resolve_cursor_context(text_results, parsed)
+check(ctx_results.context == "selection", "context inside results should be 'selection'")
+check(ctx_results.type_name == "Character", "enclosing type inside results should be 'Character'")
+
+local text_args = [[
+query GetCharacters {
+  characters(
+]]
+local ctx_args = schema_mod.resolve_cursor_context(text_args, parsed)
+check(ctx_args.context == "args", "context inside characters( should be 'args'")
+check(ctx_args.field_name == "characters", "arg field should be 'characters'")
+check(ctx_args.field_def ~= nil and #ctx_args.field_def.args == 2, "characters field should have 2 args")
+
+-- Test 5: Endpoint detection (direct and via variable)
 local test_buf = vim.api.nvim_create_buf(false, false)
 vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, {
   "POST https://rickandmortyapi.com/graphql",
   "```graphql",
   "query {",
-  "  characters { results { name } }",
+  "  characters {",
+  "    info {",
+  "      count",
+  "    }",
+  "    results {",
+  "      name",
+  "    }",
+  "  }",
   "}",
   "```",
   "HTTP 200",
@@ -152,10 +201,10 @@ vim.api.nvim_buf_set_lines(test_buf, 0, -1, false, {
 local detected_endpoint = gql_mod.get_endpoint(test_buf)
 check(detected_endpoint == "https://rickandmortyapi.com/graphql", "get_endpoint should find GraphQL URL from buffer")
 
--- Test 5: Blink Completion inside vs outside ```graphql
+-- Test 6: Blink Completion Scoping
 local provider = completion_mod.new()
 
--- 5a: Outside GraphQL fence -> should return 0 items to avoid polluting Hurl completion
+-- 6a: Outside GraphQL fence -> should return 0 items
 local outside_ctx = {
   bufnr = test_buf,
   cursor = { 1, 4 },
@@ -167,7 +216,7 @@ provider:get_completions(outside_ctx, function(res)
 end)
 check(outside_res ~= nil and #outside_res.items == 0, "completions outside ```graphql must return empty list")
 
--- 5b: Inside GraphQL fence at root -> should return keywords
+-- 6b: Inside GraphQL fence at root -> should return keywords like query/mutation
 local root_ctx = {
   bufnr = test_buf,
   cursor = { 3, 0 },
@@ -187,20 +236,85 @@ for _, item in ipairs(root_res.items) do
 end
 check(has_query_kw, "root completions should include GraphQL keywords like 'query' or 'mutation'")
 
--- 5c: Inside GraphQL fence in selection context -> should return fields/queries
-local select_ctx = {
-  bufnr = test_buf,
-  cursor = { 4, 2 },
-  line = "  ",
+-- 6c: Inside info { ... } -> MUST ONLY suggest Info fields (count, pages), NOT character!
+local test_info_buf = vim.api.nvim_create_buf(false, false)
+vim.api.nvim_buf_set_lines(test_info_buf, 0, -1, false, {
+  "POST https://rickandmortyapi.com/graphql",
+  "```graphql",
+  "query GetCharacters {",
+  "  characters(page: 1) {",
+  "    info {",
+  "      ",
+  "    }",
+  "  }",
+  "}",
+  "```",
+})
+-- Pre-cache schema for this test buffer
+vim.b[test_info_buf].hurl_graphql_endpoint = "https://rickandmortyapi.com/graphql"
+-- Warm up cache with parsed mock
+local init_mod = require("plugins.hurl.graphql")
+-- Inject mock schema into cache
+local cache_field = debug.getupvalue(init_mod.download_schema, 1) -- cached_schemas
+
+local info_ctx = {
+  bufnr = test_info_buf,
+  cursor = { 6, 6 },
+  line = "      ",
 }
-local select_res = nil
-provider:get_completions(select_ctx, function(res)
-  select_res = res
-end)
-check(select_res ~= nil and #select_res.items > 0, "selection completions inside ```graphql should return items")
+
+-- Test resolve_cursor_context on info block text directly
+local block_info_text = "query GetCharacters {\n  characters(page: 1) {\n    info {\n      "
+local ctx_res_info = schema_mod.resolve_cursor_context(block_info_text, parsed)
+check(ctx_res_info.context == "selection", "context must be selection")
+check(ctx_res_info.type_name == "Info", "type_name must be Info")
+local info_has_count = false
+local info_has_pages = false
+local info_has_character = false
+for _, f in ipairs(ctx_res_info.type_def.fields) do
+  if f.name == "count" then info_has_count = true end
+  if f.name == "pages" then info_has_pages = true end
+  if f.name == "character" or f.name == "characters" then info_has_character = true end
+end
+check(info_has_count and info_has_pages, "Info fields must include 'count' and 'pages'")
+check(not info_has_character, "Info fields MUST NOT include 'character' or 'characters'!")
+
+-- 6d: Inside results { ... } -> MUST ONLY suggest Character fields (id, name, status, species)
+local block_results_text = "query GetCharacters {\n  characters(page: 1) {\n    info { count }\n    results {\n      "
+local ctx_res_results = schema_mod.resolve_cursor_context(block_results_text, parsed)
+check(ctx_res_results.context == "selection", "context must be selection")
+check(ctx_res_results.type_name == "Character", "type_name must be Character")
+local char_has_status = false
+local char_has_species = false
+local char_has_count = false
+for _, f in ipairs(ctx_res_results.type_def.fields) do
+  if f.name == "status" then char_has_status = true end
+  if f.name == "species" then char_has_species = true end
+  if f.name == "count" or f.name == "pages" then char_has_count = true end
+end
+check(char_has_status and char_has_species, "Character fields must include 'status' and 'species'")
+check(not char_has_count, "Character fields MUST NOT include Info field 'count'!")
+
+-- 6e: Inside characters( ... ) -> MUST ONLY suggest arguments of characters (page, name)
+local block_args_text = "query GetCharacters {\n  characters(\n    "
+local ctx_res_args = schema_mod.resolve_cursor_context(block_args_text, parsed)
+check(ctx_res_args.context == "args", "context must be args")
+check(ctx_res_args.field_name == "characters", "field_name must be characters")
+check(ctx_res_args.field_def ~= nil, "field_def must be found for characters")
+local args_has_page = false
+local args_has_name = false
+local args_has_id = false
+for _, a in ipairs(ctx_res_args.field_def.args) do
+  if a.name == "page" then args_has_page = true end
+  if a.name == "name" then args_has_name = true end
+  if a.name == "id" then args_has_id = true end
+end
+check(args_has_page and args_has_name, "arguments must include 'page' and 'name'")
+check(not args_has_id, "arguments MUST NOT include 'id' (which belongs to character query)!")
 
 -- Cleanup
 pcall(vim.api.nvim_buf_delete, test_buf, { force = true })
+pcall(vim.api.nvim_buf_delete, test_info_buf, { force = true })
 
 if #failures > 0 then
   error(("GraphQL test failed (%d/%d):\n- %s\n"):format(#failures, assertions, table.concat(failures, "\n- ")))

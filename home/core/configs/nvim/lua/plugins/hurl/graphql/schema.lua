@@ -202,4 +202,256 @@ function M.generate_snippet(item, schema)
   return table.concat(lines, "\n")
 end
 
+---Tokenize GraphQL query text into basic tokens.
+---@param text string
+---@return table[]
+function M.tokenize(text)
+  local tokens = {}
+  local len = #text
+  local i = 1
+
+  while i <= len do
+    local c = text:sub(i, i)
+
+    if c == "#" then
+      while i <= len and text:sub(i, i) ~= "\n" do
+        i = i + 1
+      end
+    elseif c == '"' then
+      if text:sub(i, i + 2) == '"""' then
+        i = i + 3
+        while i <= len and text:sub(i, i + 2) ~= '"""' do
+          if text:sub(i, i) == "\\" then
+            i = i + 2
+          else
+            i = i + 1
+          end
+        end
+        i = i + 3
+      else
+        i = i + 1
+        while i <= len and text:sub(i, i) ~= '"' do
+          if text:sub(i, i) == "\\" then
+            i = i + 2
+          else
+            i = i + 1
+          end
+        end
+        i = i + 1
+      end
+    elseif c:match("%s") or c == "," then
+      i = i + 1
+    elseif c == "{" or c == "}" or c == "(" or c == ")" or c == ":" or c == "@" or c == "!" then
+      tokens[#tokens + 1] = { kind = c, val = c }
+      i = i + 1
+    elseif c == "." and text:sub(i, i + 2) == "..." then
+      tokens[#tokens + 1] = { kind = "...", val = "..." }
+      i = i + 3
+    elseif c == "$" then
+      local start = i
+      i = i + 1
+      while i <= len and text:sub(i, i):match("[%w_]") do
+        i = i + 1
+      end
+      tokens[#tokens + 1] = { kind = "var", val = text:sub(start, i - 1) }
+    elseif c:match("[%a_]") then
+      local start = i
+      while i <= len and text:sub(i, i):match("[%w_]") do
+        i = i + 1
+      end
+      tokens[#tokens + 1] = { kind = "ident", val = text:sub(start, i - 1) }
+    elseif c:match("[%d%-]") then
+      local start = i
+      i = i + 1
+      while i <= len and text:sub(i, i):match("[%w_%.]") do
+        i = i + 1
+      end
+      tokens[#tokens + 1] = { kind = "number", val = text:sub(start, i - 1) }
+    else
+      i = i + 1
+    end
+  end
+
+  return tokens
+end
+
+---Resolve the GraphQL AST context and active type enclosing the cursor.
+---@param text_up_to_cursor string
+---@param schema? table
+---@return { context: "selection"|"args"|"root", type_name?: string, type_def?: table, field_name?: string, parent_type?: string, field_def?: table, input_type_name?: string, stack?: table[] }
+function M.resolve_cursor_context(text_up_to_cursor, schema)
+  local tokens = M.tokenize(text_up_to_cursor)
+
+  local default_query = "Query"
+  local default_mutation = "Mutation"
+  local default_subscription = "Subscription"
+
+  if schema and schema.raw then
+    if not is_nil(schema.raw.queryType) and type(schema.raw.queryType) == "table" and schema.raw.queryType.name then
+      default_query = schema.raw.queryType.name
+    end
+    if not is_nil(schema.raw.mutationType) and type(schema.raw.mutationType) == "table" and schema.raw.mutationType.name then
+      default_mutation = schema.raw.mutationType.name
+    end
+    if not is_nil(schema.raw.subscriptionType) and type(schema.raw.subscriptionType) == "table" and schema.raw.subscriptionType.name then
+      default_subscription = schema.raw.subscriptionType.name
+    end
+  end
+
+  local op_type = default_query
+  local stack = {}
+
+  local parens_depth = 0
+  local current_arg_field = nil
+  local current_arg_parent_type = nil
+  local current_arg_name = nil
+  local arg_input_type = nil
+
+  local last_ident = nil
+  local prev_ident = nil
+  local colon_seen = false
+  local on_seen = false
+  local fragment_type = nil
+
+  local function find_field_def(type_name, f_name)
+    if not schema or not schema.types or not type_name then return nil end
+    local t = schema.types[type_name]
+    if not t or is_nil(t.fields) or type(t.fields) ~= "table" then return nil end
+    for _, f in ipairs(t.fields) do
+      if f.name == f_name then
+        return f
+      end
+    end
+    return nil
+  end
+
+  for _, tok in ipairs(tokens) do
+    if tok.kind == "ident" then
+      if tok.val == "query" then
+        op_type = default_query
+      elseif tok.val == "mutation" then
+        op_type = default_mutation
+      elseif tok.val == "subscription" then
+        op_type = default_subscription
+      elseif tok.val == "on" then
+        on_seen = true
+      else
+        if on_seen then
+          fragment_type = tok.val
+          on_seen = false
+        elseif colon_seen then
+          if parens_depth > 0 then
+            current_arg_name = prev_ident
+          else
+            last_ident = tok.val
+          end
+          colon_seen = false
+        else
+          prev_ident = last_ident
+          last_ident = tok.val
+        end
+      end
+    elseif tok.kind == ":" then
+      colon_seen = true
+    elseif tok.kind == "(" then
+      parens_depth = parens_depth + 1
+      if parens_depth == 1 then
+        current_arg_field = last_ident
+        local parent = #stack > 0 and stack[#stack].type_name or op_type
+        current_arg_parent_type = parent
+      end
+    elseif tok.kind == ")" then
+      if parens_depth > 0 then
+        parens_depth = parens_depth - 1
+      end
+      if parens_depth == 0 then
+        last_ident = current_arg_field
+        current_arg_field = nil
+        current_arg_parent_type = nil
+        current_arg_name = nil
+        arg_input_type = nil
+      end
+    elseif tok.kind == "{" then
+      if parens_depth > 0 then
+        if current_arg_field and current_arg_parent_type and current_arg_name then
+          local f_def = find_field_def(current_arg_parent_type, current_arg_field)
+          if f_def and f_def.args then
+            for _, a in ipairs(f_def.args) do
+              if a.name == current_arg_name then
+                arg_input_type = M.unwrap_type_name(a.type)
+                break
+              end
+            end
+          end
+        end
+      else
+        if #stack == 0 then
+          stack[#stack + 1] = {
+            type_name = op_type,
+            field_name = op_type,
+          }
+        else
+          local parent_type = stack[#stack].type_name
+          local next_type = nil
+          if fragment_type then
+            next_type = fragment_type
+            fragment_type = nil
+          elseif last_ident then
+            local f_def = find_field_def(parent_type, last_ident)
+            if f_def then
+              next_type = M.unwrap_type_name(f_def.type)
+            end
+          end
+          stack[#stack + 1] = {
+            type_name = next_type or "Any",
+            field_name = last_ident,
+          }
+        end
+        last_ident = nil
+        prev_ident = nil
+      end
+    elseif tok.kind == "}" then
+      if parens_depth > 0 then
+        arg_input_type = nil
+      else
+        if #stack > 0 then
+          table.remove(stack)
+        end
+        last_ident = nil
+        prev_ident = nil
+      end
+    end
+  end
+
+  if parens_depth > 0 then
+    local field_def = nil
+    if current_arg_parent_type and current_arg_field then
+      field_def = find_field_def(current_arg_parent_type, current_arg_field)
+    end
+    return {
+      context = "args",
+      field_name = current_arg_field,
+      parent_type = current_arg_parent_type,
+      field_def = field_def,
+      input_type_name = arg_input_type,
+    }
+  elseif #stack > 0 then
+    local current_scope = stack[#stack]
+    local type_name = current_scope.type_name
+    local type_def = (schema and schema.types) and schema.types[type_name] or nil
+    return {
+      context = "selection",
+      type_name = type_name,
+      type_def = type_def,
+      field_name = current_scope.field_name,
+      stack = stack,
+    }
+  else
+    return {
+      context = "root",
+      op_type = op_type,
+    }
+  end
+end
+
 return M
