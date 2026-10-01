@@ -5,6 +5,12 @@ local M = {}
 
 local core_hover = require("core.hover")
 local is_nil = function(val) return val == nil or val == vim.NIL end
+local function safe_str(val)
+  if type(val) == "string" and val ~= "" then
+    return val
+  end
+  return nil
+end
 
 local HURL_DOCS = {
   sections = {
@@ -423,30 +429,34 @@ local function format_type_def_docs(type_def, schema)
   local kind_label = type_def.kind == "INPUT_OBJECT" and "Input Object" or (type_def.kind == "OBJECT" and "Object Type" or type_def.kind)
   lines[#lines + 1] = "*" .. kind_label .. "*"
 
-  if type_def.description and type_def.description ~= "" then
+  local type_desc = safe_str(type_def.description)
+  if type_desc then
     lines[#lines + 1] = ""
-    lines[#lines + 1] = type_def.description
+    lines[#lines + 1] = type_desc
   end
 
   if type_def.kind == "INPUT_OBJECT" and type_def.inputFields and #type_def.inputFields > 0 then
     lines[#lines + 1] = ""
     lines[#lines + 1] = "#### Input Fields:"
     for _, inf in ipairs(type_def.inputFields) do
-      local desc = (inf.description and inf.description ~= "") and (" — " .. inf.description) or ""
+      local inf_desc = safe_str(inf.description)
+      local desc = inf_desc and (" — " .. inf_desc) or ""
       lines[#lines + 1] = "- `" .. inf.name .. "`: `" .. schema_mod.format_type(inf.type) .. "`" .. desc
     end
   elseif type_def.kind == "OBJECT" and type_def.fields and #type_def.fields > 0 then
     lines[#lines + 1] = ""
     lines[#lines + 1] = "#### Fields:"
     for _, f in ipairs(type_def.fields) do
-      local desc = (f.description and f.description ~= "") and (" — " .. f.description) or ""
+      local f_desc = safe_str(f.description)
+      local desc = f_desc and (" — " .. f_desc) or ""
       lines[#lines + 1] = "- `" .. f.name .. "`: `" .. schema_mod.format_type(f.type) .. "`" .. desc
     end
   elseif type_def.kind == "ENUM" and type_def.enumValues and #type_def.enumValues > 0 then
     lines[#lines + 1] = ""
     lines[#lines + 1] = "#### Enum Values:"
     for _, ev in ipairs(type_def.enumValues) do
-      local desc = (ev.description and ev.description ~= "") and (" — " .. ev.description) or ""
+      local ev_desc = safe_str(ev.description)
+      local desc = ev_desc and (" — " .. ev_desc) or ""
       lines[#lines + 1] = "- `" .. ev.name .. "`" .. desc
     end
   end
@@ -525,23 +535,66 @@ function M.resolve_graphql_hover(bufnr, schema, block_lines, cursor_row_in_block
 
   -- 2. Inside variables { ... } block
   if ctx.context == "variables" then
-    -- Cursor on input field
+    local cur_block_line = block_lines[cursor_row_in_block] or ""
+    local colon_idx = cur_block_line:find(":")
+    local line_field_key = nil
+    if colon_idx and cursor_col >= colon_idx then
+      line_field_key = cur_block_line:sub(1, colon_idx - 1):match('["\']?([%w_]+)["\']?%s*$')
+    end
+
+    -- Check if cursor is on operation variable key (e.g. "input")
+    if op_variables[sym_name] or (sym_name == ctx.active_var_name and not line_field_key) then
+      local var_key = op_variables[sym_name] and sym_name or ctx.active_var_name
+      local var_info = op_variables[var_key]
+      if var_info then
+        local type_name = var_info.raw_type or var_info.type_name or "Any"
+        local lines = {}
+        lines[#lines + 1] = "# `$" .. var_key .. ": " .. type_name .. "`"
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = "*GraphQL Operation Variable*"
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = "**Type**: `" .. type_name .. "`"
+
+        local core_type = type_name:gsub("[!%[%]]", "")
+        local t = schema.types and schema.types[core_type]
+        if t then
+          lines[#lines + 1] = ""
+          lines[#lines + 1] = "### Type Definition (`" .. core_type .. "`)"
+          local type_lines = format_type_def_docs(t, schema)
+          for _, tl in ipairs(type_lines) do lines[#lines + 1] = tl end
+        end
+        return lines
+      end
+    end
+
+    -- Cursor on input field (key or value position)
     local raw_type_name = ctx.active_input_type
     local active_type_name = raw_type_name and raw_type_name:gsub("[!%[%]]", "")
     local t = active_type_name and schema.types and schema.types[active_type_name]
     if t and t.inputFields then
+      local target_name = sym_name
+      if line_field_key then
+        target_name = line_field_key
+      elseif ctx.active_field_name and (ctx.is_value_pos or not t.inputFields[sym_name]) then
+        target_name = ctx.active_field_name
+      end
       for _, inf in ipairs(t.inputFields) do
-        if inf.name == sym_name then
+        if inf.name == sym_name or inf.name == target_name then
           local lines = {}
           lines[#lines + 1] = "# `" .. active_type_name .. "." .. inf.name .. ": " .. schema_mod.format_type(inf.type) .. "`"
           lines[#lines + 1] = ""
           lines[#lines + 1] = "*Input Field* on `" .. active_type_name .. "`"
-          if inf.description and inf.description ~= "" then
+          local inf_desc = safe_str(inf.description)
+          if inf_desc then
             lines[#lines + 1] = ""
-            lines[#lines + 1] = inf.description
+            lines[#lines + 1] = inf_desc
           end
+          lines[#lines + 1] = ""
+          lines[#lines + 1] = "**Type**: `" .. schema_mod.format_type(inf.type) .. "`"
+
+
           local core_in_type = schema_mod.unwrap_type_name(inf.type)
-          local in_def = schema.types[core_in_type]
+          local in_def = schema.types and schema.types[core_in_type]
           if in_def and in_def.kind == "INPUT_OBJECT" then
             lines[#lines + 1] = ""
             lines[#lines + 1] = "### Type Definition (`" .. core_in_type .. "`)"
@@ -564,9 +617,10 @@ function M.resolve_graphql_hover(bufnr, schema, block_lines, cursor_row_in_block
           lines[#lines + 1] = ""
           lines[#lines + 1] = "*Argument* on `" .. (ctx.field_name or "field") .. "`"
           lines[#lines + 1] = "**Type**: `" .. schema_mod.format_type(a.type) .. "`"
-          if a.description and a.description ~= "" then
+          local a_desc = safe_str(a.description)
+          if a_desc then
             lines[#lines + 1] = ""
-            lines[#lines + 1] = a.description
+            lines[#lines + 1] = a_desc
           end
           local core_arg_type = schema_mod.unwrap_type_name(a.type)
           local arg_t = schema.types and schema.types[core_arg_type]
@@ -590,15 +644,16 @@ function M.resolve_graphql_hover(bufnr, schema, block_lines, cursor_row_in_block
         lines[#lines + 1] = "# `query " .. q.name .. (q.formatted_args ~= "" and q.formatted_args or "") .. ": " .. q.return_type .. "`"
         lines[#lines + 1] = ""
         lines[#lines + 1] = "*GraphQL Query*"
-        if q.description and q.description ~= "" then
+        local q_desc = safe_str(q.description)
+        if q_desc then
           lines[#lines + 1] = ""
-          lines[#lines + 1] = q.description
+          lines[#lines + 1] = q_desc
         end
         if q.args and #q.args > 0 then
           lines[#lines + 1] = ""
           lines[#lines + 1] = "### Arguments:"
           for _, a in ipairs(q.args) do
-            local desc = (a.description and a.description ~= "") and (" — " .. a.description) or ""
+            local desc = safe_str(a.description) and (" — " .. safe_str(a.description)) or ""
             lines[#lines + 1] = "- `" .. a.name .. "`: `" .. schema_mod.format_type(a.type) .. "`" .. desc
           end
         end
@@ -616,15 +671,16 @@ function M.resolve_graphql_hover(bufnr, schema, block_lines, cursor_row_in_block
         lines[#lines + 1] = "# `mutation " .. m.name .. (m.formatted_args ~= "" and m.formatted_args or "") .. ": " .. m.return_type .. "`"
         lines[#lines + 1] = ""
         lines[#lines + 1] = "*GraphQL Mutation*"
-        if m.description and m.description ~= "" then
+        local m_desc = safe_str(m.description)
+        if m_desc then
           lines[#lines + 1] = ""
-          lines[#lines + 1] = m.description
+          lines[#lines + 1] = m_desc
         end
         if m.args and #m.args > 0 then
           lines[#lines + 1] = ""
           lines[#lines + 1] = "### Arguments:"
           for _, a in ipairs(m.args) do
-            local desc = (a.description and a.description ~= "") and (" — " .. a.description) or ""
+            local desc = safe_str(a.description) and (" — " .. safe_str(a.description)) or ""
             lines[#lines + 1] = "- `" .. a.name .. "`: `" .. schema_mod.format_type(a.type) .. "`" .. desc
           end
         end
@@ -643,9 +699,10 @@ function M.resolve_graphql_hover(bufnr, schema, block_lines, cursor_row_in_block
         lines[#lines + 1] = "# `" .. ctx.type_name .. "." .. f.name .. ": " .. schema_mod.format_type(f.type) .. "`"
         lines[#lines + 1] = ""
         lines[#lines + 1] = "*Field* on `" .. ctx.type_name .. "`"
-        if f.description and f.description ~= "" then
+        local f_desc = safe_str(f.description)
+        if f_desc then
           lines[#lines + 1] = ""
-          lines[#lines + 1] = f.description
+          lines[#lines + 1] = f_desc
         end
         lines[#lines + 1] = ""
         lines[#lines + 1] = "**Type**: `" .. schema_mod.format_type(f.type) .. "`"
@@ -757,8 +814,17 @@ function M.show_hover(bufnr, win)
 
   -- 2. Inside GraphQL code block
   if in_gql then
-    local gql = require("plugins.hurl.graphql")
     local cursor_row_in_block = row - block_start
+
+    -- Immediately handle GraphQL keywords without waiting for schema download
+    if GQL_KEYWORDS[symbol.name] then
+      local kw_lines = M.resolve_graphql_hover(bufnr, nil, block_lines, cursor_row_in_block, col, symbol)
+      if kw_lines then
+        return open_popup(kw_lines, "GraphQL Keyword")
+      end
+    end
+
+    local gql = require("plugins.hurl.graphql")
 
     -- Check if schema is immediately available in cache or fetch it
     gql.get_schema(bufnr, function(schema, ep)

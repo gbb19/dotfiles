@@ -516,6 +516,40 @@ check(has_vval_empty_str, 'variables string value must suggest \'""\'')
 check(has_vval_template, 'variables value must suggest \'{{...}}\'')
 pcall(vim.api.nvim_buf_delete, test_vval_buf, { force = true })
 
+-- 6n: Multi-request dynamic endpoint resolution
+local test_multi_buf = vim.api.nvim_create_buf(false, false)
+vim.bo[test_multi_buf].filetype = "hurl"
+vim.api.nvim_buf_set_lines(test_multi_buf, 0, -1, false, {
+  "POST https://api1.example.com/graphql",
+  "```graphql",
+  "query GetUsers { users { id } }",
+  "```",
+  "HTTP 200",
+  "",
+  "POST https://api2.example.com/graphql",
+  "```graphql",
+  "mutation AddPost { addPost { id } }",
+  "```",
+  "HTTP 200",
+})
+local cur_win = vim.api.nvim_get_current_win()
+local old_buf = vim.api.nvim_win_get_buf(cur_win)
+vim.api.nvim_win_set_buf(cur_win, test_multi_buf)
+
+-- When cursor is at line 3 (entry 1)
+vim.api.nvim_win_set_cursor(cur_win, { 3, 0 })
+local ep1 = gql_mod.get_endpoint(test_multi_buf)
+check(ep1 == "https://api1.example.com/graphql", "get_endpoint should resolve first entry endpoint when cursor is in entry 1")
+
+-- When cursor is at line 9 (entry 2)
+vim.api.nvim_win_set_cursor(cur_win, { 9, 0 })
+local ep2 = gql_mod.get_endpoint(test_multi_buf)
+check(ep2 == "https://api2.example.com/graphql", "get_endpoint should resolve second entry endpoint when cursor is in entry 2")
+
+vim.api.nvim_win_set_buf(cur_win, old_buf)
+pcall(vim.api.nvim_buf_delete, test_multi_buf, { force = true })
+
+
 -- Cleanup
 pcall(vim.api.nvim_buf_delete, test_buf, { force = true })
 pcall(vim.api.nvim_buf_delete, test_info_buf, { force = true })

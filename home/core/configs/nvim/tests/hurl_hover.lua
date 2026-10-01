@@ -224,6 +224,37 @@ local query_doc = hover_mod.resolve_graphql_hover(var_buf, schema, gql_block_lin
 check(query_doc ~= nil, "Query post hover should return doc")
 check(table.concat(query_doc, "\n"):find("query post") ~= nil, "Query post doc should show query post signature")
 
+-- Test 3i: Value position hover in variables block (e.g. on string value "Hello World")
+local var_val_doc = hover_mod.resolve_graphql_hover(var_buf, schema, gql_block_lines, 11, 16, { kind = "string", name = "Hello World" })
+check(var_val_doc ~= nil, 'Variables block value hover should return doc')
+local var_val_text = table.concat(var_val_doc, "\n")
+check(var_val_text:find("CreatePostInput.title: String!") ~= nil, 'Value position doc should resolve to enclosing field CreatePostInput.title')
+
+-- Test 3j: variables keyword hover
+local var_kw_doc = hover_mod.resolve_graphql_hover(var_buf, nil, gql_block_lines, 9, 2, { kind = "word", name = "variables" })
+check(var_kw_doc ~= nil, 'Keyword "variables" hover should return doc')
+local var_kw_text = table.concat(var_kw_doc, "\n")
+check(var_kw_text:find("Hurl native variables block") ~= nil, '"variables" keyword should document Hurl native variables block')
+
+-- Test 3k: vim.NIL userdata descriptions should not cause concatenation error
+local schema_with_userdata = {
+  types = {
+    CreatePostInput = {
+      name = "CreatePostInput",
+      kind = "INPUT_OBJECT",
+      description = vim.NIL,
+      inputFields = {
+        { name = "title", description = vim.NIL, type = { kind = "NON_NULL", ofType = { kind = "SCALAR", name = "String" } } },
+        { name = "body", description = vim.NIL, type = { kind = "SCALAR", name = "String" } },
+      },
+    },
+  },
+}
+local nil_desc_doc = hover_mod.resolve_graphql_hover(var_buf, schema_with_userdata, gql_block_lines, 11, 6, { kind = "string", name = "title" })
+check(nil_desc_doc ~= nil, "resolve_graphql_hover should handle vim.NIL descriptions safely")
+check(table.concat(nil_desc_doc, "\n"):find("CreatePostInput.title: String!") ~= nil, "Doc should still render type without description")
+
+
 -- =========================================================================
 -- 4. Hurl Native Documentation Tests (Sections, Predicates, Methods)
 -- =========================================================================

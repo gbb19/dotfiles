@@ -162,12 +162,11 @@ function M.get_endpoint(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
   if not vim.api.nvim_buf_is_valid(bufnr) then return nil end
 
-  -- 1. Explicit buffer assignment
-  if vim.b[bufnr].hurl_graphql_endpoint and vim.b[bufnr].hurl_graphql_endpoint ~= "" then
-    return vim.b[bufnr].hurl_graphql_endpoint
+  -- 1. Explicit manual buffer override
+  if vim.b[bufnr].hurl_graphql_manual_endpoint and vim.b[bufnr].hurl_graphql_manual_endpoint ~= "" then
+    return vim.b[bufnr].hurl_graphql_manual_endpoint
   end
 
-  -- 2. Search buffer around cursor or entire buffer for URL matching graphql
   local cursor_line = 1
   local ok_win, win = pcall(vim.api.nvim_get_current_win)
   if ok_win and vim.api.nvim_win_is_valid(win) then
@@ -176,9 +175,19 @@ function M.get_endpoint(bufnr)
 
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
 
-  -- Check lines nearest to cursor first
+  -- 2. First look backwards from cursor to find the enclosing entry's request URL
+  for idx = cursor_line, 1, -1 do
+    local line = lines[idx]
+    if line:match("^%s*[A-Z]+%s+https?://") or line:match("^%s*[A-Z]+%s+{{") then
+      local url = extract_url_from_line(bufnr, line)
+      if url then
+        return url
+      end
+    end
+  end
+
+  -- 3. Search buffer outward from cursor for URL matching graphql
   local check_order = {}
-  check_order[#check_order + 1] = cursor_line
   for offset = 1, math.max(cursor_line, #lines - cursor_line) do
     if cursor_line - offset >= 1 then check_order[#check_order + 1] = cursor_line - offset end
     if cursor_line + offset <= #lines then check_order[#check_order + 1] = cursor_line + offset end
@@ -189,17 +198,15 @@ function M.get_endpoint(bufnr)
     if line then
       local url = extract_url_from_line(bufnr, line)
       if url and (url:match("/graphql") or url:match("graphql") or line:match("graphql")) then
-        vim.b[bufnr].hurl_graphql_endpoint = url
         return url
       end
     end
   end
 
-  -- Fallback: any HTTP request URL in buffer
+  -- 4. Fallback: any HTTP request URL in buffer
   for _, line in ipairs(lines) do
     local url = extract_url_from_line(bufnr, line)
     if url then
-      vim.b[bufnr].hurl_graphql_endpoint = url
       return url
     end
   end
