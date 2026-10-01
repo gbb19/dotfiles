@@ -104,7 +104,30 @@ check(#standalone_flags == 2, "disabled inheritance should produce only 1 flag p
 check(standalone_flags[2] == vim.fs.normalize(auth_local), "disabled inheritance should use only selected file")
 vim.g.HurlInheritParentEnv = nil
 
-pcall(vim.api.nvim_buf_delete, sub_buf, { force = true })
+-- Test 7: Non-git workspace upward environment discovery
+local nongit_dir = vim.fn.tempname()
+local nongit_api = vim.fs.joinpath(nongit_dir, "api")
+vim.fn.mkdir(nongit_api, "p")
+local nongit_hurl = vim.fs.joinpath(nongit_api, "http.hurl")
+vim.fn.writefile({ "GET {{base_url}}" }, nongit_hurl)
+local nongit_env = vim.fs.joinpath(nongit_dir, ".env.test")
+vim.fn.writefile({ "base_url=https://httpbin.org/get" }, nongit_env)
+
+local nongit_buf = vim.api.nvim_create_buf(false, false)
+vim.api.nvim_buf_set_name(nongit_buf, nongit_hurl)
+
+local nongit_root = env_mod.project_root(nongit_buf)
+check(nongit_root == vim.fs.normalize(nongit_dir), "project_root should find highest ancestor containing .env without .git")
+
+local nongit_discovered = env_mod.discover_envs(nongit_root, nongit_buf)
+check(nongit_discovered["test"] ~= nil, "discover_envs should find .env.test in ancestor without .git")
+check(env_mod.get(nongit_buf) == "test", "active environment should be detected as test")
+
+local nongit_flags = env_mod.flags(nongit_buf)
+check(#nongit_flags == 2 and nongit_flags[2] == vim.fs.normalize(nongit_env), "flags should point to ancestor .env.test")
+
+pcall(vim.api.nvim_buf_delete, nongit_buf, { force = true })
+pcall(vim.fn.delete, nongit_dir, "rf")
 
 -- Cleanup
 pcall(vim.fn.delete, temp_dir, "rf")

@@ -18,15 +18,130 @@ local function source_path(bufnr)
   return normalize(name)
 end
 
+local PROJECT_MARKERS = {
+  "package.json",
+  "Cargo.toml",
+  "go.mod",
+  "pyproject.toml",
+  "pom.xml",
+  "build.gradle",
+  "deno.json",
+  "flake.nix",
+  "Makefile",
+}
+
+local function is_ancestor(parent, child)
+  if not parent or not child then return false end
+  parent = normalize(parent)
+  child = normalize(child)
+  if not parent or not child or parent == child then return false end
+  if not parent:match("/$") then parent = parent .. "/" end
+  return child:sub(1, #parent) == parent
+end
+
+local function is_ancestor_or_same(parent, child)
+  if not parent or not child then return false end
+  parent = normalize(parent)
+  child = normalize(child)
+  if parent == child then return true end
+  return is_ancestor(parent, child)
+end
+
+local function has_env_files(dir)
+  if not dir or vim.fn.isdirectory(dir) ~= 1 then return false end
+  for name, fs_type in vim.fs.dir(dir) do
+    if fs_type == "file" or fs_type == "link" then
+      if name:match("^%.env") or name:match("%.env$") or name == "vars.env" or name:match("%.properties$") then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+local function is_valid_git_root(dir)
+  if not dir or dir == "" or dir == "/" or dir == "/tmp" then return false end
+  local git_path = vim.fs.joinpath(dir, ".git")
+  local stat = vim.uv.fs_stat(git_path)
+  if not stat then return false end
+  return true
+end
+
+local function find_git_root(start_dir)
+  local curr = normalize(start_dir)
+  local home = normalize(vim.env.HOME)
+  while curr and curr ~= "" and curr ~= "/" and curr ~= "/tmp" do
+    if is_valid_git_root(curr) then
+      return curr
+    end
+    if curr == home then break end
+    local parent = vim.fs.dirname(curr)
+    if not parent or parent == curr then break end
+    curr = parent
+  end
+  return nil
+end
+
 ---@param bufnr? integer
 ---@return string
 function M.project_root(bufnr)
   local path = source_path(bufnr or vim.api.nvim_get_current_buf())
-  if not path then return normalize(vim.fn.getcwd()) or "." end
+  local home = normalize(vim.env.HOME)
+  local ok_tabs, tabs = pcall(require, "core.workspace_tabs")
+  local ws_root = ok_tabs and (tabs.buffer_root(bufnr) or tabs.root())
+  ws_root = ws_root and normalize(ws_root)
+  local cwd = normalize(vim.fn.getcwd())
+
+  if not path then
+    if ws_root and ws_root ~= home and ws_root ~= "/" then
+      return ws_root
+    end
+    return cwd or "."
+  end
+
   local directory = vim.fs.dirname(path)
-  local git_root = vim.fs.root(directory, ".git")
-  if git_root then return normalize(git_root) end
-  return normalize(directory)
+
+  -- 1. Git repository boundary takes precedence (excluding system /tmp or root /)
+  local git_root = find_git_root(directory)
+  if git_root then
+    return normalize(git_root)
+  end
+
+  -- 2. Project marker boundary
+  local marker_root = vim.fs.root(directory, PROJECT_MARKERS)
+  if marker_root then
+    return normalize(marker_root)
+  end
+
+  -- 3. Non-git workspace / cwd candidate
+  local candidate = normalize(directory)
+  if ws_root and ws_root ~= home and ws_root ~= "/" and is_ancestor_or_same(ws_root, candidate) then
+    candidate = ws_root
+  end
+
+  if cwd and cwd ~= home and cwd ~= "/" and is_ancestor_or_same(cwd, candidate) then
+    if is_ancestor(cwd, candidate) then
+      candidate = cwd
+    end
+  end
+
+  -- 4. Walk upward to find the highest ancestor directory containing .env files (bounded by home and root)
+  local curr = directory
+  local highest_env = nil
+  while curr and curr ~= "" and curr ~= home and curr ~= "/" do
+    if has_env_files(curr) then
+      highest_env = curr
+    end
+    local parent = vim.fs.dirname(curr)
+    if not parent or parent == curr then break end
+    curr = parent
+  end
+
+  if highest_env and (is_ancestor(highest_env, candidate) or highest_env == candidate) then
+    candidate = highest_env
+  end
+
+  return candidate
 end
 
 local function persisted()
