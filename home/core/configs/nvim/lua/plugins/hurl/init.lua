@@ -18,6 +18,10 @@ return setmetatable(M, {
       return require("plugins.hurl.results")
     elseif key == "statusline" then
       return require("plugins.hurl.statusline")
+    elseif key == "hover" then
+      return require("plugins.hurl.hover")
+    elseif key == "graphql" then
+      return require("plugins.hurl.graphql")
     end
   end,
 })

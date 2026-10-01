@@ -433,6 +433,7 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
   -- Operation variables declared in query/mutation ($var: Type)
   local op_variables = {}
   local current_var_name = nil
+  local last_op_var = nil
 
   -- Hurl GraphQL variables { ... } block tracking
   local in_variables = false
@@ -479,10 +480,11 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
         end
 
         if #stack == 0 and parens_depth > 0 and current_var_name then
-          op_variables[current_var_name] = {
+          last_op_var = {
             name = current_var_name,
             type_name = tok.val,
           }
+          op_variables[current_var_name] = last_op_var
           current_var_name = nil
         elseif parens_depth > 0 then
           if #input_type_stack > 0 then
@@ -542,6 +544,11 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
       elseif parens_depth > 0 then
         in_value = false
       end
+    elseif tok.kind == "!" then
+      if last_op_var and #stack == 0 and parens_depth > 0 then
+        last_op_var.is_non_null = true
+        last_op_var.raw_type = last_op_var.type_name .. "!"
+      end
     elseif tok.kind == "(" then
       if not in_variables then
         parens_depth = parens_depth + 1
@@ -568,6 +575,7 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
           in_value = false
         end
         current_var_name = nil
+        last_op_var = nil
       end
     elseif tok.kind == "{" then
       if last_ident == "variables" and #stack == 0 then
@@ -750,6 +758,7 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
       input_field_name = current_input_field,
       input_field_def = active_input_field_def,
       is_value_pos = in_value,
+      op_variables = op_variables,
     }
   elseif #stack > 0 then
     local current_scope = stack[#stack]
@@ -761,11 +770,13 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
       type_def = type_def,
       field_name = current_scope.field_name,
       stack = stack,
+      op_variables = op_variables,
     }
   else
     return {
       context = "root",
       op_type = op_type,
+      op_variables = op_variables,
     }
   end
 end

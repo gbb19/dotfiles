@@ -66,6 +66,9 @@ function M.setup_buffer(bufnr)
   vim.keymap.set("n", "<leader>hg", function() require("plugins.hurl.graphql").interactive_download(bufnr) end, vim.tbl_extend("force", opts, { desc = "Hurl: Download GraphQL Schema" }))
   vim.keymap.set("n", "<leader>hs", function() require("plugins.hurl.graphql.picker").open(bufnr) end, vim.tbl_extend("force", opts, { desc = "Hurl: Search GraphQL Operations" }))
 
+  -- Hover documentation on K
+  vim.keymap.set("n", "K", function() require("plugins.hurl.hover").show_hover(bufnr) end, vim.tbl_extend("force", opts, { desc = "Hurl: Hover Documentation" }))
+
   -- Navigation between request entries
   vim.keymap.set("n", "]r", function() jump_entry(bufnr, 1) end, vim.tbl_extend("force", opts, { desc = "Hurl: Next Request Entry" }))
   vim.keymap.set("n", "[r", function() jump_entry(bufnr, -1) end, vim.tbl_extend("force", opts, { desc = "Hurl: Previous Request Entry" }))
@@ -73,6 +76,7 @@ end
 
 function M.setup()
   -- User commands
+  vim.api.nvim_create_user_command("HurlHover", function() require("plugins.hurl.hover").show_hover() end, { desc = "Show Hurl / GraphQL hover documentation" })
   vim.api.nvim_create_user_command("HurlRun", function() require("plugins.hurl.runner").run_entry() end, { desc = "Run Hurl entry under cursor" })
   vim.api.nvim_create_user_command("HurlRunAll", function() require("plugins.hurl.runner").run_file() end, { desc = "Run all Hurl entries in buffer" })
   vim.api.nvim_create_user_command("HurlTest", function() require("plugins.hurl.runner").run_test() end, { desc = "Run Hurl in test mode" })
