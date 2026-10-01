@@ -28,9 +28,14 @@ check(vim.api.nvim_buf_is_valid(entry1.bufnr), "result buffer should be valid")
 check(vim.bo[entry1.bufnr].filetype == "hurl_result", "filetype should be hurl_result")
 check(vim.api.nvim_buf_get_name(entry1.bufnr):find("hurl%-result://", 1) ~= nil, "buffer name should follow hurl-result scheme")
 
--- Test 2: Views
+-- Test 2: Views and Formatting
 local lines_all = vim.api.nvim_buf_get_lines(entry1.bufnr, 0, -1, false)
 check(#lines_all > 0, "result buffer should have content")
+check(#entry1.body >= 3, "minified JSON should be formatted with indentation across multiple lines")
+
+-- Test 2b: Highlight and view switching
+local lines_body = entry1.body
+check(lines_body[1]:match("^{"), "first line of body should be opening brace")
 
 -- Test 3: Second entry and cycling
 local entry2 = results.display({

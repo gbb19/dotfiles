@@ -121,6 +121,92 @@ function M.ensure_editor_window()
   return editor_win
 end
 
+local function format_json_if_possible(raw_text)
+  if not raw_text or raw_text == "" then return raw_text end
+  local trimmed = vim.trim(raw_text)
+  if not ((trimmed:sub(1, 1) == "{" and trimmed:sub(-1) == "}")
+      or (trimmed:sub(1, 1) == "[" and trimmed:sub(-1) == "]"))
+  then
+    return raw_text
+  end
+
+  if vim.fn.executable("jq") == 1 then
+    local out = vim.fn.system({ "jq", "." }, raw_text)
+    if vim.v.shell_error == 0 and out and out ~= "" then
+      return out
+    end
+  end
+
+  return raw_text
+end
+
+---Apply syntax and Treesitter highlights to the result buffer.
+---@param entry HurlResultEntry
+---@param view "all"|"body"|"headers"|"stats"
+local function apply_highlighting(entry, view)
+  local bufnr = entry.bufnr
+  if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return end
+
+  -- Determine content type if present
+  local content_type = ""
+  for _, h in ipairs(entry.headers or {}) do
+    local match = h:match("^[cC]ontent%-[tT]ype:%s*(.*)")
+    if match then
+      content_type = match:lower()
+      break
+    end
+  end
+
+  if view == "body" then
+    -- In body-only view, enable native Tree-sitter parser if supported
+    local lang = nil
+    local raw = entry.raw_stdout or ""
+    if content_type:match("json") or raw:match("^%s*[%[{]") then
+      lang = "json"
+    elseif content_type:match("html") or raw:match("^%s*<!DOCTYPE%s+html") or raw:match("^%s*<html") then
+      lang = "html"
+    elseif content_type:match("xml") or raw:match("^%s*<%?xml") then
+      lang = "xml"
+    end
+
+    if lang then
+      local ok = pcall(vim.treesitter.start, bufnr, lang)
+      if ok then return end
+    end
+  end
+
+  -- In "all", "headers", "stats", or fallback body: stop treesitter and apply syntax rules
+  pcall(vim.treesitter.stop, bufnr)
+  vim.api.nvim_buf_call(bufnr, function()
+    vim.cmd([[
+      syntax clear
+      syntax match HurlSection "^=== .* ===$"
+      syntax match HurlStatus2xx "^HTTP\/[12]\(\.[0-9]\)\? 2[0-9][0-9].*"
+      syntax match HurlStatus3xx "^HTTP\/[12]\(\.[0-9]\)\? 3[0-9][0-9].*"
+      syntax match HurlStatus4xx "^HTTP\/[12]\(\.[0-9]\)\? 4[0-9][0-9].*"
+      syntax match HurlStatus5xx "^HTTP\/[12]\(\.[0-9]\)\? 5[0-9][0-9].*"
+      syntax match HurlHeaderKey "^[a-zA-Z0-9_-]\+\ze:"
+      syntax match HurlSummaryKey "^\(Status\|Duration\|Exit Code\)\s*\ze:"
+      syntax match HurlJsonKey '"\zs[^"\r\n]\+\ze"\s*:'
+      syntax match HurlKeyword "\<\(true\|false\|null\)\>"
+      syntax match HurlNumber "\<[0-9]\+\(\.[0-9]\+\)\?\(ms\)\?\>"
+      syntax match HurlString '"[^"\r\n]*"'
+
+      highlight default link HurlSection Title
+      highlight default link HurlStatus2xx DiagnosticOk
+      highlight default link HurlStatus3xx DiagnosticInfo
+      highlight default link HurlStatus4xx DiagnosticWarn
+      highlight default link HurlStatus5xx DiagnosticError
+      highlight default link HurlHeaderKey Keyword
+      highlight default link HurlSummaryKey Special
+      highlight default link HurlJsonKey Identifier
+      highlight default link HurlKeyword Boolean
+      highlight default link HurlNumber Number
+      highlight default link HurlString String
+    ]])
+  end)
+end
+
 ---Parse raw hurl output into headers, body, and stats sections.
 ---@param stdout string
 ---@param stderr string
@@ -132,7 +218,11 @@ local function parse_output(stdout, stderr, exit_code, duration_ms)
   local body = {}
   local stats = {}
 
-  local stdout_lines = vim.split(stdout or "", "\n", { plain = true })
+  local formatted_stdout = format_json_if_possible(stdout)
+  local stdout_lines = vim.split(formatted_stdout or "", "\n", { plain = true })
+  if #stdout_lines > 1 and stdout_lines[#stdout_lines] == "" then
+    table.remove(stdout_lines, #stdout_lines)
+  end
   local stderr_lines = vim.split(stderr or "", "\n", { plain = true })
 
   -- Check if stderr has HTTP response headers (when run with -v/--verbose)
@@ -191,6 +281,7 @@ local function render(entry, view)
   vim.bo[entry.bufnr].modifiable = true
   vim.api.nvim_buf_set_lines(entry.bufnr, 0, -1, false, lines)
   vim.bo[entry.bufnr].modifiable = false
+  apply_highlighting(entry, view)
 end
 
 ---Setup keymaps and buffer options for a result buffer.
