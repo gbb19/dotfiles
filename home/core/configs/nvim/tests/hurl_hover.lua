@@ -254,6 +254,28 @@ local nil_desc_doc = hover_mod.resolve_graphql_hover(var_buf, schema_with_userda
 check(nil_desc_doc ~= nil, "resolve_graphql_hover should handle vim.NIL descriptions safely")
 check(table.concat(nil_desc_doc, "\n"):find("CreatePostInput.title: String!") ~= nil, "Doc should still render type without description")
 
+-- Test 3l: Operation name hover (DoCreatePost)
+local op_name_doc = hover_mod.resolve_graphql_hover(var_buf, schema, gql_block_lines, 1, 12, { kind = "word", name = "DoCreatePost" })
+check(op_name_doc ~= nil, "Operation name DoCreatePost hover should return doc")
+local op_name_text = table.concat(op_name_doc, "\n")
+check(op_name_text:find("mutation DoCreatePost") ~= nil, "Op doc should have signature mutation DoCreatePost")
+check(op_name_text:find("$input", 1, true) ~= nil and op_name_text:find("CreatePostInput!", 1, true) ~= nil, "Op doc should list declared variable $input")
+
+-- Test 3m: Argument hover on mutation field (input)
+local arg_doc = hover_mod.resolve_graphql_hover(var_buf, schema, gql_block_lines, 2, 14, { kind = "word", name = "input" })
+check(arg_doc ~= nil, "Argument 'input' hover should return doc")
+local arg_text = table.concat(arg_doc, "\n")
+check(arg_text:find("Argument.*on.*createPost") ~= nil, "Arg doc should specify Argument on createPost")
+check(arg_text:find("CreatePostInput!", 1, true) ~= nil, "Arg doc should show type CreatePostInput!")
+
+-- Test 3n: Mutation return type fields summary
+local fresh_mut_doc = hover_mod.resolve_graphql_hover(var_buf, schema, gql_block_lines, 2, 5, { kind = "word", name = "createPost" })
+local fresh_mut_text = table.concat(fresh_mut_doc, "\n")
+check(fresh_mut_text:find("Return Type Fields") ~= nil, "Mutation doc should include Return Type Fields section")
+check(fresh_mut_text:find("title") ~= nil, "Mutation doc should list Post return field title")
+
+
+
 
 -- =========================================================================
 -- 4. Hurl Native Documentation Tests (Sections, Predicates, Methods)

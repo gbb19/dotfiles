@@ -327,6 +327,9 @@ local function detect_graphql_block(lines, cursor_row)
   return false, nil, nil, {}
 end
 
+M.detect_graphql_block = detect_graphql_block
+
+
 ---Resolve Hurl variable from active environment inheritance chain and buffer captures.
 ---@param bufnr integer
 ---@param var_name string
@@ -509,10 +512,31 @@ function M.resolve_graphql_hover(bufnr, schema, block_lines, cursor_row_in_block
   -- Also scan full block to discover all declared operation variables
   local full_block_text = table.concat(block_lines, "\n")
   local full_ctx = schema_mod.resolve_cursor_context(full_block_text, schema)
-  local op_variables = vim.tbl_extend("force", full_ctx.op_variables or {}, ctx.op_variables or {})
+  local op_variables = vim.tbl_extend("force", ctx.op_variables or {}, full_ctx.op_variables or {})
 
-  -- 1. Operation variable: $var or inside variables block or cursor on variable name
-  if symbol.kind == "gql_var" or op_variables[sym_name] then
+  -- 1. Check if symbol is an operation name (e.g. "DoCreatePost" in "mutation DoCreatePost(...)")
+  for _, bl in ipairs(block_lines) do
+    local op_kw, op_name = bl:match("^%s*(%a+)%s+([%w_]+)")
+    if (op_kw == "mutation" or op_kw == "query" or op_kw == "subscription") and op_name == sym_name then
+      local lines = {}
+      lines[#lines + 1] = "# `" .. op_kw .. " " .. op_name .. "`"
+
+      lines[#lines + 1] = ""
+      lines[#lines + 1] = "*GraphQL " .. op_kw:sub(1, 1):upper() .. op_kw:sub(2) .. " Operation*"
+      if op_variables and vim.tbl_count(op_variables) > 0 then
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = "### Declared Variables:"
+        for var_name, var_info in pairs(op_variables) do
+          local v_type = var_info.raw_type or var_info.type_name or "Any"
+          lines[#lines + 1] = "- `$" .. var_name .. "`: `" .. v_type .. "`"
+        end
+      end
+      return lines
+    end
+  end
+
+  -- 2. Operation variable: $var or inside variables block or cursor on variable declaration
+  if symbol.kind == "gql_var" or (op_variables[sym_name] and ctx.context ~= "args") then
     local var_info = op_variables[sym_name]
     local type_name = var_info and (var_info.raw_type or var_info.type_name) or "Any"
     local lines = {}
@@ -532,6 +556,7 @@ function M.resolve_graphql_hover(bufnr, schema, block_lines, cursor_row_in_block
     end
     return lines
   end
+
 
   -- 2. Inside variables { ... } block
   if ctx.context == "variables" then
@@ -659,6 +684,17 @@ function M.resolve_graphql_hover(bufnr, schema, block_lines, cursor_row_in_block
         end
         lines[#lines + 1] = ""
         lines[#lines + 1] = "**Return Type**: `" .. q.return_type .. "`"
+
+        local core_ret_type = q.return_type and q.return_type:gsub("[!%[%]]", "")
+        local ret_t = core_ret_type and schema.types and schema.types[core_ret_type]
+        if ret_t and ret_t.fields and #ret_t.fields > 0 then
+          lines[#lines + 1] = ""
+          lines[#lines + 1] = "### Return Type Fields (`" .. core_ret_type .. "`):"
+          for _, rf in ipairs(ret_t.fields) do
+            local rdesc = safe_str(rf.description) and (" — " .. safe_str(rf.description)) or ""
+            lines[#lines + 1] = "- `" .. rf.name .. "`: `" .. schema_mod.format_type(rf.type) .. "`" .. rdesc
+          end
+        end
         return lines
       end
     end
@@ -686,19 +722,33 @@ function M.resolve_graphql_hover(bufnr, schema, block_lines, cursor_row_in_block
         end
         lines[#lines + 1] = ""
         lines[#lines + 1] = "**Return Type**: `" .. m.return_type .. "`"
+
+        local core_ret_type = m.return_type and m.return_type:gsub("[!%[%]]", "")
+        local ret_t = core_ret_type and schema.types and schema.types[core_ret_type]
+        if ret_t and ret_t.fields and #ret_t.fields > 0 then
+          lines[#lines + 1] = ""
+          lines[#lines + 1] = "### Return Type Fields (`" .. core_ret_type .. "`):"
+          for _, rf in ipairs(ret_t.fields) do
+            local rdesc = safe_str(rf.description) and (" — " .. safe_str(rf.description)) or ""
+            lines[#lines + 1] = "- `" .. rf.name .. "`: `" .. schema_mod.format_type(rf.type) .. "`" .. rdesc
+          end
+        end
         return lines
       end
     end
   end
 
+
   -- 5. Field on active type in selection
-  if ctx.type_def and ctx.type_def.fields then
-    for _, f in ipairs(ctx.type_def.fields) do
+  local active_t_def = ctx.type_def or (ctx.type_name and schema.types and schema.types[ctx.type_name])
+  if active_t_def and active_t_def.fields then
+    for _, f in ipairs(active_t_def.fields) do
       if f.name == sym_name then
+        local display_type_name = ctx.type_name or active_t_def.name
         local lines = {}
-        lines[#lines + 1] = "# `" .. ctx.type_name .. "." .. f.name .. ": " .. schema_mod.format_type(f.type) .. "`"
+        lines[#lines + 1] = "# `" .. display_type_name .. "." .. f.name .. ": " .. schema_mod.format_type(f.type) .. "`"
         lines[#lines + 1] = ""
-        lines[#lines + 1] = "*Field* on `" .. ctx.type_name .. "`"
+        lines[#lines + 1] = "*Field* on `" .. display_type_name .. "`"
         local f_desc = safe_str(f.description)
         if f_desc then
           lines[#lines + 1] = ""
@@ -714,13 +764,15 @@ function M.resolve_graphql_hover(bufnr, schema, block_lines, cursor_row_in_block
   -- 6. Check Named Type in schema
   if schema.types and schema.types[sym_name] then
     local t = schema.types[sym_name]
+    local prefix = (t.kind == "INPUT_OBJECT" and "input " or "type ")
     local lines = {}
-    lines[#lines + 1] = "# `type " .. sym_name .. "`"
+    lines[#lines + 1] = "# `" .. prefix .. sym_name .. "`"
     lines[#lines + 1] = ""
     local type_lines = format_type_def_docs(t, schema)
     for _, tl in ipairs(type_lines) do lines[#lines + 1] = tl end
     return lines
   end
+
 
   return nil
 end
