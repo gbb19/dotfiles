@@ -410,6 +410,112 @@ end
 check(has_input_template, "argument completion must offer 'input: { ... }' template snippet")
 pcall(vim.api.nvim_buf_delete, test_arg_buf, { force = true })
 
+-- 6j: Context resolution for Hurl variables { ... } block
+local text_var_root = "mutation DoUpdate($input: UpdateCharacterInput!, $testId: ID) {\n  updateCharacter(input: $input) { id }\n}\n\nvariables {\n  "
+local ctx_var_root = schema_mod.resolve_cursor_context(text_var_root, parsed)
+check(ctx_var_root.context == "variables", "context must be variables")
+check(ctx_var_root.var_depth == 1, "var_depth must be 1 at root of variables block")
+check(ctx_var_root.op_variables ~= nil, "op_variables must be present")
+check(ctx_var_root.op_variables.input ~= nil and ctx_var_root.op_variables.input.type_name == "UpdateCharacterInput", "input variable type must be UpdateCharacterInput")
+check(ctx_var_root.op_variables.testId ~= nil and ctx_var_root.op_variables.testId.type_name == "ID", "testId variable type must be ID")
+
+-- 6k: Completion at root of variables block offers "input": { ... }
+local test_vroot_buf = vim.api.nvim_create_buf(false, false)
+vim.bo[test_vroot_buf].filetype = "hurl"
+vim.b[test_vroot_buf].hurl_graphql_endpoint = "https://rickandmortyapi.com/graphql"
+vim.api.nvim_buf_set_lines(test_vroot_buf, 0, -1, false, {
+  "POST https://rickandmortyapi.com/graphql",
+  "```graphql",
+  "mutation DoUpdate($input: UpdateCharacterInput!, $testId: ID) {",
+  "  updateCharacter(input: $input) { id }",
+  "}",
+  "",
+  "variables {",
+  "  ",
+  "}",
+  "```",
+})
+local vroot_res = nil
+provider:get_completions({ bufnr = test_vroot_buf, cursor = { 8, 2 }, line = "  " }, function(res)
+  vroot_res = res
+end)
+check(vroot_res ~= nil and #vroot_res.items > 0, "variables root should return items")
+local has_vroot_input_template = false
+local has_vroot_testId = false
+for _, it in ipairs(vroot_res.items) do
+  if it.label == '"input": { ... }' then has_vroot_input_template = true end
+  if it.label == '"testId":' then has_vroot_testId = true end
+end
+check(has_vroot_input_template, 'variables root must suggest \'"input": { ... }\'')
+check(has_vroot_testId, 'variables root must suggest \'"testId":\'')
+pcall(vim.api.nvim_buf_delete, test_vroot_buf, { force = true })
+
+-- 6l: Completion inside nested input object in variables block
+local test_vnest_buf = vim.api.nvim_create_buf(false, false)
+vim.bo[test_vnest_buf].filetype = "hurl"
+vim.b[test_vnest_buf].hurl_graphql_endpoint = "https://rickandmortyapi.com/graphql"
+vim.api.nvim_buf_set_lines(test_vnest_buf, 0, -1, false, {
+  "POST https://rickandmortyapi.com/graphql",
+  "```graphql",
+  "mutation DoUpdate($input: UpdateCharacterInput!) {",
+  "  updateCharacter(input: $input) { id }",
+  "}",
+  "",
+  "variables {",
+  '  "input": {',
+  "    ",
+  "  }",
+  "}",
+  "```",
+})
+local vnest_res = nil
+provider:get_completions({ bufnr = test_vnest_buf, cursor = { 9, 4 }, line = "    " }, function(res)
+  vnest_res = res
+end)
+check(vnest_res ~= nil and #vnest_res.items > 0, "nested variables should return items")
+local has_vnest_all = false
+local has_vnest_name = false
+for _, it in ipairs(vnest_res.items) do
+  if it.label == "{ ...all fields }" then has_vnest_all = true end
+  if it.label == '"name": [template]' then has_vnest_name = true end
+end
+check(has_vnest_all, "nested variables must suggest '{ ...all fields }'")
+check(has_vnest_name, 'nested variables must suggest \'"name": [template]\'')
+pcall(vim.api.nvim_buf_delete, test_vnest_buf, { force = true })
+
+-- 6m: Value completion inside variables block
+local test_vval_buf = vim.api.nvim_create_buf(false, false)
+vim.bo[test_vval_buf].filetype = "hurl"
+vim.b[test_vval_buf].hurl_graphql_endpoint = "https://rickandmortyapi.com/graphql"
+vim.api.nvim_buf_set_lines(test_vval_buf, 0, -1, false, {
+  "POST https://rickandmortyapi.com/graphql",
+  "```graphql",
+  "mutation DoUpdate($input: UpdateCharacterInput!) {",
+  "  updateCharacter(input: $input) { id }",
+  "}",
+  "",
+  "variables {",
+  '  "input": {',
+  '    "name": ',
+  "  }",
+  "}",
+  "```",
+})
+local vval_res = nil
+provider:get_completions({ bufnr = test_vval_buf, cursor = { 9, 12 }, line = '    "name": ' }, function(res)
+  vval_res = res
+end)
+check(vval_res ~= nil and #vval_res.items > 0, "variables value pos should return items")
+local has_vval_empty_str = false
+local has_vval_template = false
+for _, it in ipairs(vval_res.items) do
+  if it.label == '""' then has_vval_empty_str = true end
+  if it.label == "{{...}}" then has_vval_template = true end
+end
+check(has_vval_empty_str, 'variables string value must suggest \'""\'')
+check(has_vval_template, 'variables value must suggest \'{{...}}\'')
+pcall(vim.api.nvim_buf_delete, test_vval_buf, { force = true })
+
 -- Cleanup
 pcall(vim.api.nvim_buf_delete, test_buf, { force = true })
 pcall(vim.api.nvim_buf_delete, test_info_buf, { force = true })

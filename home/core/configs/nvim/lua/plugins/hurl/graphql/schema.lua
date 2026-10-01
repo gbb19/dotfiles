@@ -230,12 +230,13 @@ function M.generate_snippet(item, schema)
   return table.concat(lines, "\n")
 end
 
----Generate a snippet for an input object with tabstops for field values.
+---Generate an input object snippet template with tabstops for each field.
 ---@param type_name string
 ---@param types_map table<string, table>
 ---@param inline? boolean
+---@param is_json? boolean
 ---@return string
-function M.generate_input_object_snippet(type_name, types_map, inline)
+function M.generate_input_object_snippet(type_name, types_map, inline, is_json)
   local t = types_map and types_map[type_name]
   if not t or is_nil(t.inputFields) or #t.inputFields == 0 then
     return "{}"
@@ -256,13 +257,18 @@ function M.generate_input_object_snippet(type_name, types_map, inline)
     elseif core == "ID" then
       val = '"${' .. idx .. ':1}"'
     elseif target_t and target_t.kind == "ENUM" and not is_nil(target_t.enumValues) and #target_t.enumValues > 0 then
-      val = "${" .. idx .. ":" .. target_t.enumValues[1].name .. "}"
+      if is_json then
+        val = '"${' .. idx .. ':' .. target_t.enumValues[1].name .. '}"'
+      else
+        val = "${" .. idx .. ":" .. target_t.enumValues[1].name .. "}"
+      end
     elseif target_t and target_t.kind == "INPUT_OBJECT" then
       val = "{}"
     else
       val = '"${' .. idx .. '}"'
     end
-    pairs[#pairs + 1] = inf.name .. ": " .. val
+    local key_fmt = is_json and ('"' .. inf.name .. '": ') or (inf.name .. ": ")
+    pairs[#pairs + 1] = key_fmt .. val
   end
   if inline then
     return "{ " .. table.concat(pairs, ", ") .. " }"
@@ -275,8 +281,9 @@ end
 ---@param field_def table
 ---@param types_map table
 ---@param idx? integer
+---@param is_json? boolean
 ---@return string snippet_val
-function M.generate_input_field_value_snippet(field_def, types_map, idx)
+function M.generate_input_field_value_snippet(field_def, types_map, idx, is_json)
   idx = idx or 1
   local core = M.unwrap_type_name(field_def.type)
   local target_t = types_map and types_map[core]
@@ -291,9 +298,13 @@ function M.generate_input_field_value_snippet(field_def, types_map, idx)
   elseif core == "ID" then
     return '"${' .. idx .. ':1}"'
   elseif target_t and target_t.kind == "ENUM" and not is_nil(target_t.enumValues) and #target_t.enumValues > 0 then
-    return "${" .. idx .. ":" .. target_t.enumValues[1].name .. "}"
+    if is_json then
+      return '"${' .. idx .. ':' .. target_t.enumValues[1].name .. '}"'
+    else
+      return "${" .. idx .. ":" .. target_t.enumValues[1].name .. "}"
+    end
   elseif target_t and target_t.kind == "INPUT_OBJECT" then
-    return M.generate_input_object_snippet(core, types_map, true)
+    return M.generate_input_object_snippet(core, types_map, true, is_json)
   else
     return '"${' .. idx .. '}"'
   end
@@ -419,6 +430,16 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
   local on_seen = false
   local fragment_type = nil
 
+  -- Operation variables declared in query/mutation ($var: Type)
+  local op_variables = {}
+  local current_var_name = nil
+
+  -- Hurl GraphQL variables { ... } block tracking
+  local in_variables = false
+  local var_depth = 0
+  local var_key_stack = {}
+  local last_key = nil
+
   local function find_field_def(type_name, f_name)
     if not schema or not schema.types or not type_name then return nil end
     local t = schema.types[type_name]
@@ -433,7 +454,11 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
 
   for _, tok in ipairs(tokens) do
     if tok.kind == "ident" then
-      if tok.val == "query" then
+      if in_variables then
+        if in_value then
+          in_value = false
+        end
+      elseif tok.val == "query" then
         op_type = default_query
       elseif tok.val == "mutation" then
         op_type = default_mutation
@@ -453,7 +478,13 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
           last_ident = tok.val
         end
 
-        if parens_depth > 0 then
+        if #stack == 0 and parens_depth > 0 and current_var_name then
+          op_variables[current_var_name] = {
+            name = current_var_name,
+            type_name = tok.val,
+          }
+          current_var_name = nil
+        elseif parens_depth > 0 then
           if #input_type_stack > 0 then
             if not in_value then
               current_input_field = tok.val
@@ -466,7 +497,9 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
         end
       end
     elseif tok.kind == ":" then
-      if parens_depth > 0 then
+      if in_variables then
+        in_value = true
+      elseif parens_depth > 0 then
         in_value = true
         if #input_type_stack == 0 then
           current_arg_name = last_ident
@@ -475,7 +508,10 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
         alias_seen = true
       end
     elseif tok.kind == "," then
-      if parens_depth > 0 then
+      if in_variables then
+        in_value = false
+        last_key = nil
+      elseif parens_depth > 0 then
         in_value = false
         if #input_type_stack > 0 then
           current_input_field = nil
@@ -483,34 +519,70 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
           current_arg_name = nil
         end
       end
-    elseif tok.kind == "string" or tok.kind == "number" or tok.kind == "var" then
-      if parens_depth > 0 then
+    elseif tok.kind == "string" then
+      if in_variables then
+        if not in_value then
+          local raw = tok.val:match('^"(.*)"$') or tok.val
+          last_key = raw
+        else
+          in_value = false
+        end
+      elseif parens_depth > 0 then
+        in_value = false
+      end
+    elseif tok.kind == "number" then
+      if in_variables then
+        in_value = false
+      elseif parens_depth > 0 then
+        in_value = false
+      end
+    elseif tok.kind == "var" then
+      if #stack == 0 and parens_depth > 0 then
+        current_var_name = tok.val:sub(2)
+      elseif parens_depth > 0 then
         in_value = false
       end
     elseif tok.kind == "(" then
-      parens_depth = parens_depth + 1
-      if parens_depth == 1 then
-        current_arg_field = last_ident
-        local parent = #stack > 0 and stack[#stack].type_name or op_type
-        current_arg_parent_type = parent
-        in_value = false
-        current_arg_name = nil
+      if not in_variables then
+        parens_depth = parens_depth + 1
+        if parens_depth == 1 then
+          current_arg_field = last_ident
+          local parent = #stack > 0 and stack[#stack].type_name or op_type
+          current_arg_parent_type = parent
+          in_value = false
+          current_arg_name = nil
+        end
       end
     elseif tok.kind == ")" then
-      if parens_depth > 0 then
-        parens_depth = parens_depth - 1
-      end
-      if parens_depth == 0 then
-        last_ident = current_arg_field
-        current_arg_field = nil
-        current_arg_parent_type = nil
-        current_arg_name = nil
-        input_type_stack = {}
-        current_input_field = nil
-        in_value = false
+      if not in_variables then
+        if parens_depth > 0 then
+          parens_depth = parens_depth - 1
+        end
+        if parens_depth == 0 then
+          last_ident = current_arg_field
+          current_arg_field = nil
+          current_arg_parent_type = nil
+          current_arg_name = nil
+          input_type_stack = {}
+          current_input_field = nil
+          in_value = false
+        end
+        current_var_name = nil
       end
     elseif tok.kind == "{" then
-      if parens_depth > 0 then
+      if last_ident == "variables" and #stack == 0 then
+        in_variables = true
+        var_depth = 1
+        last_ident = nil
+        in_value = false
+      elseif in_variables then
+        var_depth = var_depth + 1
+        in_value = false
+        if last_key then
+          var_key_stack[#var_key_stack + 1] = last_key
+          last_key = nil
+        end
+      elseif parens_depth > 0 then
         in_value = false
         local target_input_type = nil
         if #input_type_stack == 0 then
@@ -570,7 +642,17 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
         prev_ident = nil
       end
     elseif tok.kind == "}" then
-      if parens_depth > 0 then
+      if in_variables then
+        var_depth = var_depth - 1
+        if #var_key_stack > 0 then
+          table.remove(var_key_stack)
+        end
+        if var_depth == 0 then
+          in_variables = false
+        end
+        in_value = false
+        last_key = nil
+      elseif parens_depth > 0 then
         if #input_type_stack > 0 then
           table.remove(input_type_stack)
         end
@@ -586,7 +668,49 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
     end
   end
 
-  if parens_depth > 0 then
+  if in_variables then
+    local active_var_name = #var_key_stack > 0 and var_key_stack[1] or nil
+    local active_var = active_var_name and op_variables[active_var_name] or nil
+    local active_input_type = active_var and active_var.type_name or nil
+    if active_input_type and #var_key_stack > 1 then
+      for idx = 2, #var_key_stack do
+        local k = var_key_stack[idx]
+        local t = schema and schema.types and schema.types[active_input_type]
+        if t and t.inputFields then
+          for _, inf in ipairs(t.inputFields) do
+            if inf.name == k then
+              active_input_type = M.unwrap_type_name(inf.type)
+              break
+            end
+          end
+        end
+      end
+    end
+
+    local active_field_def = nil
+    if active_input_type and last_key and schema and schema.types and schema.types[active_input_type] then
+      local t = schema.types[active_input_type]
+      if t and t.inputFields then
+        for _, inf in ipairs(t.inputFields) do
+          if inf.name == last_key then
+            active_field_def = inf
+            break
+          end
+        end
+      end
+    end
+
+    return {
+      context = "variables",
+      var_depth = var_depth,
+      op_variables = op_variables,
+      active_var_name = active_var_name,
+      active_input_type = active_input_type,
+      active_field_name = last_key,
+      active_field_def = active_field_def,
+      is_value_pos = in_value,
+    }
+  elseif parens_depth > 0 then
     local field_def = nil
     if current_arg_parent_type and current_arg_field then
       field_def = find_field_def(current_arg_parent_type, current_arg_field)
