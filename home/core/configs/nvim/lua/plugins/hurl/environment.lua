@@ -41,29 +41,137 @@ local function persist(project, env)
   vim.g[PROJECT_ENVIRONMENTS] = envs
 end
 
----Discover environment files in project root and subdirectories.
----@param root string
----@return table<string, string> mapping of env_name -> file_path
-function M.discover_envs(root)
-  local env_map = {}
-  local candidates = vim.fs.find(function(name)
-    return name:match("^%.env") or name:match("%.env$") or name == "vars.env" or name:match("%.properties$")
-  end, {
-    path = root,
-    type = "file",
-    limit = 20,
-  })
-
-  for _, path in ipairs(candidates) do
-    local fname = vim.fs.basename(path)
-    local name = fname:match("^%.env%.(.*)$") or fname:match("^(.*)%.env$") or fname:match("^(.*)%.properties$")
-    if not name or name == "" then
-      name = fname == ".env" and "default" or fname
+local function resolve_start_dir(root, bufnr_or_path)
+  if type(bufnr_or_path) == "number" then
+    local path = source_path(bufnr_or_path)
+    if path and path ~= "" then
+      return vim.fs.dirname(path)
     end
-    -- Normalize name (e.g. .env.local -> local)
-    name = name:gsub("^%.", "")
-    if not env_map[name] then
-      env_map[name] = normalize(path)
+  elseif type(bufnr_or_path) == "string" and bufnr_or_path ~= "" then
+    if vim.fn.isdirectory(bufnr_or_path) == 1 then
+      return normalize(bufnr_or_path)
+    else
+      return vim.fs.dirname(normalize(bufnr_or_path))
+    end
+  end
+  return normalize(root)
+end
+
+local function directory_chain(start_dir, stop_dir)
+  local dirs = {}
+  local seen = {}
+  local current = normalize(start_dir)
+  local stop = stop_dir and normalize(stop_dir) or nil
+
+  while current and current ~= "" and not seen[current] do
+    seen[current] = true
+    dirs[#dirs + 1] = current
+    if stop and current == stop then
+      break
+    end
+    local parent = vim.fs.dirname(current)
+    if not parent or parent == current then
+      break
+    end
+    current = parent
+  end
+
+  if stop and stop ~= "" and not seen[stop] and vim.fn.isdirectory(stop) == 1 then
+    dirs[#dirs + 1] = stop
+  end
+
+  return dirs
+end
+
+local function parse_env_name(fname)
+  local name = fname:match("^%.env%.(.*)$") or fname:match("^(.*)%.env$") or fname:match("^(.*)%.properties$")
+  if not name or name == "" then
+    name = fname == ".env" and "default" or fname
+  end
+  return name:gsub("^%.", "")
+end
+
+local function scan_dir_env_files(dir)
+  local files = {}
+  if not dir or vim.fn.isdirectory(dir) ~= 1 then return files end
+  for name, fs_type in vim.fs.dir(dir) do
+    if fs_type == "file" or fs_type == "link" then
+      if name:match("^%.env") or name:match("%.env$") or name == "vars.env" or name:match("%.properties$") then
+        files[#files + 1] = {
+          name = parse_env_name(name),
+          file = name,
+          path = normalize(vim.fs.joinpath(dir, name)),
+        }
+      end
+    end
+  end
+  table.sort(files, function(a, b) return a.file < b.file end)
+  return files
+end
+
+---Discover environment files by walking upward from file location to project root,
+---as well as exploring root level environments.
+---Closest environment file takes precedence for simple names; ancestor collisions
+---are registered with scoped names (e.g. 'root:local').
+---@param root string
+---@param bufnr_or_path? integer|string
+---@return table<string, string> mapping of env_name -> file_path
+function M.discover_envs(root, bufnr_or_path)
+  root = normalize(root) or "."
+  local start_dir = resolve_start_dir(root, bufnr_or_path)
+  local dirs = directory_chain(start_dir, root)
+
+  local env_map = {}
+  local seen_names = {}
+
+  -- Walk upward: dirs[1] is the closest folder, dirs[#dirs] is root
+  for _, dir in ipairs(dirs) do
+    local files = scan_dir_env_files(dir)
+    for _, item in ipairs(files) do
+      local name = item.name
+      if not env_map[name] then
+        -- Closest directory gets the canonical simple name
+        env_map[name] = item.path
+        seen_names[name] = dir
+      elseif seen_names[name] ~= dir then
+        -- Name collision with a closer folder: register scoped name
+        local rel = vim.fs.relpath(root, dir)
+        local scope = (rel and rel ~= "." and rel ~= "") and rel or "root"
+        local scoped_name = scope .. ":" .. name
+        if not env_map[scoped_name] then
+          env_map[scoped_name] = item.path
+        end
+      end
+    end
+  end
+
+  -- If start_dir was root or if root has subdirectories with .env files,
+  -- also check root downwards (up to limit 20) so subfolder envs are discovered if editing at root
+  if start_dir == root then
+    local candidates = vim.fs.find(function(name)
+      return name:match("^%.env") or name:match("%.env$") or name == "vars.env" or name:match("%.properties$")
+    end, {
+      path = root,
+      type = "file",
+      limit = 20,
+    })
+    for _, path in ipairs(candidates) do
+      local fname = vim.fs.basename(path)
+      local name = parse_env_name(fname)
+      local norm_path = normalize(path)
+      if not env_map[name] then
+        env_map[name] = norm_path
+      end
+      local dir = vim.fs.dirname(norm_path)
+      if dir ~= root then
+        local rel = vim.fs.relpath(root, dir)
+        if rel and rel ~= "." and rel ~= "" then
+          local scoped = rel .. ":" .. name
+          if not env_map[scoped] then
+            env_map[scoped] = norm_path
+          end
+        end
+      end
     end
   end
 
@@ -73,19 +181,25 @@ end
 ---@param bufnr? integer
 ---@return string|nil env_name
 function M.get(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
   local root = M.project_root(bufnr)
-  local active = persisted()[root]
+  local path = source_path(bufnr)
+  local dir = path and vim.fs.dirname(path) or root
+
+  -- Check persisted: first check directory-specific, then root
+  local envs = persisted()
+  local active = envs[dir] or envs[root]
   if active and active ~= "" then return active end
 
-  -- Fallback to discovering available environments
-  local env_map = M.discover_envs(root)
+  -- Fallback to discovering available environments (closest first)
+  local env_map = M.discover_envs(root, bufnr)
   local names = vim.tbl_keys(env_map)
   table.sort(names)
 
   -- Preferred default names
   for _, candidate in ipairs({ "local", "dev", "development", "default" }) do
     if env_map[candidate] then
-      persist(root, candidate)
+      persist(dir, candidate)
       return candidate
     end
   end
@@ -94,11 +208,11 @@ function M.get(bufnr)
     -- Avoid prod by default
     for _, name in ipairs(names) do
       if not name:lower():find("prod", 1, true) then
-        persist(root, name)
+        persist(dir, name)
         return name
       end
     end
-    persist(root, names[1])
+    persist(dir, names[1])
     return names[1]
   end
 
@@ -108,25 +222,123 @@ end
 ---@param bufnr? integer
 ---@param env_name string
 function M.set(bufnr, env_name)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
   local root = M.project_root(bufnr)
-  persist(root, env_name)
+  local path = source_path(bufnr)
+  local dir = path and vim.fs.dirname(path) or root
+  persist(dir, env_name)
+  if not persisted()[root] then
+    persist(root, env_name)
+  end
 end
 
----Return CLI flags for the active environment.
+---Resolve the ordered list of environment files participating in variable inheritance.
+---Top-down: base .env files (root -> leaf) -> flavor .env.<active> files (root -> leaf) -> selected file.
+---@param root string
+---@param bufnr_or_path? integer|string
+---@param selected_file? string
+---@param active_name? string
+---@return string[]
+function M.resolve_inheritance_chain(root, bufnr_or_path, selected_file, active_name)
+  if vim.g.HurlInheritParentEnv == false then
+    return selected_file and { selected_file } or {}
+  end
+
+  local start_dir = resolve_start_dir(root, bufnr_or_path)
+  local dirs_leaf_to_root = directory_chain(start_dir, root)
+
+  -- Reverse to top-down: root -> ... -> leaf
+  local dirs_top_down = {}
+  for i = #dirs_leaf_to_root, 1, -1 do
+    dirs_top_down[#dirs_top_down + 1] = dirs_leaf_to_root[i]
+  end
+
+  local base_files = {}
+  local flavor_files = {}
+
+  local function add_if_exists(target_list, path)
+    if path and vim.fn.filereadable(path) == 1 then
+      local norm = normalize(path)
+      if norm and not vim.tbl_contains(target_list, norm) then
+        target_list[#target_list + 1] = norm
+      end
+    end
+  end
+
+  -- Extract clean flavor name (e.g. 'root:staging' -> 'staging')
+  local clean_flavor = active_name and active_name:match(":(.+)$") or active_name
+
+  for _, dir in ipairs(dirs_top_down) do
+    -- 1. Base env files (.env, vars.env)
+    add_if_exists(base_files, vim.fs.joinpath(dir, ".env"))
+    add_if_exists(base_files, vim.fs.joinpath(dir, "vars.env"))
+
+    -- 2. Flavor env files (.env.<flavor>, <flavor>.env, etc.)
+    if clean_flavor and clean_flavor ~= "default" then
+      add_if_exists(flavor_files, vim.fs.joinpath(dir, ".env." .. clean_flavor))
+      add_if_exists(flavor_files, vim.fs.joinpath(dir, clean_flavor .. ".env"))
+      add_if_exists(flavor_files, vim.fs.joinpath(dir, clean_flavor .. ".properties"))
+    end
+  end
+
+  local chain = {}
+  local seen = {}
+
+  -- Add base files in top-down order (excluding selected_file which comes last)
+  for _, f in ipairs(base_files) do
+    if not seen[f] and f ~= selected_file then
+      seen[f] = true
+      chain[#chain + 1] = f
+    end
+  end
+
+  -- Add flavor files in top-down order (excluding selected_file which comes last)
+  for _, f in ipairs(flavor_files) do
+    if not seen[f] and f ~= selected_file then
+      seen[f] = true
+      chain[#chain + 1] = f
+    end
+  end
+
+  -- Selected file is the final, authoritative override
+  if selected_file and vim.fn.filereadable(selected_file) == 1 then
+    local norm = normalize(selected_file)
+    if norm then
+      chain[#chain + 1] = norm
+    end
+  end
+
+  return chain
+end
+
+---Get the active inheritance chain of environment files for a buffer.
 ---@param bufnr? integer
----@return string[] flags
-function M.flags(bufnr)
+---@return string[]
+function M.chain(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
   local root = M.project_root(bufnr)
   local active = M.get(bufnr)
   if not active then return {} end
 
-  local env_map = M.discover_envs(root)
-  local file = env_map[active]
-  if file and vim.fn.filereadable(file) == 1 then
-    return { "--variables-file", file }
-  end
+  local env_map = M.discover_envs(root, bufnr)
+  local selected_file = env_map[active]
+  return M.resolve_inheritance_chain(root, bufnr, selected_file, active)
+end
 
-  return {}
+---Return CLI flags for the active environment with cascading inheritance.
+---@param bufnr? integer
+---@return string[] flags
+function M.flags(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local file_chain = M.chain(bufnr)
+  local flags = {}
+  for _, file in ipairs(file_chain) do
+    if vim.fn.filereadable(file) == 1 then
+      flags[#flags + 1] = "--variables-file"
+      flags[#flags + 1] = file
+    end
+  end
+  return flags
 end
 
 ---Interactive environment picker.
@@ -135,12 +347,12 @@ end
 function M.select(bufnr, on_select)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
   local root = M.project_root(bufnr)
-  local env_map = M.discover_envs(root)
+  local env_map = M.discover_envs(root, bufnr)
   local names = vim.tbl_keys(env_map)
   table.sort(names)
 
   if #names == 0 then
-    require("core.notify").notify("hurl_env_none", "Create a .env or .env.<name> file in " .. root, {
+    require("core.notify").notify("hurl_env_none", "No .env files found in parent chain or " .. root, {
       title = "Hurl Environment",
     })
     return
@@ -151,9 +363,11 @@ function M.select(bufnr, on_select)
     prompt = "Select Hurl Environment:",
     format_item = function(item)
       local path = env_map[item] or ""
-      local relative = vim.fn.fnamemodify(path, ":.")
+      local relative = vim.fs.relpath(root, path) or vim.fn.fnamemodify(path, ":.")
       local marker = item == current and " (active)" or ""
-      return ("%-15s [%s]%s"):format(item, relative, marker)
+      local item_chain = M.resolve_inheritance_chain(root, bufnr, path, item)
+      local inherit_info = #item_chain > 1 and (" [inherits %d parent/base]"):format(#item_chain - 1) or ""
+      return ("%-20s [%s]%s%s"):format(item, relative, inherit_info, marker)
     end,
   }, function(choice)
     if choice then
