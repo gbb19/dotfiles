@@ -2,7 +2,7 @@
 -- Loading every module is intentionally avoided here: several modules are
 -- optional/plugin-backed, while these deprecated spellings are source facts.
 
-local config_root = vim.fs.normalize(vim.fn.stdpath("config"))
+local config_root = vim.fs.normalize(vim.uv.cwd() or vim.fn.getcwd())
 local files = { vim.fs.joinpath(config_root, "init.lua") }
 for _, directory in ipairs({ "lua", "ftplugin", "tests" }) do
   vim.list_extend(files, vim.fn.glob(vim.fs.joinpath(config_root, directory, "**", "*.lua"), false, true))
@@ -26,19 +26,9 @@ local known_provider_path = "lua/plugins/lsp/completion.lua"
 local function is_known_blink_provider(lines, line_number, line)
   if line ~= "        buffer = {" then return false end
   local trim = vim.trim
-  local enabled = trim(lines[line_number + 1] or "")
-  local next_line = trim(lines[line_number + 2] or "")
-  local after_next = trim(lines[line_number + 3] or "")
-  local formatted_callback = enabled
-      == 'enabled = function() return not require("plugins.kulala.graphql").is_context() end,'
-    and next_line == "opts = {"
-    and after_next == "get_bufnrs = M.buffer_completion_bufnrs,"
-  local expanded_callback = enabled == "enabled = function()"
-    and next_line:find("plugins.kulala.graphql", 1, true) ~= nil
-    and trim(lines[line_number + 3] or "") == "end,"
-    and trim(lines[line_number + 4] or "") == "opts = {"
-    and trim(lines[line_number + 5] or "") == "get_bufnrs = M.buffer_completion_bufnrs,"
-  return formatted_callback or expanded_callback
+  local next_line = trim(lines[line_number + 1] or "")
+  local after_next = trim(lines[line_number + 2] or "")
+  return next_line == "opts = {" and after_next == "get_bufnrs = M.buffer_completion_bufnrs,"
 end
 
 local failures = {}

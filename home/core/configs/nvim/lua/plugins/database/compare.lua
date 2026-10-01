@@ -193,7 +193,10 @@ local function render(request)
   set_lines(request.view_buf, lines)
   vim.api.nvim_buf_clear_namespace(request.view_buf, namespace, 0, -1)
   for _, mark in ipairs(decorations) do
-    vim.api.nvim_buf_add_highlight(request.view_buf, namespace, mark.group, mark.line, mark.start_col, mark.end_col)
+    vim.api.nvim_buf_set_extmark(request.view_buf, namespace, mark.line, mark.start_col, {
+      end_col = mark.end_col,
+      hl_group = mark.group,
+    })
   end
 end
 
@@ -240,7 +243,7 @@ function M.open(items, source, source_is_current)
     "n",
     "q",
     function() vim.api.nvim_win_close(view_win, true) end,
-    { buffer = view_buf, silent = true, desc = "Close table schemas" }
+    { buf = view_buf, silent = true, desc = "Close table schemas" }
   )
 
   local function current()
@@ -311,7 +314,7 @@ function M.open(items, source, source_is_current)
         if field and current() then choose_target(field) end
       end)
     end
-  end, { buffer = view_buf, silent = true, desc = "Pair schema fields" })
+  end, { buf = view_buf, silent = true, desc = "Pair schema fields" })
   vim.keymap.set("n", "u", function()
     if not request.ready or not current() then return end
     if #request.links == 0 then
@@ -320,7 +323,7 @@ function M.open(items, source, source_is_current)
     end
     table.remove(request.links)
     render(request)
-  end, { buffer = view_buf, silent = true, desc = "Undo last schema pair" })
+  end, { buf = view_buf, silent = true, desc = "Undo last schema pair" })
 
   local shared = require("plugins.database.shared")
   local function load(index)

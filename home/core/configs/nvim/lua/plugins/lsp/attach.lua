@@ -51,7 +51,6 @@ function M.enable_inlay_hints(client, bufnr)
     if vim.api.nvim_buf_is_valid(bufnr) then vim.lsp.inlay_hint.enable(true, { bufnr = bufnr }) end
   end
   enable()
-  if client.name == "kulala-core-lsp" then vim.defer_fn(enable, 750) end
 end
 
 local function jump_to_item(item)
@@ -124,16 +123,7 @@ local function on_attach(ev)
   )
 
   local ft = vim.bo[ev.buf].filetype
-  if client.name == "kulala-core-lsp" then
-    vim.keymap.set(
-      "n",
-      "K",
-      require("plugins.kulala.graphql").hover,
-      vim.tbl_extend("force", opts, {
-        desc = "Kulala: GraphQL Field Documentation",
-      })
-    )
-  elseif client.name ~= "graphql" and ft ~= "sql" and ft ~= "database_result" then
+  if client.name ~= "graphql" and ft ~= "sql" and ft ~= "database_result" then
     vim.keymap.set(
       "n",
       "K",

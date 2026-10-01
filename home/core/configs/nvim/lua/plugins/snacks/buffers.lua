@@ -34,7 +34,7 @@ local function collect_items()
       and vim.bo[bufnr].buflisted
       and require("core.workspace_tabs").buffer_belongs(bufnr)
       and filetype ~= "database_result"
-      and filetype ~= "kulala_result"
+      and filetype ~= "hurl_result"
     then
       local buffer_path = vim.api.nvim_buf_get_name(bufnr)
       local name = buffer_path ~= "" and buffer_path or "[Scratch]"

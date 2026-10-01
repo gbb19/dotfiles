@@ -12,7 +12,7 @@ end
 local function history_allowed(bufnr, win)
   if not allowed(bufnr, win) then return false end
   local filetype = vim.bo[bufnr].filetype
-  return vim.bo[bufnr].buftype == "" and filetype ~= "database_result" and filetype ~= "kulala_result"
+  return vim.bo[bufnr].buftype == "" and filetype ~= "database_result" and filetype ~= "hurl_result"
 end
 
 local function seed_window(win)
@@ -37,7 +37,7 @@ end
 local function normal_buffer(bufnr)
   if not vim.api.nvim_buf_is_valid(bufnr) or not vim.bo[bufnr].buflisted then return false end
   local filetype = vim.bo[bufnr].filetype
-  return vim.bo[bufnr].buftype == "" and filetype ~= "database_result" and filetype ~= "kulala_result"
+  return vim.bo[bufnr].buftype == "" and filetype ~= "database_result" and filetype ~= "hurl_result"
 end
 
 local function visible_in_tab(bufnr, tabpage)
@@ -142,14 +142,14 @@ local function workspace_safe_close_others()
   end
 end
 
-local function route_kulala_result(callback)
-  if vim.bo.filetype ~= "kulala_result" then return false end
-  local win = require("plugins.kulala.results").ensure_editor_window()
+local function route_hurl_result(callback)
+  if vim.bo.filetype ~= "hurl_result" then return false end
+  local win = require("plugins.hurl.results").ensure_editor_window()
   if win then
     callback()
   else
-    require("core.notify").notify("kulala_result_locked", nil, {
-      title = "Kulala Results",
+    require("core.notify").notify("hurl_result_locked", nil, {
+      title = "Hurl Results",
       timeout = 1500,
     })
   end
@@ -184,14 +184,14 @@ end
 ---@param bufnr integer
 function M.switch(bufnr)
   if not allowed(bufnr) then return end
-  if route_kulala_result(function() vim.cmd("buffer " .. bufnr) end) then return end
+  if route_hurl_result(function() vim.cmd("buffer " .. bufnr) end) then return end
   use_unfixed_window(function() vim.cmd("buffer " .. bufnr) end)
 end
 
 ---@param command string
 function M.cycle(command)
   if
-    route_kulala_result(function()
+    route_hurl_result(function()
       -- A newly created editor already contains the source buffer intended by b#.
       if command ~= "b#" then vim.cmd(command) end
     end)
@@ -254,7 +254,7 @@ function M.setup()
 end
 
 function M.delete()
-  if route_kulala_result(workspace_safe_delete) then return end
+  if route_hurl_result(workspace_safe_delete) then return end
 
   local current_win = vim.api.nvim_get_current_win()
   if not vim.wo[current_win].winfixbuf then
@@ -287,7 +287,7 @@ function M.delete()
 end
 
 function M.close_others()
-  if route_kulala_result(workspace_safe_close_others) then return end
+  if route_hurl_result(workspace_safe_close_others) then return end
   use_unfixed_window(workspace_safe_close_others)
 end
 

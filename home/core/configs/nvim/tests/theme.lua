@@ -23,7 +23,7 @@ check(one.bg == "#20242A" and one.panel == "#262A31" and one.border == "#3B4048"
 check(hl("Normal").bg == hex(one.bg) and hl("String").fg == hex(one.green), "preserve OneDark syntax")
 check(not hl("Search").bold and not hl("TreesitterContextBottom").underline, "preserve actual OneDark styling")
 local lazy_before = {}
-for _, name in ipairs({ "blink.cmp", "bufferline", "diffview", "overseer", "kulala" }) do
+for _, name in ipairs({ "blink.cmp", "bufferline", "diffview", "overseer" }) do
   lazy_before[name] = package.loaded[name] ~= nil
 end
 

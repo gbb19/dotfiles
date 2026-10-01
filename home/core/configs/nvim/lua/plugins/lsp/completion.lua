@@ -38,11 +38,6 @@ local function context_bufnr(context)
   return vim.api.nvim_get_current_buf()
 end
 
-local function is_http_context(context)
-  local filetype = vim.bo[context_bufnr(context)].filetype
-  return filetype == "http" or filetype == "rest"
-end
-
 local function should_auto_show() return false end
 
 function M.detect_sql_context(bufnr, row, col, line)
@@ -168,24 +163,9 @@ function M.setup(blink)
       default = { "lazydev", "lsp", "path", "snippets", "buffer" },
       per_filetype = {
         sql = { "sql_columns", "sql_tables", "sql_keywords", "snippets", "buffer" },
-        http = { "kulala_graphql", inherit_defaults = true },
-        rest = { "kulala_graphql", inherit_defaults = true },
       },
       providers = {
-        lsp = {
-          -- kulala-core spawns an asynchronous process for each completion.
-          -- Treat that HTTP/REST path as async so Blink's normal two-second
-          -- synchronous timeout cannot publish an empty terminal result before
-          -- the real response arrives.
-          async = is_http_context,
-          enabled = function() return not require("plugins.kulala.graphql").is_context() end,
-        },
-        kulala_graphql = {
-          name = "Kulala GraphQL",
-          module = "plugins.kulala.completion",
-          score_offset = 120,
-          async = true,
-        },
+        lsp = {},
         lazydev = {
           name = "LazyDev",
           module = "lazydev.integrations.blink",
@@ -216,7 +196,6 @@ function M.setup(blink)
           opts = {},
         },
         buffer = {
-          enabled = function() return not require("plugins.kulala.graphql").is_context() end,
           opts = {
             get_bufnrs = M.buffer_completion_bufnrs,
           },

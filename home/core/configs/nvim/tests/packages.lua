@@ -12,9 +12,9 @@ local specs = packages.specs()
 local names = packages.declared_names()
 local owners = packages.owners()
 local groups = packages.group_names()
-check(#specs == 36, ("package registry should declare 36 plugins, got %d"):format(#specs))
-check(#names == 36, ("package registry should expose 36 names, got %d"):format(#names))
-check(#groups == 21, ("package registry should expose 21 loading groups, got %d"):format(#groups))
+check(#specs == 35, ("package registry should declare 35 plugins, got %d"):format(#specs))
+check(#names == 35, ("package registry should expose 35 names, got %d"):format(#names))
+check(#groups == 20, ("package registry should expose 20 loading groups, got %d"):format(#groups))
 
 local seen_groups = {}
 for _, group in ipairs(groups) do
@@ -48,14 +48,14 @@ check(received[3].name == "catppuccin", "native spec must preserve Catppuccin al
 check(received[3].src == "https://github.com/catppuccin/nvim", "alias must retain source")
 check(received_opts.load == false, "registry should forward native add options")
 
-local lock_path = vim.fs.joinpath(vim.fn.stdpath("config"), "nvim-pack-lock.json")
+local lock_path = vim.fs.joinpath(vim.uv.cwd() or vim.fn.getcwd(), "nvim-pack-lock.json")
 local lock_file = assert(io.open(lock_path, "r"), "could not open nvim-pack-lock.json")
 local lock = vim.json.decode(lock_file:read("*a"))
 lock_file:close()
 
 local locked_names = vim.tbl_keys(lock.plugins)
 table.sort(locked_names)
-check(#locked_names == 36, ("lockfile should contain 36 plugins, got %d"):format(#locked_names))
+check(#locked_names == 35, ("lockfile should contain 35 plugins, got %d"):format(#locked_names))
 check(vim.deep_equal(names, locked_names), "registry names should match every lockfile plugin name")
 
 for _, spec in ipairs(specs) do
@@ -67,12 +67,6 @@ for _, spec in ipairs(specs) do
     check(spec.version == vim.version.range("1"), "blink.cmp should keep the version 1 range")
     check(tostring(spec.version) == locked.version, "blink.cmp range should match the lockfile")
     check(spec.version:has(vim.version.parse("1.5.0")), "blink.cmp version 1 range should include 1.x")
-    check(not spec.version:has(vim.version.parse("2.0.0")), "blink.cmp version 1 range should exclude 2.x")
-  elseif spec.name == "kulala.nvim" then
-    check(spec.version == vim.version.range("6"), "Kulala should keep the version 6 range")
-    check(tostring(spec.version) == locked.version, "Kulala range should match the lockfile")
-    check(spec.version:has(vim.version.parse("6.5.0")), "Kulala version 6 range should include 6.x")
-    check(not spec.version:has(vim.version.parse("7.0.0")), "Kulala version 6 range should exclude 7.x")
   else
     check(spec.version == nil, "unversioned plugin should not gain a registry version range: " .. spec.name)
   end

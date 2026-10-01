@@ -20,7 +20,7 @@ local config = vim.lsp.config.codebook
 for _, filetype in ipairs({ "lua", "go", "javascript", "typescript", "typescriptreact", "markdown", "text" }) do
   check(vim.tbl_contains(config.filetypes or {}, filetype), "Codebook filetypes must include " .. filetype)
 end
-for _, filetype in ipairs({ "kulala_result", "database_result", "database_explain", "http", "rest" }) do
+for _, filetype in ipairs({ "hurl_result", "database_result", "database_explain", "hurl" }) do
   check(not vim.tbl_contains(config.filetypes or {}, filetype), "Codebook must exclude transient filetype " .. filetype)
 end
 
@@ -34,7 +34,7 @@ config.root_dir(source_buf, function() root_called = true end)
 check(root_called == true, "Codebook must attach to a real source file in the project root")
 
 local scratch_buf = vim.api.nvim_create_buf(false, false)
-vim.api.nvim_buf_set_name(scratch_buf, "kulala-result://fixture/001")
+vim.api.nvim_buf_set_name(scratch_buf, "hurl-result://fixture/001")
 vim.bo[scratch_buf].filetype = "markdown"
 local scratch_root_called = false
 config.root_dir(scratch_buf, function() scratch_root_called = true end)

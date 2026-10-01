@@ -1,7 +1,7 @@
 -- Add lualine.nvim using built-in vim.pack
 require("core.packages").add("lualine")
 
-local kulala_statusline = require("plugins.kulala.statusline")
+local hurl_statusline = require("plugins.hurl.statusline")
 local database_statusline = require("plugins.database.statusline")
 local worktree_statusline = require("plugins.lualine.worktree")
 local workspace_security = require("core.workspace_security")
@@ -98,9 +98,9 @@ lualine.setup({
         color = "DiagnosticWarn",
       },
       {
-        kulala_statusline.status,
+        hurl_statusline.status,
         cond = workspace_security.is_trusted,
-        color = kulala_statusline.color,
+        color = hurl_statusline.color,
       },
       {
         database_statusline.status,

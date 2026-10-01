@@ -289,10 +289,10 @@ snacks.setup({
 dashboard_git.setup()
 
 local function ensure_unfixed_window()
-  if vim.bo.filetype == "kulala_result" then
-    local win = require("plugins.kulala.results").ensure_editor_window()
+  if vim.bo.filetype == "hurl_result" then
+    local win = require("plugins.hurl.results").ensure_editor_window()
     if win then return win end
-    require("core.notify").notify("kulala_result_locked", nil, { title = "Kulala Results", timeout = 1500 })
+    require("core.notify").notify("hurl_result_locked", nil, { title = "Hurl Results", timeout = 1500 })
     return nil
   end
   if vim.wo.winfixbuf then
