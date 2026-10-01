@@ -1,8 +1,8 @@
 # New project quick start
 
 Open `:ProjectSetup` from any buffer, or choose **Project Setup** on the
-dashboard. Jump directly with `:ProjectSetup db`, `:ProjectSetup http`,
-`:ProjectSetup task`, or `:ProjectSetup languages`. Press `q` or `Esc` to close.
+dashboard. Jump directly with `:ProjectSetup db`, `:ProjectSetup task`,
+or `:ProjectSetup languages`. Press `q` or `Esc` to close.
 
 Trust a new workspace when prompted before using project tools. Check its
 current state with `:WorkspaceStatus`. Project tools are disabled in Safe Mode.
@@ -26,33 +26,8 @@ Open a `.sql` file, press `<leader>re` to select a connection, then
 tables and `<leader>rh` for result history. See `docs/database.md` for profile
 details and production safeguards.
 
-## HTTP and GraphQL
-
-Create `http-client.env.json` in the project root:
-
-```json
-{
-  "local": { "API_URL": "http://localhost:3000" }
-}
-```
-
-Create `http/health.http`:
-
-```http
-### Health
-GET {{API_URL}}/health HTTP/1.1
-```
-
-Open the `.http` file, press `<leader>ke` to select an environment, then
-`<leader>kr` to send the request. Kulala may download its backend and parser on
-first use. For secrets, create `http-client.private.env.json` with the same
-environment names, add it to `.gitignore`, and reference variables such as
-`{{API_TOKEN}}` in requests. Commit a redacted
-`http-client.private.env.example.json` if teammates need a template.
-For GraphQL, press `<leader>kg` in a request buffer to download its schema.
-See `docs/kulala.md` for multiple services and detailed request examples.
-
 ## Tasks
+
 
 Create `.vscode/tasks.json` in the project root:
 
