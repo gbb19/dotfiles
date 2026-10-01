@@ -186,6 +186,11 @@ hi def link hurlGqlType          Type
 hi def link hurlGqlVariable      Identifier
 hi def link hurlGqlDirective     PreProc
 
+" ─── Synchronization ────────────────────────────────────────────────────────
+syn sync match hurlSyncGraphQL grouphere hurlGraphQLBlock "^```graphql"
+syn sync match hurlSyncGraphQL groupthere NONE "^```\s*$"
+syn sync minlines=20 maxlines=300
+
 let b:current_syntax = "hurl"
 
 let &cpo = s:cpo_save
