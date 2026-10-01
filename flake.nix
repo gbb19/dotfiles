@@ -2,7 +2,6 @@
   description = "NixOS Base Configuration";
 
   inputs = {
-    codex.url = "github:sadjow/codex-cli-nix";
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     home-manager = {
       url = "github:nix-community/home-manager";
@@ -10,7 +9,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, home-manager, codex, ... }@inputs: {
+  outputs = { self, nixpkgs, home-manager, ... }@inputs: {
     nixosConfigurations = {
       hyperv = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";

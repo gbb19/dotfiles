@@ -18,7 +18,6 @@
     zoxide
     fastfetch
     htop
-    antigravity-cli
     openssl
 
     # Editors & Toolchains
@@ -55,8 +54,6 @@
     zsh-autosuggestions
     zsh-syntax-highlighting
     nerd-fonts.meslo-lg
-
-    inputs.codex.packages.${pkgs.stdenv.hostPlatform.system}.default
   ];
 
   # Symlink XDG configurations (~/.config/...)
