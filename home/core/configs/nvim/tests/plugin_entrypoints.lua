@@ -32,6 +32,7 @@ local modules = {
   "plugins.hurl.results",
   "plugins.hurl.runner",
   "plugins.hurl.statusline",
+  "plugins.hurl.completion",
   "plugins.diffview.actions",
   "plugins.diffview.progress",
   "plugins.diffview.review",

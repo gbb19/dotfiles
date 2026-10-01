@@ -445,6 +445,78 @@ function M.flags(bufnr)
   return flags
 end
 
+---Get all defined variables for a buffer (combining environment chain, captures, and options).
+---@param bufnr? integer
+---@param max_line? integer Optional max line for buffer captures/options
+---@return table<string, { name: string, value: string, source: string, kind: string, line?: integer, file?: string }>
+function M.get_all_variables(bufnr, max_line)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local vars = {}
+
+  -- 1. Environment variables from inheritance chain (base -> overrides)
+  local file_chain = M.chain(bufnr)
+  for _, file in ipairs(file_chain) do
+    if vim.fn.filereadable(file) == 1 then
+      local fname = vim.fn.fnamemodify(file, ":t")
+      for _, line in ipairs(vim.fn.readfile(file)) do
+        local clean = line:gsub("^%s*export%s+", "")
+        local k, v = clean:match("^%s*([%w_]+)%s*[:=]%s*(.-)%s*$")
+        if k and v then
+          v = v:gsub('^["\']', ''):gsub('["\']$', '')
+          vars[k] = {
+            name = k,
+            value = v,
+            source = fname,
+            file = file,
+            kind = "env",
+          }
+        end
+      end
+    end
+  end
+
+  -- 2. Buffer captures and options
+  if vim.api.nvim_buf_is_valid(bufnr) then
+    local buffer_lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+    local limit = max_line and math.min(max_line, #buffer_lines) or #buffer_lines
+    local in_captures = false
+
+    for idx = 1, limit do
+      local l = buffer_lines[idx]
+      if l:match("^%s*%[Captures%]") then
+        in_captures = true
+      elseif l:match("^%s*%[") then
+        in_captures = false
+      elseif in_captures then
+        local cap_k, cap_v = l:match("^%s*([%w_]+)%s*:%s*(.-)%s*$")
+        if cap_k and cap_v then
+          vars[cap_k] = {
+            name = cap_k,
+            value = cap_v,
+            source = "[Captures] L" .. idx,
+            line = idx,
+            kind = "capture",
+          }
+        end
+      else
+        local opt_k, opt_v = l:match("^%s*variable%s*[:=]%s*([%w_]+)%s*=%s*(.-)%s*$")
+        if opt_k and opt_v then
+          vars[opt_k] = {
+            name = opt_k,
+            value = opt_v,
+            source = "[Options] L" .. idx,
+            line = idx,
+            kind = "option",
+          }
+        end
+      end
+    end
+  end
+
+  return vars
+end
+
+
 ---Interactive environment picker.
 ---@param bufnr? integer
 ---@param on_select? fun(selected: string)

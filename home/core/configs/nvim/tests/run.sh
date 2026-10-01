@@ -71,6 +71,7 @@ for script in \
   tests/hurl_statusline.lua \
   tests/hurl_graphql.lua \
   tests/hurl_hover.lua \
+  tests/hurl_completion.lua \
   tests/plugin_entrypoints.lua \
   tests/theme.lua \
   tests/packages.lua \

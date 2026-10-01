@@ -38,7 +38,15 @@ local function context_bufnr(context)
   return vim.api.nvim_get_current_buf()
 end
 
-local function should_auto_show() return false end
+local function should_auto_show(context, items)
+  if not items or #items == 0 then return false end
+  for _, item in ipairs(items) do
+    if item.source_id == "hurl_variables" then
+      return true
+    end
+  end
+  return false
+end
 
 function M.detect_sql_context(bufnr, row, col, line)
   local line_before = line:sub(1, col)
@@ -163,16 +171,23 @@ function M.setup(blink)
       default = { "lazydev", "lsp", "path", "snippets", "buffer" },
       per_filetype = {
         sql = { "sql_columns", "sql_tables", "sql_keywords", "snippets", "buffer" },
-        hurl = { "hurl_graphql", "lsp", "snippets", "buffer" },
+        hurl = { "hurl_variables", "hurl_graphql", "lsp", "snippets", "buffer" },
       },
       providers = {
         lsp = {},
+        hurl_variables = {
+          name = "Hurl Variables",
+          module = "plugins.hurl.completion",
+          score_offset = 150,
+          opts = {},
+        },
         hurl_graphql = {
           name = "GraphQL",
           module = "plugins.hurl.graphql.completion",
           score_offset = 120,
           opts = {},
         },
+
         lazydev = {
           name = "LazyDev",
           module = "lazydev.integrations.blink",
