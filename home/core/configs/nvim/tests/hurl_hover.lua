@@ -270,6 +270,11 @@ local f_buf1, f_win1 = hover_mod.show_hover(interactive_buf, orig_win)
 check(f_win1 ~= nil and vim.api.nvim_win_is_valid(f_win1), "First K should open a valid floating preview window")
 check(vim.api.nvim_get_current_win() == orig_win, "First K should keep focus on source window")
 
+local f_cfg = vim.api.nvim_win_get_config(f_win1)
+check(f_cfg.border ~= nil and #f_cfg.border == 8, "Hover window must have an 8-segment border")
+check(f_cfg.border[1] == "╭", "Hover window must have rounded border with ╭ corner")
+check(f_cfg.title ~= nil and #f_cfg.title > 0, "Hover window should have a contextual title")
+
 -- Second K call: should focus into the floating window
 local f_buf2, f_win2 = hover_mod.show_hover(interactive_buf, orig_win)
 check(f_win2 == f_win1, "Second K should target the existing floating window")

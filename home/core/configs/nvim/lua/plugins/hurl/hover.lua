@@ -727,9 +727,17 @@ function M.show_hover(bufnr, win)
   local all_lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
   local in_gql, block_start, block_end, block_lines = detect_graphql_block(all_lines, row)
 
-  local function open_popup(contents)
+  local function open_popup(contents, title)
     if not contents or #contents == 0 then return end
-    local float_buf, float_win = core_hover.open_floating_preview(contents, "markdown")
+    local opts = {
+      border = "rounded",
+      focus_id = "textDocument/hover",
+    }
+    if title and title ~= "" then
+      opts.title = " " .. title .. " "
+      opts.title_pos = "left"
+    end
+    local float_buf, float_win = core_hover.open_floating_preview(contents, "markdown", opts)
     if float_buf and vim.api.nvim_buf_is_valid(float_buf) then
       vim.keymap.set("n", "q", function()
         core_hover.close(float_win)
@@ -744,7 +752,7 @@ function M.show_hover(bufnr, win)
   -- 1. Hurl template variable {{var}} (takes priority even inside graphql block)
   if symbol.kind == "hurl_var" then
     local lines = M.resolve_hurl_variable(bufnr, symbol.name)
-    return open_popup(lines)
+    return open_popup(lines, "Hurl Variable")
   end
 
   -- 2. Inside GraphQL code block
@@ -756,12 +764,12 @@ function M.show_hover(bufnr, win)
     gql.get_schema(bufnr, function(schema, ep)
       local lines = M.resolve_graphql_hover(bufnr, schema, block_lines, cursor_row_in_block, col, symbol)
       if lines then
-        open_popup(lines)
+        open_popup(lines, "GraphQL Hover")
       else
         -- Fallback to Hurl doc or variable
         local hurl_doc = M.resolve_hurl_doc(symbol)
         if hurl_doc then
-          open_popup(hurl_doc)
+          open_popup(hurl_doc, "Hurl Reference")
         end
       end
     end)
@@ -771,7 +779,7 @@ function M.show_hover(bufnr, win)
   -- 3. Outside GraphQL block: Hurl native docs or variables
   local hurl_doc = M.resolve_hurl_doc(symbol)
   if hurl_doc then
-    return open_popup(hurl_doc)
+    return open_popup(hurl_doc, "Hurl Reference")
   end
 
   -- Check if word corresponds to an environment variable or captured variable
@@ -794,7 +802,7 @@ function M.show_hover(bufnr, win)
 
     if found then
       local lines = M.resolve_hurl_variable(bufnr, symbol.name)
-      return open_popup(lines)
+      return open_popup(lines, "Hurl Variable")
     end
   end
 end
