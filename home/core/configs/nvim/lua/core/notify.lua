@@ -63,6 +63,7 @@ M.messages = {
   hurl_result_active = { "Hurl result", levels.INFO },
   hurl_result_deleted = { "Deleted Hurl result", levels.INFO },
   hurl_result_locked = { "Result pane is locked; return to the source buffer first", levels.INFO },
+  hurl_secrets_toggle = { "Hurl secrets security", levels.INFO },
   hurl_graphql_error = { "GraphQL error", levels.ERROR },
   hurl_graphql_success = { "GraphQL schema ready", levels.INFO },
   hurl_graphql_none = { "No GraphQL operations found", levels.WARN },

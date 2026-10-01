@@ -50,25 +50,37 @@ function HurlVarSource:get_completions(ctx, callback)
   end
 
   local all_vars = env_mod.get_all_variables(bufnr, ctx.cursor[1])
+  local is_masked = env_mod.is_secret_masked()
   local items = {}
 
   for _, v in pairs(all_vars) do
+    local is_secret = v.is_secret == true
+    local is_hidden = is_secret and is_masked
+    local display_val = is_hidden and env_mod.mask_value(v.value) or v.value
+
     local doc_lines = {
-      "# `{{" .. v.name .. "}}`",
+      "# `{{" .. v.name .. "}}`" .. (is_secret and " `[SECRET]`" or ""),
       "",
       "**Source**: `" .. v.source .. "`",
-      "**Value / Expression**: `" .. v.value .. "`",
+      "**Value / Expression**: `" .. display_val .. "`" .. (is_hidden and " *(masked)*" or ""),
     }
     if v.file then
       doc_lines[#doc_lines + 1] = "**File**: `" .. v.file .. "`"
     end
+    if is_secret then
+      doc_lines[#doc_lines + 1] = ""
+      doc_lines[#doc_lines + 1] = "> [!NOTE] Marked as secret with `# @secret`"
+    end
 
-    local detail = v.value
+    local detail = display_val
     if #detail > 35 then
       detail = detail:sub(1, 32) .. "..."
     end
     if v.source then
       detail = detail .. " (" .. v.source .. ")"
+    end
+    if is_secret then
+      detail = detail .. " [secret]"
     end
 
     items[#items + 1] = {

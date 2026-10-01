@@ -382,12 +382,18 @@ function M.resolve_hurl_variable(bufnr, var_name)
     end
   end
 
+  local all_vars = env_mod.get_all_variables(bufnr)
+  local var_info = all_vars[var_name]
+  local is_secret = var_info and var_info.is_secret or false
+  local is_masked = is_secret and env_mod.is_secret_masked()
+
   local lines = {}
-  lines[#lines + 1] = "# `{{" .. var_name .. "}}`"
+  lines[#lines + 1] = "# `{{" .. var_name .. "}}`" .. (is_secret and " `[SECRET]`" or "")
   lines[#lines + 1] = ""
 
   if active_val then
-    lines[#lines + 1] = "**Value**: `" .. active_val .. "`"
+    local display_val = is_masked and env_mod.mask_value(active_val) or active_val
+    lines[#lines + 1] = "**Value**: `" .. display_val .. "`" .. (is_masked and " *(masked)*" or "")
     local rel_source = vim.fs.relpath(root, active_source) or vim.fs.basename(active_source)
     lines[#lines + 1] = "**Source**: `" .. rel_source .. "`"
     lines[#lines + 1] = "**Active Environment**: `" .. active_env .. "`"
@@ -399,24 +405,36 @@ function M.resolve_hurl_variable(bufnr, var_name)
       for i, d in ipairs(env_defs) do
         local rel = vim.fs.relpath(root, d.file) or vim.fs.basename(d.file)
         local status = (i == #env_defs) and "*(active)*" or "*(overridden)*"
-        lines[#lines + 1] = "- `" .. rel .. "`: `" .. d.value .. "` " .. status
+        local d_val = is_masked and env_mod.mask_value(d.value) or d.value
+        lines[#lines + 1] = "- `" .. rel .. "`: `" .. d_val .. "` " .. status
       end
     end
   elseif option_var then
+    local display_val = is_masked and env_mod.mask_value(option_var.value) or option_var.value
     lines[#lines + 1] = "**Type**: `[Options]` Variable"
-    lines[#lines + 1] = "**Value**: `" .. option_var.value .. "` (line " .. option_var.line .. ")"
+    lines[#lines + 1] = "**Value**: `" .. display_val .. "` (line " .. option_var.line .. ")" .. (is_masked and " *(masked)*" or "")
   elseif captured_info then
+    local display_expr = is_masked and env_mod.mask_value(captured_info.expr) or captured_info.expr
     lines[#lines + 1] = "**Type**: `[Captures]` Variable"
-    lines[#lines + 1] = "**Capture Query**: `" .. captured_info.expr .. "` (line " .. captured_info.line .. ")"
+    lines[#lines + 1] = "**Capture Query**: `" .. display_expr .. "` (line " .. captured_info.line .. ")" .. (is_masked and " *(masked)*" or "")
   else
     lines[#lines + 1] = "*(Variable is not defined in active environment or [Captures])*  "
     lines[#lines + 1] = "**Active Environment**: `" .. active_env .. "`"
   end
 
+  if is_secret then
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "> [!NOTE] Marked as secret with `# @secret`"
+    if is_masked then
+      lines[#lines + 1] = "> Run `:HurlToggleSecrets` (or `<leader>hp`) to reveal plain text value."
+    end
+  end
+
   if captured_info and active_val then
     lines[#lines + 1] = ""
     lines[#lines + 1] = "---"
-    lines[#lines + 1] = "**Also Captured in Buffer**: line " .. captured_info.line .. " (`" .. captured_info.expr .. "`)"
+    local cap_display = is_masked and env_mod.mask_value(captured_info.expr) or captured_info.expr
+    lines[#lines + 1] = "**Also Captured in Buffer**: line " .. captured_info.line .. " (`" .. cap_display .. "`)"
   end
 
   return lines

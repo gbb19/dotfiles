@@ -93,6 +93,19 @@ local undef_doc = hover_mod.resolve_hurl_variable(var_buf, "NON_EXISTENT")
 local undef_text = table.concat(undef_doc, "\n")
 check(undef_text:find("not defined") ~= nil, "Undefined variable doc should note it is not defined")
 
+-- Test 2e: Secret variable with # @secret annotation
+vim.fn.writefile({
+  "API_HOST=http://base.example.com",
+  "# @secret",
+  "SECRET_TOKEN=super_secret_value",
+}, test_dir .. "/.env")
+
+local sec_doc = hover_mod.resolve_hurl_variable(var_buf, "SECRET_TOKEN")
+local sec_text = table.concat(sec_doc, "\n")
+check(sec_text:find("%[SECRET%]") ~= nil, "Secret doc should contain [SECRET] badge")
+check(sec_text:find("••••••••") ~= nil, "Secret doc should mask value with bullets")
+check(sec_text:find("super_secret_value") == nil, "Secret doc should NOT leak raw secret value")
+
 -- =========================================================================
 -- 3. GraphQL Hover Documentation Tests
 -- =========================================================================
