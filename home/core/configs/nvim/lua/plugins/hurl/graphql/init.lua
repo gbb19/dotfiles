@@ -89,6 +89,13 @@ local function cache_path_for(endpoint)
   return vim.fs.joinpath(cache_dir, safe .. ".json")
 end
 
+local function sanitize_url(raw)
+  if not raw or type(raw) ~= "string" then return nil end
+  local cleaned = raw:gsub("[\r\n]", ""):match("^%s*(.-)%s*$")
+  if not cleaned or cleaned == "" then return nil end
+  return cleaned
+end
+
 ---Resolve an environment variable like {{graphql_api}} from active .env files.
 ---@param bufnr integer
 ---@param var_name string
@@ -110,7 +117,7 @@ local function resolve_env_variable(bufnr, var_name)
         local val = line:match(pattern)
         if val then
           val = val:gsub('^["\']', ''):gsub('["\']$', '')
-          found = val
+          found = sanitize_url(val)
         end
       end
     end
@@ -124,7 +131,11 @@ end
 ---@return string|nil
 local function extract_url_from_line(bufnr, line)
   if not line then return nil end
+  line = line:gsub("[\r\n]", "")
   local raw = line:match("^%s*[A-Z]+%s+(%S+)")
+  if not raw then return nil end
+
+  raw = sanitize_url(raw)
   if not raw then return nil end
 
   if raw:match("^https?://") then
@@ -136,7 +147,8 @@ local function extract_url_from_line(bufnr, line)
     return val or ("{{" .. var_name .. "}}")
   end)
 
-  if expanded:match("^https?://") then
+  expanded = sanitize_url(expanded)
+  if expanded and expanded:match("^https?://") then
     return expanded
   end
 
@@ -289,17 +301,18 @@ end
 ---@param callback fun(schema: table|nil, endpoint: string|nil)
 function M.get_schema(bufnr, callback)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  local endpoint = M.get_endpoint(bufnr)
+  local endpoint = sanitize_url(M.get_endpoint(bufnr))
 
   if not endpoint then
     vim.ui.input({
       prompt = "GraphQL Endpoint URL: ",
       default = "https://rickandmortyapi.com/graphql",
     }, function(input)
-      if input and input ~= "" then
-        vim.b[bufnr].hurl_graphql_endpoint = input
-        M.download_schema(input, { bufnr = bufnr }, function(schema, err)
-          callback(schema, input)
+      local clean_input = sanitize_url(input)
+      if clean_input and clean_input ~= "" then
+        vim.b[bufnr].hurl_graphql_endpoint = clean_input
+        M.download_schema(clean_input, { bufnr = bufnr }, function(schema, err)
+          callback(schema, clean_input)
         end)
       else
         callback(nil, nil)
@@ -323,15 +336,17 @@ end
 ---@param url? string
 function M.interactive_download(bufnr, url)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
-  local default_url = url or M.get_endpoint(bufnr) or "https://rickandmortyapi.com/graphql"
+  local ep = sanitize_url(url) or sanitize_url(M.get_endpoint(bufnr)) or "https://rickandmortyapi.com/graphql"
+  local default_url = sanitize_url(ep) or "https://rickandmortyapi.com/graphql"
 
   vim.ui.input({
     prompt = "Download GraphQL Schema from: ",
     default = default_url,
   }, function(input)
-    if input and input ~= "" then
-      vim.b[bufnr].hurl_graphql_endpoint = input
-      M.download_schema(input, { bufnr = bufnr, force = true }, function(schema, err)
+    local clean_input = sanitize_url(input)
+    if clean_input and clean_input ~= "" then
+      vim.b[bufnr].hurl_graphql_endpoint = clean_input
+      M.download_schema(clean_input, { bufnr = bufnr, force = true }, function(schema, err)
         if schema then
           -- Warm up schema cache
         end

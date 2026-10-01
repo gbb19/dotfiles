@@ -63,6 +63,9 @@ M.messages = {
   hurl_result_active = { "Hurl result", levels.INFO },
   hurl_result_deleted = { "Deleted Hurl result", levels.INFO },
   hurl_result_locked = { "Result pane is locked; return to the source buffer first", levels.INFO },
+  hurl_graphql_error = { "GraphQL error", levels.ERROR },
+  hurl_graphql_success = { "GraphQL schema ready", levels.INFO },
+  hurl_graphql_none = { "No GraphQL operations found", levels.WARN },
   config_mason_failed = { "Mason failed to load", levels.ERROR },
   config_mason_lspconfig_failed = { "Mason LSP integration failed to load", levels.ERROR },
   config_module_failed = { "Configuration module failed to load", levels.ERROR },
@@ -187,15 +190,32 @@ M.messages = {
 ---@param opts table|nil Optional overrides: { title, timeout }
 function M.notify(key, custom_err, opts)
   local msg_data = M.messages[key]
+  opts = opts or {}
   if not msg_data then
     -- Fallback for ad-hoc notifications if the key is not pre-defined
-    vim.notify(key, levels.INFO)
+    local level = opts.level or levels.INFO
+    local text = custom_err and (key .. ": " .. tostring(custom_err)) or key
+    local title = opts.title
+    local ok, snacks = pcall(require, "snacks")
+    if ok and snacks.notifier then
+      local level_str = ({
+        [levels.DEBUG] = "debug",
+        [levels.INFO] = "info",
+        [levels.WARN] = "warn",
+        [levels.ERROR] = "error",
+      })[level] or "info"
+      snacks.notifier.notify(custom_err or key, level_str, {
+        title = title or key,
+        timeout = opts.timeout or 5000,
+      })
+      return
+    end
+    vim.notify(text, level)
     return
   end
 
   local text = msg_data[1]
-  local level = msg_data[2]
-  opts = opts or {}
+  local level = opts.level or msg_data[2]
 
   -- If snacks.notifier is available and a title is provided, use it for rich display
   local title = opts.title
