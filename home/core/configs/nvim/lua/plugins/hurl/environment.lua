@@ -86,17 +86,16 @@ end
 ---@return string
 function M.project_root(bufnr)
   local path = source_path(bufnr or vim.api.nvim_get_current_buf())
-  local home = normalize(vim.env.HOME)
+  local ok_sec, sec = pcall(require, "core.workspace_security")
   local ok_tabs, tabs = pcall(require, "core.workspace_tabs")
-  local ws_root = ok_tabs and (tabs.buffer_root(bufnr) or tabs.root())
-  ws_root = ws_root and normalize(ws_root)
-  local cwd = normalize(vim.fn.getcwd())
+  local current_root = (ok_sec and sec.current_root and sec.current_root())
+    or (ok_tabs and tabs.root and tabs.root())
+    or (ok_sec and sec.root)
+    or vim.fn.getcwd()
+  current_root = normalize(current_root) or "."
 
   if not path then
-    if ws_root and ws_root ~= home and ws_root ~= "/" then
-      return ws_root
-    end
-    return cwd or "."
+    return current_root
   end
 
   local directory = vim.fs.dirname(path)
@@ -107,25 +106,15 @@ function M.project_root(bufnr)
     return normalize(git_root)
   end
 
-  -- 2. Project marker boundary
-  local marker_root = vim.fs.root(directory, PROJECT_MARKERS)
-  if marker_root then
-    return normalize(marker_root)
+  -- 2. If the file is within the active workspace/cwd (where nvim was launched),
+  -- that directory is the workspace boundary (matching plugins.database.db).
+  local relative = vim.fs.relpath(current_root, path)
+  if relative and relative ~= ".." and not relative:match("^%.%.[/\\]") then
+    return current_root
   end
 
-  -- 3. Non-git workspace / cwd candidate
-  local candidate = normalize(directory)
-  if ws_root and ws_root ~= home and ws_root ~= "/" and is_ancestor_or_same(ws_root, candidate) then
-    candidate = ws_root
-  end
-
-  if cwd and cwd ~= home and cwd ~= "/" and is_ancestor_or_same(cwd, candidate) then
-    if is_ancestor(cwd, candidate) then
-      candidate = cwd
-    end
-  end
-
-  -- 4. Walk upward to find the highest ancestor directory containing .env files (bounded by home and root)
+  -- 3. Walk upward to find the highest ancestor directory containing .env files (bounded by home and root)
+  local home = normalize(vim.env.HOME)
   local curr = directory
   local highest_env = nil
   while curr and curr ~= "" and curr ~= home and curr ~= "/" do
@@ -137,11 +126,11 @@ function M.project_root(bufnr)
     curr = parent
   end
 
-  if highest_env and (is_ancestor(highest_env, candidate) or highest_env == candidate) then
-    candidate = highest_env
+  if highest_env then
+    return highest_env
   end
 
-  return candidate
+  return normalize(directory)
 end
 
 local function persisted()
