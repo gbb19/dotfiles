@@ -288,7 +288,10 @@ vim.b[test_info_buf].hurl_graphql_endpoint = "https://rickandmortyapi.com/graphq
 -- Warm up cache with parsed mock
 local init_mod = require("plugins.hurl.graphql")
 -- Inject mock schema into cache
-local cache_field = debug.getupvalue(init_mod.download_schema, 1) -- cached_schemas
+local _, cached_table = debug.getupvalue(init_mod.download_schema, 1)
+if cached_table then
+  cached_table["https://rickandmortyapi.com/graphql"] = parsed
+end
 
 local info_ctx = {
   bufnr = test_info_buf,
@@ -344,6 +347,68 @@ for _, a in ipairs(ctx_res_args.field_def.args) do
 end
 check(args_has_page and args_has_name, "arguments must include 'page' and 'name'")
 check(not args_has_id, "arguments MUST NOT include 'id' (which belongs to character query)!")
+
+-- 6f: Input Object Snippet Generation
+local input_snip = schema_mod.generate_input_object_snippet("UpdateCharacterInput", parsed.types, true)
+check(input_snip:match("name:"), "input snippet must contain name:")
+check(input_snip:match("status:"), "input snippet must contain status:")
+
+-- 6g: Value position detection inside input object
+local text_value_pos = "mutation { updateCharacter(input: { name: "
+local ctx_val_pos = schema_mod.resolve_cursor_context(text_value_pos, parsed)
+check(ctx_val_pos.context == "args", "context must be args")
+check(ctx_val_pos.is_value_pos == true, "is_value_pos must be true after colon")
+check(ctx_val_pos.input_type_name == "UpdateCharacterInput", "input_type_name must be UpdateCharacterInput")
+check(ctx_val_pos.input_field_name == "name", "input_field_name must be name")
+
+-- 6h: Value completions for String field
+local test_val_buf = vim.api.nvim_create_buf(false, false)
+vim.bo[test_val_buf].filetype = "hurl"
+vim.b[test_val_buf].hurl_graphql_endpoint = "https://rickandmortyapi.com/graphql"
+vim.api.nvim_buf_set_lines(test_val_buf, 0, -1, false, {
+  "POST https://rickandmortyapi.com/graphql",
+  "```graphql",
+  "mutation {",
+  "  updateCharacter(input: { name: ",
+  "```",
+})
+local val_res = nil
+provider:get_completions({ bufnr = test_val_buf, cursor = { 4, 33 }, line = "  updateCharacter(input: { name: " }, function(res)
+  val_res = res
+end)
+check(val_res ~= nil and #val_res.items > 0, "value completions should return items")
+local has_empty_string = false
+local has_sample_string = false
+for _, it in ipairs(val_res.items) do
+  if it.label == '""' then has_empty_string = true end
+  if it.label == '"name"' then has_sample_string = true end
+end
+check(has_empty_string, "string value completion must offer empty string '\"\"'")
+check(has_sample_string, "string value completion must offer sample string '\"name\"'")
+pcall(vim.api.nvim_buf_delete, test_val_buf, { force = true })
+
+-- 6i: Argument completion for input object provides { ... } template
+local test_arg_buf = vim.api.nvim_create_buf(false, false)
+vim.bo[test_arg_buf].filetype = "hurl"
+vim.b[test_arg_buf].hurl_graphql_endpoint = "https://rickandmortyapi.com/graphql"
+vim.api.nvim_buf_set_lines(test_arg_buf, 0, -1, false, {
+  "POST https://rickandmortyapi.com/graphql",
+  "```graphql",
+  "mutation {",
+  "  updateCharacter(",
+  "```",
+})
+local arg_res = nil
+provider:get_completions({ bufnr = test_arg_buf, cursor = { 4, 18 }, line = "  updateCharacter(" }, function(res)
+  arg_res = res
+end)
+check(arg_res ~= nil and #arg_res.items > 0, "argument completions should return items")
+local has_input_template = false
+for _, it in ipairs(arg_res.items) do
+  if it.label == "input: { ... }" then has_input_template = true end
+end
+check(has_input_template, "argument completion must offer 'input: { ... }' template snippet")
+pcall(vim.api.nvim_buf_delete, test_arg_buf, { force = true })
 
 -- Cleanup
 pcall(vim.api.nvim_buf_delete, test_buf, { force = true })

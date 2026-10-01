@@ -230,6 +230,75 @@ function M.generate_snippet(item, schema)
   return table.concat(lines, "\n")
 end
 
+---Generate a snippet for an input object with tabstops for field values.
+---@param type_name string
+---@param types_map table<string, table>
+---@param inline? boolean
+---@return string
+function M.generate_input_object_snippet(type_name, types_map, inline)
+  local t = types_map and types_map[type_name]
+  if not t or is_nil(t.inputFields) or #t.inputFields == 0 then
+    return "{}"
+  end
+  local pairs = {}
+  for idx, inf in ipairs(t.inputFields) do
+    local core = M.unwrap_type_name(inf.type)
+    local target_t = types_map[core]
+    local val = '""'
+    if core == "Int" then
+      val = "${" .. idx .. ":0}"
+    elseif core == "Float" then
+      val = "${" .. idx .. ":0.0}"
+    elseif core == "Boolean" then
+      val = "${" .. idx .. ":true}"
+    elseif core == "String" then
+      val = '"${' .. idx .. ':' .. inf.name .. '}"'
+    elseif core == "ID" then
+      val = '"${' .. idx .. ':1}"'
+    elseif target_t and target_t.kind == "ENUM" and not is_nil(target_t.enumValues) and #target_t.enumValues > 0 then
+      val = "${" .. idx .. ":" .. target_t.enumValues[1].name .. "}"
+    elseif target_t and target_t.kind == "INPUT_OBJECT" then
+      val = "{}"
+    else
+      val = '"${' .. idx .. '}"'
+    end
+    pairs[#pairs + 1] = inf.name .. ": " .. val
+  end
+  if inline then
+    return "{ " .. table.concat(pairs, ", ") .. " }"
+  else
+    return "{\n  " .. table.concat(pairs, ",\n  ") .. "\n}"
+  end
+end
+
+---Generate a snippet value for a single input field definition.
+---@param field_def table
+---@param types_map table
+---@param idx? integer
+---@return string snippet_val
+function M.generate_input_field_value_snippet(field_def, types_map, idx)
+  idx = idx or 1
+  local core = M.unwrap_type_name(field_def.type)
+  local target_t = types_map and types_map[core]
+  if core == "Int" then
+    return "${" .. idx .. ":0}"
+  elseif core == "Float" then
+    return "${" .. idx .. ":0.0}"
+  elseif core == "Boolean" then
+    return "${" .. idx .. ":true}"
+  elseif core == "String" then
+    return '"${' .. idx .. ':' .. field_def.name .. '}"'
+  elseif core == "ID" then
+    return '"${' .. idx .. ':1}"'
+  elseif target_t and target_t.kind == "ENUM" and not is_nil(target_t.enumValues) and #target_t.enumValues > 0 then
+    return "${" .. idx .. ":" .. target_t.enumValues[1].name .. "}"
+  elseif target_t and target_t.kind == "INPUT_OBJECT" then
+    return M.generate_input_object_snippet(core, types_map, true)
+  else
+    return '"${' .. idx .. '}"'
+  end
+end
+
 ---Tokenize GraphQL query text into basic tokens.
 ---@param text string
 ---@return table[]
@@ -246,6 +315,7 @@ function M.tokenize(text)
         i = i + 1
       end
     elseif c == '"' then
+      local start = i
       if text:sub(i, i + 2) == '"""' then
         i = i + 3
         while i <= len and text:sub(i, i + 2) ~= '"""' do
@@ -255,21 +325,27 @@ function M.tokenize(text)
             i = i + 1
           end
         end
-        i = i + 3
+        i = math.min(len + 1, i + 3)
       else
         i = i + 1
-        while i <= len and text:sub(i, i) ~= '"' do
+        while i <= len and text:sub(i, i) ~= '"' and text:sub(i, i) ~= "\n" do
           if text:sub(i, i) == "\\" then
             i = i + 2
           else
             i = i + 1
           end
         end
-        i = i + 1
+        if i <= len and text:sub(i, i) == '"' then
+          i = i + 1
+        end
       end
-    elseif c:match("%s") or c == "," then
+      tokens[#tokens + 1] = { kind = "string", val = text:sub(start, i - 1) }
+    elseif c:match("%s") then
       i = i + 1
-    elseif c == "{" or c == "}" or c == "(" or c == ")" or c == ":" or c == "@" or c == "!" then
+    elseif c == "," then
+      tokens[#tokens + 1] = { kind = ",", val = "," }
+      i = i + 1
+    elseif c == "{" or c == "}" or c == "(" or c == ")" or c == ":" or c == "@" or c == "!" or c == "[" or c == "]" then
       tokens[#tokens + 1] = { kind = c, val = c }
       i = i + 1
     elseif c == "." and text:sub(i, i + 2) == "..." then
@@ -306,7 +382,7 @@ end
 ---Resolve the GraphQL AST context and active type enclosing the cursor.
 ---@param text_up_to_cursor string
 ---@param schema? table
----@return { context: "selection"|"args"|"root", type_name?: string, type_def?: table, field_name?: string, parent_type?: string, field_def?: table, input_type_name?: string, stack?: table[] }
+---@return { context: "selection"|"args"|"root", type_name?: string, type_def?: table, field_name?: string, parent_type?: string, field_def?: table, input_type_name?: string, arg_name?: string, arg_def?: table, input_field_name?: string, input_field_def?: table, is_value_pos?: boolean, stack?: table[] }
 function M.resolve_cursor_context(text_up_to_cursor, schema)
   local tokens = M.tokenize(text_up_to_cursor)
 
@@ -334,6 +410,8 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
   local current_arg_parent_type = nil
   local current_arg_name = nil
   local input_type_stack = {}
+  local current_input_field = nil
+  local in_value = false
 
   local last_ident = nil
   local prev_ident = nil
@@ -374,14 +452,40 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
           prev_ident = last_ident
           last_ident = tok.val
         end
+
+        if parens_depth > 0 then
+          if #input_type_stack > 0 then
+            if not in_value then
+              current_input_field = tok.val
+            end
+          else
+            if not in_value then
+              current_arg_name = tok.val
+            end
+          end
+        end
       end
     elseif tok.kind == ":" then
       if parens_depth > 0 then
-        if last_ident then
+        in_value = true
+        if #input_type_stack == 0 then
           current_arg_name = last_ident
         end
       else
         alias_seen = true
+      end
+    elseif tok.kind == "," then
+      if parens_depth > 0 then
+        in_value = false
+        if #input_type_stack > 0 then
+          current_input_field = nil
+        else
+          current_arg_name = nil
+        end
+      end
+    elseif tok.kind == "string" or tok.kind == "number" or tok.kind == "var" then
+      if parens_depth > 0 then
+        in_value = false
       end
     elseif tok.kind == "(" then
       parens_depth = parens_depth + 1
@@ -389,6 +493,8 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
         current_arg_field = last_ident
         local parent = #stack > 0 and stack[#stack].type_name or op_type
         current_arg_parent_type = parent
+        in_value = false
+        current_arg_name = nil
       end
     elseif tok.kind == ")" then
       if parens_depth > 0 then
@@ -400,9 +506,12 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
         current_arg_parent_type = nil
         current_arg_name = nil
         input_type_stack = {}
+        current_input_field = nil
+        in_value = false
       end
     elseif tok.kind == "{" then
       if parens_depth > 0 then
+        in_value = false
         local target_input_type = nil
         if #input_type_stack == 0 then
           if current_arg_field and current_arg_parent_type and current_arg_name then
@@ -419,9 +528,9 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
         else
           local parent_input_name = input_type_stack[#input_type_stack]
           local parent_input_t = schema and schema.types and schema.types[parent_input_name]
-          if parent_input_t and parent_input_t.inputFields and current_arg_name then
+          if parent_input_t and parent_input_t.inputFields and current_input_field then
             for _, inf in ipairs(parent_input_t.inputFields) do
-              if inf.name == current_arg_name then
+              if inf.name == current_input_field then
                 target_input_type = M.unwrap_type_name(inf.type)
                 break
               end
@@ -431,6 +540,7 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
         if target_input_type then
           input_type_stack[#input_type_stack + 1] = target_input_type
         end
+        current_input_field = nil
         last_ident = nil
         prev_ident = nil
       else
@@ -464,6 +574,8 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
         if #input_type_stack > 0 then
           table.remove(input_type_stack)
         end
+        in_value = false
+        current_input_field = nil
       else
         if #stack > 0 then
           table.remove(stack)
@@ -480,12 +592,40 @@ function M.resolve_cursor_context(text_up_to_cursor, schema)
       field_def = find_field_def(current_arg_parent_type, current_arg_field)
     end
     local active_input_type = #input_type_stack > 0 and input_type_stack[#input_type_stack] or nil
+    local active_input_field_def = nil
+    if active_input_type and current_input_field and schema and schema.types and schema.types[active_input_type] then
+      local in_t = schema.types[active_input_type]
+      if not is_nil(in_t.inputFields) then
+        for _, inf in ipairs(in_t.inputFields) do
+          if inf.name == current_input_field then
+            active_input_field_def = inf
+            break
+          end
+        end
+      end
+    end
+
+    local active_arg_def = nil
+    if field_def and field_def.args and current_arg_name then
+      for _, a in ipairs(field_def.args) do
+        if a.name == current_arg_name then
+          active_arg_def = a
+          break
+        end
+      end
+    end
+
     return {
       context = "args",
       field_name = current_arg_field,
       parent_type = current_arg_parent_type,
       field_def = field_def,
       input_type_name = active_input_type,
+      arg_name = current_arg_name,
+      arg_def = active_arg_def,
+      input_field_name = current_input_field,
+      input_field_def = active_input_field_def,
+      is_value_pos = in_value,
     }
   elseif #stack > 0 then
     local current_scope = stack[#stack]
