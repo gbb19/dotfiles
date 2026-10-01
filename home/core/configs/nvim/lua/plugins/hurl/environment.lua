@@ -477,6 +477,71 @@ function M.toggle_secrets()
   end
 end
 
+local env_file_cache = {}
+
+local function parse_env_file_variables(file)
+  local vars = {}
+  local fname = vim.fn.fnamemodify(file, ":t")
+  local next_is_secret = false
+  local in_secrets_block = false
+
+  for _, line in ipairs(vim.fn.readfile(file)) do
+    local trimmed = line:match("^%s*(.-)%s*$")
+    local lower = trimmed:lower()
+
+    if lower:match("^#%s*@secrets?%s*$") or lower:match("^#%s*%[secrets?%]%s*$") then
+      next_is_secret = true
+    elseif lower:match("^#%s*%[secrets?:begin%]%s*$") or lower:match("^#%s*%[begin%-secrets%]%s*$") then
+      in_secrets_block = true
+    elseif lower:match("^#%s*%[secrets?:end%]%s*$") or lower:match("^#%s*%[end%-secrets%]%s*$") or lower:match("^#%s*%[/secrets?%]%s*$") then
+      in_secrets_block = false
+    elseif trimmed:match("^#") then
+      -- regular comment line, preserve next_is_secret if it was preceded by # @secret
+    elseif trimmed == "" then
+      -- blank line, preserve next_is_secret
+    else
+      local has_inline_secret = lower:match("#%s*@secrets?%s*$") ~= nil or lower:match("#%s*%[secrets?%]%s*$") ~= nil
+      local clean = line:gsub("^%s*export%s+", "")
+      if has_inline_secret then
+        clean = clean:gsub("%s*#.*$", "")
+      end
+      local k, v = clean:match("^%s*([%w_]+)%s*[:=]%s*(.-)%s*$")
+      if k and v then
+        v = v:gsub('^["\']', ''):gsub('["\']$', '')
+        local is_sec = next_is_secret or in_secrets_block or has_inline_secret
+        vars[k] = {
+          name = k,
+          value = v,
+          source = fname,
+          file = file,
+          kind = "env",
+          is_secret = is_sec or false,
+        }
+        next_is_secret = false
+      end
+    end
+  end
+
+  return vars
+end
+
+local function get_cached_env_file_vars(file)
+  local stat = vim.uv.fs_stat(file)
+  local mtime = stat and stat.mtime and (stat.mtime.sec * 1e9 + (stat.mtime.nsec or 0)) or 0
+  local cached = env_file_cache[file]
+  if cached and cached.mtime == mtime then
+    return cached.vars
+  end
+  local parsed = parse_env_file_variables(file)
+  env_file_cache[file] = { mtime = mtime, vars = parsed }
+  return parsed
+end
+
+---Clear cached environment file variables.
+function M.clear_cache()
+  env_file_cache = {}
+end
+
 ---Get all defined variables for a buffer (combining environment chain, captures, and options).
 ---Supports pragma directives in .env:
 ---  Line annotation:   # @secret
@@ -493,46 +558,17 @@ function M.get_all_variables(bufnr, max_line)
   local file_chain = M.chain(bufnr)
   for _, file in ipairs(file_chain) do
     if vim.fn.filereadable(file) == 1 then
-      local fname = vim.fn.fnamemodify(file, ":t")
-      local next_is_secret = false
-      local in_secrets_block = false
-
-      for _, line in ipairs(vim.fn.readfile(file)) do
-        local trimmed = line:match("^%s*(.-)%s*$")
-        local lower = trimmed:lower()
-
-        if lower:match("^#%s*@secrets?%s*$") or lower:match("^#%s*%[secrets?%]%s*$") then
-          next_is_secret = true
-        elseif lower:match("^#%s*%[secrets?:begin%]%s*$") or lower:match("^#%s*%[begin%-secrets%]%s*$") then
-          in_secrets_block = true
-        elseif lower:match("^#%s*%[secrets?:end%]%s*$") or lower:match("^#%s*%[end%-secrets%]%s*$") or lower:match("^#%s*%[/secrets?%]%s*$") then
-          in_secrets_block = false
-        elseif trimmed:match("^#") then
-          -- regular comment line, preserve next_is_secret if it was preceded by # @secret
-        elseif trimmed == "" then
-          -- blank line, preserve next_is_secret
-        else
-          local has_inline_secret = lower:match("#%s*@secrets?%s*$") ~= nil or lower:match("#%s*%[secrets?%]%s*$") ~= nil
-          local clean = line:gsub("^%s*export%s+", "")
-          if has_inline_secret then
-            clean = clean:gsub("%s*#.*$", "")
-          end
-          local k, v = clean:match("^%s*([%w_]+)%s*[:=]%s*(.-)%s*$")
-          if k and v then
-            v = v:gsub('^["\']', ''):gsub('["\']$', '')
-            local is_sec = next_is_secret or in_secrets_block or has_inline_secret
-            local prev_sec = vars[k] and vars[k].is_secret
-            vars[k] = {
-              name = k,
-              value = v,
-              source = fname,
-              file = file,
-              kind = "env",
-              is_secret = is_sec or prev_sec or false,
-            }
-            next_is_secret = false
-          end
-        end
+      local file_vars = get_cached_env_file_vars(file)
+      for k, item in pairs(file_vars) do
+        local prev_sec = vars[k] and vars[k].is_secret
+        vars[k] = {
+          name = item.name,
+          value = item.value,
+          source = item.source,
+          file = item.file,
+          kind = item.kind,
+          is_secret = item.is_secret or prev_sec or false,
+        }
       end
     end
   end

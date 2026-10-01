@@ -83,6 +83,11 @@ end
 ---Execute hurl asynchronously.
 ---@param opts { bufnr: integer, args: string[], title: string, source_line: integer, on_complete?: fun(result: table) }
 local function execute(opts)
+  local ok_sec, sec = pcall(require, "core.workspace_security")
+  if ok_sec and sec.require_trusted and not sec.require_trusted("Hurl execution") then
+    return
+  end
+
   if vim.fn.executable("hurl") == 0 then
     require("core.notify").notify("hurl_not_installed", "Ensure 'hurl' is in your PATH", { title = "Hurl" })
     return
@@ -212,6 +217,11 @@ end
 ---@param bufnr? integer
 function M.copy_curl(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local ok_sec, sec = pcall(require, "core.workspace_security")
+  if ok_sec and sec.require_trusted and not sec.require_trusted("Hurl cURL export") then
+    return
+  end
+
   if vim.fn.executable("hurl") == 0 then
     require("core.notify").notify("hurl_not_installed")
     return

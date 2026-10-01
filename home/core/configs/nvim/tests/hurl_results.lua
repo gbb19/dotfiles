@@ -61,6 +61,26 @@ results.clear_results(source_buf)
 
 pcall(vim.api.nvim_buf_delete, source_buf, { force = true })
 
+-- Test 6: Memory cap / history pruning
+vim.g.HurlMaxResultsHistory = 3
+local cap_buf = vim.api.nvim_create_buf(false, false)
+vim.api.nvim_buf_set_name(cap_buf, "/tmp/cap_test.hurl")
+
+local e_first = results.display({ source_buf = cap_buf, source_path = "/tmp/cap_test.hurl", stdout = "1", stderr = "" })
+local first_buf = e_first.bufnr
+check(vim.api.nvim_buf_is_valid(first_buf), "first buffer should initially be valid")
+
+results.display({ source_buf = cap_buf, source_path = "/tmp/cap_test.hurl", stdout = "2", stderr = "" })
+results.display({ source_buf = cap_buf, source_path = "/tmp/cap_test.hurl", stdout = "3", stderr = "" })
+results.display({ source_buf = cap_buf, source_path = "/tmp/cap_test.hurl", stdout = "4", stderr = "" })
+
+-- With max_history = 3, the 4th run should have pruned and deleted first_buf
+check(not vim.api.nvim_buf_is_valid(first_buf), "oldest result buffer should be wiped when max_history is exceeded")
+
+results.clear_results(cap_buf)
+pcall(vim.api.nvim_buf_delete, cap_buf, { force = true })
+vim.g.HurlMaxResultsHistory = nil
+
 if #failures > 0 then
   error(("Hurl results test failed (%d/%d):\n- %s\n"):format(#failures, assertions, table.concat(failures, "\n- ")))
 end

@@ -238,9 +238,9 @@ local function parse_output(stdout, stderr, exit_code, duration_ms)
 
   body = stdout_lines
 
-  local status_line = headers[1] or (exit_code == 0 and "HTTP Execution Success" or "HTTP Execution Failed")
+  local status_line = headers[1] or ((exit_code or 0) == 0 and "HTTP Execution Success" or "HTTP Execution Failed")
   table.insert(stats, 1, ("Duration : %.1f ms"):format(duration_ms or 0))
-  table.insert(stats, 1, ("Status   : %s (Exit Code: %d)"):format(status_line, exit_code))
+  table.insert(stats, 1, ("Status   : %s (Exit Code: %d)"):format(status_line, exit_code or 0))
 
   return {
     headers = headers,
@@ -422,6 +422,15 @@ function M.display(opts)
   owner.active = entry
   entries_by_buf[bufnr] = entry
 
+  local max_history = vim.g.HurlMaxResultsHistory or 25
+  while #owner.results > max_history do
+    local oldest = table.remove(owner.results, 1)
+    if oldest and oldest.bufnr and vim.api.nvim_buf_is_valid(oldest.bufnr) then
+      entries_by_buf[oldest.bufnr] = nil
+      pcall(vim.api.nvim_buf_delete, oldest.bufnr, { force = true })
+    end
+  end
+
   setup_result_buffer(entry)
   open_window(entry, false)
   return entry
@@ -600,6 +609,18 @@ function M.setup()
       if win then
         pane_buffers[win] = nil
         released_panes[win] = nil
+      end
+    end,
+  })
+  vim.api.nvim_create_autocmd("BufWipeout", {
+    group = group,
+    callback = function(args)
+      local buf = args.buf
+      if vim.bo[buf].filetype == "hurl" then
+        M.clear_results(buf)
+        local path = vim.api.nvim_buf_get_name(buf)
+        local key = owner_key(buf, path)
+        owners[key] = nil
       end
     end,
   })
