@@ -103,7 +103,13 @@ function M.resolve(name)
       purple = c.mauve,
     }
   end
-  return palette.generic()
+  local c = palette.generic()
+  -- dark-2026 publishes code-2026-dark as its native colorscheme name.
+  if name == "dark-2026" or name == "code-2026-dark" then
+    c.hint = "#969696" -- Match the gray sampled from VS Code.
+    c.hint_bg = "#151E22"
+  end
+  return c
 end
 
 return M
