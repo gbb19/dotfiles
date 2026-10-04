@@ -5,13 +5,14 @@ run_test() {
   script=$1
   nvim --headless -n -i NONE \
     --cmd "let g:workspace_security_test_trusted = v:true | let g:workspace_session_test_directory = tempname() | let g:theme_test_state_path = tempname()" \
-    "+lua local ok, err = pcall(dofile, '$script'); if not ok then io.stderr:write(tostring(err) .. '\\n'); vim.cmd('cquit 1') end" \
+    --cmd "set rtp^=." \
+    "+lua package.path = './lua/?.lua;./lua/?/init.lua;' .. package.path; local ok, err = pcall(dofile, '$script'); if not ok then io.stderr:write(tostring(err) .. '\\n'); vim.cmd('cquit 1') end" \
     +qa
   printf '\n'
 }
 
-nvim --headless -n -i NONE --cmd "let g:workspace_session_test_directory = tempname() | let g:theme_test_state_path = tempname()" lua/core/workspace_security.lua \
-  "+lua local ok, err = pcall(dofile, 'tests/workspace_boundary.lua'); if not ok then io.stderr:write(tostring(err) .. '\\n'); vim.cmd('cquit 1') end" \
+nvim --headless -n -i NONE --cmd "set rtp^=." --cmd "let g:workspace_session_test_directory = tempname() | let g:theme_test_state_path = tempname()" lua/core/workspace_security.lua \
+  "+lua package.path = './lua/?.lua;./lua/?/init.lua;' .. package.path; local ok, err = pcall(dofile, 'tests/workspace_boundary.lua'); if not ok then io.stderr:write(tostring(err) .. '\\n'); vim.cmd('cquit 1') end" \
   +qa
 printf '\n'
 
@@ -64,17 +65,13 @@ for script in \
   tests/database_immediate_load.lua \
   tests/lsp_config.lua \
   tests/codebook_config.lua \
-  tests/kulala_config.lua \
-  tests/kulala_upstream.lua \
-  tests/kulala_environment.lua \
-  tests/kulala_examples.lua \
-  tests/kulala_inspect.lua \
-  tests/kulala_progress.lua \
-  tests/kulala_concurrency.lua \
-  tests/kulala_results.lua \
-  tests/kulala_schema.lua \
-  tests/kulala_statusline.lua \
-  tests/kulala_formatter.lua \
+  tests/hurl_environment.lua \
+  tests/hurl_runner.lua \
+  tests/hurl_results.lua \
+  tests/hurl_statusline.lua \
+  tests/hurl_graphql.lua \
+  tests/hurl_hover.lua \
+  tests/hurl_completion.lua \
   tests/plugin_entrypoints.lua \
   tests/theme.lua \
   tests/packages.lua \

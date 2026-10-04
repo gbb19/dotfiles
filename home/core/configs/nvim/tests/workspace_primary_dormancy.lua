@@ -19,7 +19,11 @@ end
 local original_tab = vim.api.nvim_get_current_tabpage()
 local original_cwd = vim.fn.getcwd()
 local primary_root = tabs.owner_root
-local primary_file = vim.uv.fs_realpath(vim.fs.joinpath(vim.fn.stdpath("config"), "init.lua"))
+local candidate_file = vim.uv.fs_realpath(vim.fs.joinpath(vim.fn.stdpath("config"), "init.lua"))
+if not candidate_file or not candidate_file:find(primary_root, 1, true) then
+  candidate_file = vim.uv.fs_realpath("init.lua")
+end
+local primary_file = candidate_file
 local temp_root = vim.fn.tempname()
 local auxiliary_root = vim.fs.joinpath(temp_root, "primary-dormancy-worktree")
 local state_directory = vim.fs.joinpath(temp_root, "sessions")

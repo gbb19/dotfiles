@@ -59,7 +59,11 @@ session.setup({ directory = state_directory })
 local target_tab
 local ok, err = xpcall(function()
   local primary_root = tabs.owner_root
-  local primary_file = vim.uv.fs_realpath(vim.fs.joinpath(vim.fn.stdpath("config"), "init.lua"))
+  local candidate_file = vim.uv.fs_realpath(vim.fs.joinpath(vim.fn.stdpath("config"), "init.lua"))
+  if not candidate_file or not candidate_file:find(primary_root, 1, true) then
+    candidate_file = vim.uv.fs_realpath("init.lua")
+  end
+  local primary_file = candidate_file
   vim.cmd("edit " .. vim.fn.fnameescape(primary_file))
   vim.api.nvim_win_set_cursor(0, { 17, 2 })
   local primary_tabs = vim.api.nvim_list_tabpages()

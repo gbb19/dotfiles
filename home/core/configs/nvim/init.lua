@@ -29,9 +29,8 @@ if restore_workspace_session and workspace_security.is_trusted() then
 end
 -- nvim-treesitter's current rewrite does not support lazy loading.
 if workspace_security.is_trusted() then require("plugins.treesitter") end
--- Register HTTP file detection and the on-demand Kulala loader before
--- BufReadPre so its LSP hooks exist by the time FileType fires.
-require("plugins.kulala.loader").setup()
+-- Setup Hurl HTTP client & test tooling
+require("plugins.hurl").setup()
 local lazy_filetype = require("core.lazy_filetype")
 -- Lazy load file-buffer tooling on first file buffer read/create
 local file_tooling_loaded = false

@@ -64,7 +64,6 @@ check_set(languages.treesitter_parsers, {
   "gosum",
   "graphql",
   "html",
-  "http",
   "json",
   "javascript",
   "lua",
@@ -90,6 +89,7 @@ check(languages.formatter_owners.jsonc == "json", "JSONC formatter should be own
 check(languages.formatter_owners.markdown == "markdown", "Markdown formatter should be owned by markdown")
 check(languages.formatter_owners.javascript == "typescript", "JavaScript formatter should be owned by typescript")
 check(languages.formatter_owners.typescript == "typescript", "TypeScript formatter should be owned by typescript")
+check(languages.formatter_owners.hurl == "hurl", "Hurl formatter should be owned by hurl")
 for filetype, owner in pairs(languages.formatter_owners) do
   check(type(require("languages." .. owner)) == "table", "formatter owner should be a language module: " .. filetype)
 end

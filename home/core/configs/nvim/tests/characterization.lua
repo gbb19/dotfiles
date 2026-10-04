@@ -40,7 +40,6 @@ local expected_keymaps = {
   { "n", " gD", "Open Git Diffview" },
   { "n", " yp", "Copy Relative File Path" },
   { "n", " br", "Rename Buffer/File" },
-  { "n", " kb", "Kulala: Open Scratchpad" },
   { "n", "[t", "Previous Tab" },
   { "n", "]t", "Next Tab" },
   { "n", " sr", "Restore Workspace Session" },
@@ -52,6 +51,7 @@ for _, expected in ipairs(expected_keymaps) do
   check(map and map.desc == expected[3], ("changed description for %s"):format(expected[2]))
 end
 check(keymap("n", " gH") == nil, "legacy <leader>gH project-history mapping should be removed")
+check(keymap("n", " kb") == nil, "legacy <leader>kb Kulala mapping should be removed")
 
 local bufferline_loaded, bufferline_error = pcall(require, "plugins.bufferline")
 check(bufferline_loaded, "bufferline navigation guard failed to load: " .. tostring(bufferline_error))
@@ -64,8 +64,8 @@ local source_for_result = vim.api.nvim_create_buf(true, false)
 vim.b[source_for_result].workspace_security_root = require("core.workspace_tabs").root()
 vim.cmd("tabnew")
 local locked_result = vim.api.nvim_get_current_buf()
-vim.bo[locked_result].filetype = "kulala_result"
-vim.b[locked_result].kulala_source_buf = source_for_result
+vim.bo[locked_result].filetype = "hurl_result"
+vim.b[locked_result].hurl_source_buf = source_for_result
 vim.wo.winfixbuf = false
 local locked_result_win = vim.api.nvim_get_current_win()
 local toggle_buffer = keymap("n", "  ")
@@ -210,7 +210,7 @@ for _, group in ipairs({
   "LazyColorizer",
   "LazyDatabase",
   "LazyMarkdown",
-  "LazyKulala",
+  "HurlConfigBuffers",
   "LazyWhichKey",
   "WorkspaceSession",
   "AutoReloadFiles",
@@ -222,8 +222,7 @@ check(Snacks ~= nil, "Snacks global is unavailable")
 check(Snacks and Snacks.config.bigfile.enabled == true, "Snacks bigfile is not enabled")
 check(Snacks and Snacks.config.picker.enabled == true, "Snacks picker is not enabled")
 check(Snacks and Snacks.config.input.enabled == true, "Snacks input is not enabled")
-check(package.loaded["plugins.kulala"] == nil, "Kulala should stay unloaded without an HTTP path or scratchpad")
-check(package.loaded["kulala"] == nil, "lualine environment component must not eagerly load Kulala")
+check(package.loaded["plugins.hurl.runner"] == nil, "Hurl runner should stay unloaded without running a request")
 
 local clear_pattern
 local clear_search

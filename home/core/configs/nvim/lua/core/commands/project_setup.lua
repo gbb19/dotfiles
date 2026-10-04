@@ -3,11 +3,11 @@ local M = {}
 
 local topics = {
   db = "## Database",
-  http = "## HTTP and GraphQL",
   task = "## Tasks",
   languages = "## Languages",
 }
-local topic_names = { "db", "http", "task", "languages" }
+local topic_names = { "db", "task", "languages" }
+
 local windows = setmetatable({}, { __mode = "k" })
 
 function M.open(topic)
@@ -49,7 +49,8 @@ function M.open(topic)
     border = "rounded",
     title = " Project Setup ",
     title_pos = "center",
-    footer = " q / Esc: close · :ProjectSetup db|http|task|languages ",
+    footer = " q / Esc: close · :ProjectSetup db|task|languages ",
+
     footer_pos = "center",
   })
   windows[tab] = win

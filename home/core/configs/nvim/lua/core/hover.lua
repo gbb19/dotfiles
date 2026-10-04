@@ -24,6 +24,7 @@ function M.width_limit(max_width) return math.min(max_width or MAX_WIDTH, math.m
 ---@return vim.lsp.util.open_floating_preview.Opts
 function M.options(opts)
   return vim.tbl_extend("force", {
+    border = "rounded",
     max_width = M.width_limit(),
     max_height = math.max(1, vim.o.lines - vim.o.cmdheight - 4),
     wrap = true,

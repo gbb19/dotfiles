@@ -20,15 +20,9 @@ if ok then
       }
     end,
     formatters = {
-      http_formatter = {
-        format = function(self, ctx, lines, callback)
-          local ok, formatted = pcall(require("plugins.kulala.formatter").format_lines, lines)
-          if ok and formatted then
-            callback(nil, formatted)
-          else
-            callback(nil, lines)
-          end
-        end,
+      hurlfmt = {
+        command = "hurlfmt",
+        args = { "--out", "hurl" },
       },
       sql_formatter = {
         args = function(self, ctx)

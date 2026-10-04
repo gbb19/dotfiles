@@ -19,7 +19,6 @@ local group_order = {
   "diffview",
   "fidget",
   "gitsigns",
-  "kulala",
   "lsp",
   "lualine",
   "oil",
@@ -61,9 +60,6 @@ local groups = {
   },
   gitsigns = {
     plain("gitsigns.nvim", "https://github.com/lewis6991/gitsigns.nvim"),
-  },
-  kulala = {
-    ranged("kulala.nvim", "https://github.com/mistweaverco/kulala.nvim", "6"),
   },
   lsp = {
     plain("nvim-lspconfig", "https://github.com/neovim/nvim-lspconfig"),

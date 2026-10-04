@@ -870,33 +870,6 @@ check(
   "Windows inspection should query the exact terminal PID and its direct children through PowerShell"
 )
 
--- KULALA-001/PERF-001: endpoint identity is derived from the active request,
--- not from an all-host schema merge.
-local endpoint_buf = vim.api.nvim_create_buf(false, true)
-vim.bo[endpoint_buf].filetype = "http"
-vim.api.nvim_buf_set_lines(endpoint_buf, 0, -1, false, {
-  "### A",
-  "GRAPHQL https://Host-A.example/graphql HTTP/1.1",
-  "",
-  "query A { __typename }",
-  "### B",
-  "GRAPHQL https://Host-B.example/graphql HTTP/1.1",
-  "",
-  "query B { __typename }",
-})
-vim.api.nvim_set_current_buf(endpoint_buf)
-vim.api.nvim_win_set_cursor(0, { 2, 0 })
-check(
-  require("plugins.kulala.graphql").resolve_endpoint(endpoint_buf) == "host-a.example",
-  "GraphQL cache should resolve endpoint host"
-)
-vim.api.nvim_win_set_cursor(0, { 6, 0 })
-check(
-  require("plugins.kulala.graphql").resolve_endpoint(endpoint_buf) == "host-b.example",
-  "GraphQL cache should follow the active request block"
-)
-vim.api.nvim_buf_delete(endpoint_buf, { force = true })
-
 -- CORE-002 and LSP-001 helper contracts.
 local autocmds = require("core.autocmds")
 local lifecycle_before = autocmds._test.state()

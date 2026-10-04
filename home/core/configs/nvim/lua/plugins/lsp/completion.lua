@@ -38,12 +38,15 @@ local function context_bufnr(context)
   return vim.api.nvim_get_current_buf()
 end
 
-local function is_http_context(context)
-  local filetype = vim.bo[context_bufnr(context)].filetype
-  return filetype == "http" or filetype == "rest"
+local function should_auto_show(context, items)
+  if not items or #items == 0 then return false end
+  for _, item in ipairs(items) do
+    if item.source_id == "hurl_variables" then
+      return true
+    end
+  end
+  return false
 end
-
-local function should_auto_show() return false end
 
 function M.detect_sql_context(bufnr, row, col, line)
   local line_before = line:sub(1, col)
@@ -168,24 +171,23 @@ function M.setup(blink)
       default = { "lazydev", "lsp", "path", "snippets", "buffer" },
       per_filetype = {
         sql = { "sql_columns", "sql_tables", "sql_keywords", "snippets", "buffer" },
-        http = { "kulala_graphql", inherit_defaults = true },
-        rest = { "kulala_graphql", inherit_defaults = true },
+        hurl = { "hurl_variables", "hurl_graphql", "lsp", "snippets", "buffer" },
       },
       providers = {
-        lsp = {
-          -- kulala-core spawns an asynchronous process for each completion.
-          -- Treat that HTTP/REST path as async so Blink's normal two-second
-          -- synchronous timeout cannot publish an empty terminal result before
-          -- the real response arrives.
-          async = is_http_context,
-          enabled = function() return not require("plugins.kulala.graphql").is_context() end,
+        lsp = {},
+        hurl_variables = {
+          name = "Hurl Variables",
+          module = "plugins.hurl.completion",
+          score_offset = 150,
+          opts = {},
         },
-        kulala_graphql = {
-          name = "Kulala GraphQL",
-          module = "plugins.kulala.completion",
+        hurl_graphql = {
+          name = "GraphQL",
+          module = "plugins.hurl.graphql.completion",
           score_offset = 120,
-          async = true,
+          opts = {},
         },
+
         lazydev = {
           name = "LazyDev",
           module = "lazydev.integrations.blink",
@@ -216,7 +218,6 @@ function M.setup(blink)
           opts = {},
         },
         buffer = {
-          enabled = function() return not require("plugins.kulala.graphql").is_context() end,
           opts = {
             get_bufnrs = M.buffer_completion_bufnrs,
           },

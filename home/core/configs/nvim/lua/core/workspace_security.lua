@@ -178,7 +178,10 @@ local function is_internal_runtime_path(path)
   -- directory does not inherit this exception.
   -- `tempname()` may point at a not-yet-created file through macOS's `/var`
   -- symlink, so resolve both lexical paths before applying the boundary.
-  return is_within(vim.fn.resolve(path), vim.fn.resolve(vim.fn.stdpath("run")))
+  local resolved = vim.fn.resolve(path)
+  local process_temp = vim.fn.resolve(vim.fs.dirname(vim.fn.tempname()))
+  return is_within(resolved, vim.fn.resolve(vim.fn.stdpath("run")))
+    or is_within(resolved, process_temp)
 end
 
 local function normalize_metadata_path(value, relative_to)

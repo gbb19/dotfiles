@@ -15,6 +15,7 @@
     tree
     bat
     delta
+    hurl
     zoxide
     fastfetch
     htop
@@ -29,6 +30,7 @@
     pandoc
     ghq
     python3
+    opencode
 
     # Git utilities
     lazygit

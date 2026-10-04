@@ -95,17 +95,10 @@ vim.lsp.inlay_hint.enable = function(enabled, filter)
 end
 
 local current_buf = vim.api.nvim_get_current_buf()
-attach.enable_inlay_hints({ name = "kulala-core-lsp" }, current_buf)
-check(
-  #enable_calls >= 1 and enable_calls[1].enabled and enable_calls[1].bufnr == current_buf,
-  "Kulala should enable inlay hints immediately without blocking LSP attachment"
-)
-check(#enable_calls == 2, "Kulala should retry inlay hints without touching environment state")
-
 attach.enable_inlay_hints({ name = "lua_ls" }, current_buf)
 check(
-  #enable_calls == 3 and enable_calls[3].enabled and enable_calls[3].bufnr == current_buf,
-  "non-Kulala LSP inlay hints should remain immediate"
+  #enable_calls == 1 and enable_calls[1].enabled and enable_calls[1].bufnr == current_buf,
+  "LSP inlay hints should enable immediately"
 )
 
 local guarded_calls = 0
@@ -340,15 +333,6 @@ check(
   "Inline ghost text should stay hidden while the full completion menu is open"
 )
 check(
-  vim.tbl_contains(blink_config.sources.per_filetype.http, "kulala_graphql"),
-  "HTTP completion should include the context-correct Kulala GraphQL source"
-)
-check(
-  blink_config.sources.providers.kulala_graphql.module == "plugins.kulala.completion",
-  "Blink should load the local Kulala GraphQL completion provider"
-)
-check(blink_config.sources.providers.kulala_graphql.async == true, "Kulala GraphQL completion should be declared async")
-check(
   blink_config.sources.providers.sql_columns.async == true,
   "SQL column metadata should not block keyword and buffer completions"
 )
@@ -404,38 +388,17 @@ local empty_desc = label_desc_comp.text({
   source_id = "buffer",
 })
 check(empty_desc == "", "source without path or label_description should produce empty string")
-local http_completion_buf = vim.api.nvim_create_buf(false, true)
-vim.bo[http_completion_buf].filetype = "http"
-vim.api.nvim_set_current_buf(http_completion_buf)
-check(
-  blink_config.sources.providers.lsp.async({ bufnr = http_completion_buf }),
-  "Kulala's HTTP LSP completion should bypass Blink's synchronous timeout"
-)
-check(not blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
-  { source_id = "lsp", client_name = "kulala-core-lsp" },
-}), "HTTP completion should remain manual unless triggered with Ctrl-Space")
-check(not blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
-  { source_id = "kulala_graphql" },
-}), "Kulala GraphQL completion should remain manual unless triggered with Ctrl-Space")
-check(not blink_config.completion.menu.auto_show({ bufnr = http_completion_buf }, {
-  { source_id = "buffer" },
-}), "ordinary buffer words should not auto-open the HTTP completion menu")
 local lua_completion_buf = vim.api.nvim_create_buf(false, true)
 vim.bo[lua_completion_buf].filetype = "lua"
 vim.api.nvim_set_current_buf(lua_completion_buf)
-check(
-  not blink_config.sources.providers.lsp.async({ bufnr = lua_completion_buf }),
-  "non-Kulala LSP completion should retain Blink's normal synchronous policy"
-)
 check(not blink_config.completion.menu.auto_show({ bufnr = lua_completion_buf }, {
   { source_id = "lsp", client_name = "lua_ls" },
-}), "completion should remain manual outside HTTP/REST buffers")
+}), "completion should remain manual unless triggered")
 local sql_completion_buf = vim.api.nvim_create_buf(false, true)
 vim.bo[sql_completion_buf].filetype = "sql"
 check(not blink_config.completion.menu.auto_show({ bufnr = sql_completion_buf }, {
   { source_id = "sql_tables" },
 }), "SQL completion should remain manual even when its metadata is prefetched")
-vim.api.nvim_buf_delete(http_completion_buf, { force = true })
 vim.api.nvim_buf_delete(lua_completion_buf, { force = true })
 vim.api.nvim_buf_delete(sql_completion_buf, { force = true })
 

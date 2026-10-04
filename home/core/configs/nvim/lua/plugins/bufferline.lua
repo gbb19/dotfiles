@@ -79,7 +79,7 @@ if ok then
         -- Result panes own their navigation/history and should not mix with file buffers.
         local filetype = vim.bo[buf_number].filetype
         return filetype ~= "database_result"
-          and filetype ~= "kulala_result"
+          and filetype ~= "hurl_result"
           and require("core.workspace_tabs").buffer_belongs(buf_number)
       end,
     },
