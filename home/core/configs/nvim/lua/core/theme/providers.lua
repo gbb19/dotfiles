@@ -18,6 +18,9 @@ M.names = {
 function M.canonical(name)
   if name == "tokyonight" then return "tokyonight-moon" end
   if name == "catppuccin" or name == "catppuccin-nvim" then return "catppuccin-mocha" end
+  -- The 2026 provider publishes names that differ from its colorscheme files.
+  if name == "code-2026-dark" then return "dark-2026" end
+  if name == "code-2026-light" then return "light-2026" end
   return name
 end
 

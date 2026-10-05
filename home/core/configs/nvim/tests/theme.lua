@@ -94,6 +94,24 @@ check(palette_util.color("ThemeTestAlias", "fg", "#000000") == "#abcdef", "resol
 check(palette_util.color("__theme_missing_group__", "fg", "#123456") == "#123456", "missing highlights use fallback")
 check(theme.apply("onedark"), "restore baseline")
 
+check(theme.apply("code-2026-dark"), "legacy saved 2026 name loads the installed colorscheme")
+flush()
+check(vim.g.colors_name == "code-2026-dark", "2026 provider retains its native name")
+check(theme.current().colorscheme == "dark-2026", "current selection uses the loadable 2026 name")
+check(hl("LspInlayHint").fg == hex("#969696"), "2026 inlay hint foreground")
+check(hl("LspInlayHint").bg == hex("#151E22"), "2026 inlay hint background")
+local dark_preview = theme.begin_preview()
+dark_preview.preview("onedark")
+flush()
+dark_preview.cancel()
+flush()
+check(vim.g.colors_name == "code-2026-dark", "cancel restores a theme with a different native name")
+check(not theme.apply("__missing_theme__", { quiet = true }), "failed switch from 2026 is rejected")
+flush()
+check(vim.g.colors_name == "code-2026-dark", "failed switch restores the 2026 theme")
+check(state.read(path) == nil, "2026 preview and rollback do not persist")
+check(theme.apply("onedark"), "restore baseline after 2026 roundtrip")
+
 local preview = theme.begin_preview()
 preview.preview("catppuccin-latte")
 preview.preview("tokyonight-day")
@@ -198,6 +216,8 @@ local function restart(expected)
       "-i",
       "NONE",
       "--cmd",
+      "set rtp^=.",
+      "--cmd",
       "let g:theme_test_state_path=" .. vim.fn.string(path),
       "+lua assert(vim.g.colors_name == " .. string.format("%q", expected) .. ")",
       "+qa",
@@ -210,6 +230,15 @@ check(
   "save light preference"
 )
 restart("catppuccin-latte")
+check(theme.apply("dark-2026", { save = true }), "save 2026 selection")
+check(state.read(path).colorscheme == "dark-2026", "persist the loadable name rather than the native name")
+restart("code-2026-dark")
+check(
+  state.write(path, { version = 1, colorscheme = "code-2026-dark", background = "dark" }),
+  "save legacy 2026 preference"
+)
+restart("code-2026-dark")
+check(state.read(path).colorscheme == "code-2026-dark", "startup reads legacy names without rewriting state")
 vim.fn.writefile({ "invalid" }, path)
 restart("onedark")
 check(vim.fn.readfile(path)[1] == "invalid", "fallback does not rewrite invalid state")

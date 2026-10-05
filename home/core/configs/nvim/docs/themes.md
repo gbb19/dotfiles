@@ -47,6 +47,10 @@ a private temporary file and atomic replacement. Preview, cancellation, native
 previous theme; a save failure warns and leaves the old preference intact (the
 picker stays open, so cancel still restores its original theme).
 
+The 2026 provider reports internal names `code-2026-dark` and `code-2026-light`.
+Selections use the loadable names `dark-2026` and `light-2026`; existing saved
+internal names are accepted when restoring a theme.
+
 Missing preferences use OneDark. Invalid records or unavailable saved schemes
 warn and fall back to OneDark, then Neovim's `default` if OneDark cannot load.
 Fallback does not overwrite the preference. Installation failures from the

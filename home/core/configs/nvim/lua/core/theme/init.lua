@@ -21,7 +21,13 @@ local function background(value)
   vim.g.colors_name = name
 end
 
-function M.current() return { version = 1, colorscheme = vim.g.colors_name or "default", background = vim.o.background } end
+function M.current()
+  return {
+    version = 1,
+    colorscheme = providers.canonical(vim.g.colors_name or "default"),
+    background = vim.o.background,
+  }
+end
 
 function M.palette()
   if not palette then palette = providers.resolve(vim.g.colors_name or "default") end
