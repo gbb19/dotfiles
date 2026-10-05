@@ -172,6 +172,12 @@ Owner ของ notification คือ `lua/core/notify.lua`; `lua/core/utils.lu
   `require("core.packages").add(group)` ณ loading boundary เดิม และห้ามประกาศ
   `vim.pack.add()` ตรงนอก registry
 - เก็บ `nvim-pack-lock.json` ใน Git และห้ามแก้ lockfile ด้วยมือ
+- Home Manager ต้องลิงก์ Neovim config ไป writable checkout ด้วย
+  `config.lib.file.mkOutOfStoreSymlink` เพราะ native `vim.pack` เขียน lockfile
+  ใน `stdpath("config")`; Nix hosts ใช้ checkout ที่
+  `~/Repos/github.com/gbb19/dotfiles/home/core/configs/nvim`
+- `:PackageUpdate` / `:PackageUpdateForce` เป็น aliases ของ
+  `:PackUpdate` / `:PackUpdateForce`
 - หลังเปลี่ยน source/version ให้ใช้ `:PackUpdate` หรือ native `:packupdate`
   ตรวจ diff และ restart Neovim
 - `PackChanged` hook ของ nvim-treesitter ต้องอัปเดต parsers ให้ตรง revision

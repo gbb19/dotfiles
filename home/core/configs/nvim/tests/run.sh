@@ -75,6 +75,7 @@ for script in \
   tests/plugin_entrypoints.lua \
   tests/theme.lua \
   tests/packages.lua \
+  tests/pack_updates.lua \
   tests/languages.lua \
   tests/modern_api.lua \
   tests/module_cycles.lua

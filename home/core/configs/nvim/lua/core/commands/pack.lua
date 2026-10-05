@@ -13,6 +13,18 @@ vim.api.nvim_create_user_command(
 )
 
 vim.api.nvim_create_user_command(
+  "PackageUpdate",
+  function() vim.cmd.PackUpdate() end,
+  { desc = "Update all plugins (alias for PackUpdate)" }
+)
+
+vim.api.nvim_create_user_command(
+  "PackageUpdateForce",
+  function() vim.cmd.PackUpdateForce() end,
+  { desc = "Force update all plugins (alias for PackUpdateForce)" }
+)
+
+vim.api.nvim_create_user_command(
   "PackCheck",
   function() vim.pack.update(nil, { offline = true }) end,
   { desc = "Show plugin status without downloading" }

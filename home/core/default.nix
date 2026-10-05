@@ -1,4 +1,4 @@
-{ pkgs, inputs, ... }:
+{ config, pkgs, inputs, ... }:
 
 {
   home.username = "onez";
@@ -59,7 +59,9 @@
   ];
 
   # Symlink XDG configurations (~/.config/...)
-  xdg.configFile."nvim".source = ./configs/nvim;
+  # vim.pack writes its tracked lockfile; keep Neovim on the writable checkout.
+  xdg.configFile."nvim".source = config.lib.file.mkOutOfStoreSymlink
+    "${config.home.homeDirectory}/Repos/github.com/gbb19/dotfiles/home/core/configs/nvim";
   xdg.configFile."tmux".source = ./configs/tmux;
   xdg.configFile."zsh".source = ./configs/zsh;
   xdg.configFile."kitty".source = ./configs/kitty;

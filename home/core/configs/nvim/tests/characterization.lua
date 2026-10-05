@@ -187,6 +187,8 @@ local commands = vim.api.nvim_get_commands({})
 for _, command in ipairs({
   "PackUpdate",
   "PackUpdateForce",
+  "PackageUpdate",
+  "PackageUpdateForce",
   "PackCheck",
   "PackRevert",
   "PackHealth",

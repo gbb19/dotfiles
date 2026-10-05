@@ -22,6 +22,15 @@ or Treesitter behavior:
 Repository policy:
 
 - Use `vim.pack` and commit `nvim-pack-lock.json` with plugin changes.
+- On Home Manager, Neovim's config links to the writable checkout via
+  `config.lib.file.mkOutOfStoreSymlink`. Native `vim.pack` writes its lockfile
+  in `stdpath("config")`, so copying this config into the read-only Nix store
+  prevents package installation and updates. Keep the checkout at
+  `~/Repos/github.com/gbb19/dotfiles/home/core/configs/nvim` on Nix hosts.
+- `:PackUpdate` (also `:PackageUpdate`) downloads updates and opens a report;
+  `:write` confirms and `:quit` discards. `:PackUpdateForce` (also
+  `:PackageUpdateForce`) applies updates without the report. Restart Neovim
+  after updating, review the checkout's lockfile diff, and commit it.
 - Keep all plugin names, sources, version ranges, and ownership in
   `lua/core/packages.lua`. Entrypoint modules call its group-specific `add()`
   at their existing loading trigger; `PackClean` consumes its deterministic
