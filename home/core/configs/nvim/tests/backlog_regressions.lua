@@ -492,19 +492,17 @@ vim.api.nvim_buf_delete(completion_buf, { force = true })
 local shared = require("plugins.database.shared")
 local original_fetch_tables = shared.fetch_tables_async
 local original_fetch_columns = shared.fetch_columns_async
-local original_resolve_alias = shared.resolve_alias_in_buf
 local table_callbacks, column_callbacks = {}, {}
 shared.fetch_tables_async = function(_, _, callback) table_callbacks[#table_callbacks + 1] = callback end
 shared.fetch_columns_async = function(_, _, _, callback) column_callbacks[#column_callbacks + 1] = callback end
-shared.resolve_alias_in_buf = function() return "users" end
 
 local table_buf = vim.api.nvim_create_buf(false, true)
 vim.b[table_buf].db = "sqlite:///tmp/backlog-tables-a.db"
 local table_source = require("plugins.database.tables").new()
 local table_results = {}
 local function record_table(result) table_results[#table_results + 1] = { called = true, result = result } end
-table_source:get_completions({ bufnr = table_buf, line = "", cursor = { 1, 0 } }, record_table)
-table_source:get_completions({ bufnr = table_buf, line = "", cursor = { 1, 0 } }, record_table)
+table_source:get_completions({ bufnr = table_buf, line = "FROM ", cursor = { 1, 5 } }, record_table)
+table_source:get_completions({ bufnr = table_buf, line = "FROM ", cursor = { 1, 5 } }, record_table)
 table_callbacks[1]({ { schema = "main", name = "users" } })
 check(#table_results == 0, "stale table metadata should not invoke the completion callback")
 table_callbacks[2]({ { schema = "main", name = "users" } })
@@ -514,7 +512,7 @@ check(
 )
 
 vim.b[table_buf].db = "sqlite:///tmp/backlog-tables-b.db"
-table_source:get_completions({ bufnr = table_buf, line = "", cursor = { 1, 0 } }, record_table)
+table_source:get_completions({ bufnr = table_buf, line = "FROM ", cursor = { 1, 5 } }, record_table)
 vim.b[table_buf].db = "sqlite:///tmp/backlog-tables-c.db"
 table_callbacks[3]({ { schema = "main", name = "users" } })
 check(#table_results == 1, "switched-profile table metadata should not invoke the completion callback")
@@ -536,7 +534,6 @@ check(
 check(#column_results == 0, "deleted-buffer column metadata should not invoke the completion callback")
 shared.fetch_tables_async = original_fetch_tables
 shared.fetch_columns_async = original_fetch_columns
-shared.resolve_alias_in_buf = original_resolve_alias
 
 -- Manual table browsing must show progress and distinguish a transient load
 -- failure from a genuinely empty database.

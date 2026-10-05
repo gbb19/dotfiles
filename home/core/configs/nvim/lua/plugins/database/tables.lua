@@ -43,6 +43,11 @@ function SqlTableSource:get_completions(ctx, callback)
     return
   end
   local request_id = next_request(bufnr)
+  local context = require("plugins.database.context").for_buffer(bufnr, ctx.cursor[1], ctx.cursor[2], ctx.line)
+  if context.kind ~= "table" then
+    callback(nil)
+    return
+  end
   local connection_id = connection_generation(bufnr)
   local db_url = current_url(bufnr)
   if type(db_url) == "table" then db_url = db_url.url or db_url[1] end
@@ -57,11 +62,7 @@ function SqlTableSource:get_completions(ctx, callback)
     return
   end
 
-  -- Detect "schema." or "schema.partial" in the line up to the cursor.
-  -- Supports both quoted and unquoted schema names (e.g. warehousing. or "warehousing".)
-  local line_before = ctx.line:sub(1, ctx.cursor[2])
-  local raw_prefix = line_before:match('([%w_"]+)%.[%w_]*$')
-  local schema_prefix = raw_prefix and raw_prefix:gsub('^"', ""):gsub('"$', "") or nil
+  local schema_prefix = context.qualifier
 
   -- Check cache for this db_url
   local cache_key = db_url

@@ -49,57 +49,7 @@ local function should_auto_show(context, items)
 end
 
 function M.detect_sql_context(bufnr, row, col, line)
-  local line_before = line:sub(1, col)
-  if line_before:match('[%w_%-"]+%.[%w_]*$') then return "column" end
-
-  local lines = vim.api.nvim_buf_get_lines(bufnr, 0, row, false)
-  lines[#lines] = line_before
-  local text = table.concat(lines, "\n"):gsub("%-%-[^\n]*", ""):gsub("/%*.-%*/", "")
-
-  local last_semi = text:match(".*;()%s*")
-  if last_semi then text = text:sub(last_semi) end
-
-  local tokens = {}
-  for token in text:gmatch("[%w_]+") do
-    table.insert(tokens, token)
-  end
-
-  if #tokens == 0 then return "keyword" end
-
-  local ends_with_word = line_before:match("[%w_]$") ~= nil
-  local prev_token_idx = ends_with_word and (#tokens - 1) or #tokens
-
-  if prev_token_idx < 1 then return "keyword" end
-
-  local prev_token = tokens[prev_token_idx]:upper()
-
-  local table_keywords = {
-    FROM = true,
-    JOIN = true,
-    INTO = true,
-    UPDATE = true,
-    TABLE = true,
-    TRUNCATE = true,
-  }
-
-  local column_keywords = {
-    SELECT = true,
-    WHERE = true,
-    SET = true,
-    HAVING = true,
-    ON = true,
-    BY = true,
-    AND = true,
-    OR = true,
-  }
-
-  if table_keywords[prev_token] then
-    return "table"
-  elseif column_keywords[prev_token] then
-    return "column"
-  end
-
-  return "keyword"
+  return require("plugins.database.context").for_buffer(bufnr, row, col, line).kind
 end
 
 function M.get_sql_context_cached()

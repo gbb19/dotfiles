@@ -71,52 +71,44 @@ function SqlColumnSource:get_completions(ctx, callback)
     return
   end
 
-  -- Detect "alias." or "alias.partial" in the line up to the cursor.
-  -- ctx.cursor[2] is 0-indexed column index, so sub(1, col) gets all characters before the cursor.
-  local line_before = ctx.line:sub(1, ctx.cursor[2])
-  local raw_alias = line_before:match('([%w_"]+)%.[%w_]*$')
-  if not raw_alias then
+  local context = require("plugins.database.context").for_buffer(bufnr, ctx.cursor[1], ctx.cursor[2], ctx.line)
+  if context.kind ~= "column" or #context.tables == 0 then
     callback(nil)
     return
   end
-  local alias = raw_alias:gsub('^"', ""):gsub('"$', "")
-
-  -- Resolve alias -> full table name (e.g. "sp" -> "warehousing.spare_part_inventory_aggregate")
-  local table_name = shared.resolve_alias_in_buf(bufnr, alias)
-
-  -- Check cache (keyed per db_url+table to prevent cross-database collisions)
-  local cache_key = db_url .. "|" .. table_name
-  local cached = _cache[cache_key]
-  if cached and (os.time() - cached.ts) < CACHE_TTL then
-    if not request_is_current(bufnr, db_url, connection_id, request_id) then return end
-    callback({
-      is_incomplete_forward = false,
-      is_incomplete_backward = false,
-      items = cached.items,
-    })
-    return
-  end
-
-  -- Get database adapter for quoting settings
   local adapter = shared.get_adapter(db_url)
-
-  -- Fetch columns asynchronously via the shared utility
-  shared.fetch_columns_async(db_url, table_name, bufnr, function(rows)
+  local items, seen = {}, {}
+  local function collect(index)
     if not request_is_current(bufnr, db_url, connection_id, request_id) then return end
-    if not rows or #rows == 0 then
-      callback(nil)
+    local table_name = context.tables[index]
+    if not table_name then
+      callback({ is_incomplete_forward = false, is_incomplete_backward = false, items = items })
       return
     end
-
-    local items = shared.rows_to_completion_items(rows, adapter)
-    _cache[cache_key] = { items = items, ts = os.time() }
-
-    callback({
-      is_incomplete_forward = false,
-      is_incomplete_backward = false,
-      items = items,
-    })
-  end)
+    local cache_key = db_url .. "|" .. table_name
+    local cached = _cache[cache_key]
+    local function append(table_items)
+      for _, item in ipairs(table_items) do
+        if not seen[item.label] then
+          items[#items + 1] = item
+          seen[item.label] = true
+        end
+      end
+      collect(index + 1)
+    end
+    if cached and (os.time() - cached.ts) < CACHE_TTL then
+      append(cached.items)
+    else
+      -- Fetch sequentially to stay within the metadata runner's concurrency limit.
+      shared.fetch_columns_async(db_url, table_name, bufnr, function(rows)
+        if not request_is_current(bufnr, db_url, connection_id, request_id) then return end
+        local table_items = shared.rows_to_completion_items(rows or {}, adapter)
+        if rows and #rows > 0 then _cache[cache_key] = { items = table_items, ts = os.time() } end
+        append(table_items)
+      end)
+    end
+  end
+  collect(1)
 end
 
 -- Utility: clear the column cache (e.g. after schema migrations)

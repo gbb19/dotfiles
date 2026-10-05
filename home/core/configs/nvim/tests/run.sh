@@ -59,6 +59,7 @@ for script in \
   tests/database_statusline.lua \
   tests/database_dependencies.lua \
   tests/database_metadata.lua \
+  tests/database_completion.lua \
   tests/database_sql.lua \
   tests/database_security.lua \
   tests/database_runtime.lua \

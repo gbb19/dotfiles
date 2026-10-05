@@ -31,6 +31,7 @@ try {
     'tests/diffview_actions_async.lua',
     'tests/diffview_line_feature_async.lua',
     'tests/lsp_config.lua',
+    'tests/database_completion.lua',
     'tests/theme.lua',
     'tests/packages.lua',
     'tests/languages.lua',

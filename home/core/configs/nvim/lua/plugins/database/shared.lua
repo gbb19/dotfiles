@@ -74,21 +74,16 @@ function M.split_table_name(table_name) return sql.split_table_name(table_name) 
 --- @param alias string
 --- @return string  full table name (or alias as-is if not found)
 function M.resolve_alias_in_buf(bufnr, alias)
-  -- 1. Get the current cursor position in the active window (if it is displaying this buffer)
-  local cursor_row = 1
+  local cursor = { 1, 0 }
   local win = vim.api.nvim_get_current_win()
   if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == bufnr then
-    cursor_row = vim.api.nvim_win_get_cursor(win)[1]
+    cursor = vim.api.nvim_win_get_cursor(win)
   end
-
-  local total_lines = vim.api.nvim_buf_line_count(bufnr)
-  local start_line, end_line = sql.find_block(
-    total_lines,
-    cursor_row,
-    function(line) return vim.api.nvim_buf_get_lines(bufnr, line - 1, line, false)[1] end
-  )
-  local block_lines = vim.api.nvim_buf_get_lines(bufnr, start_line - 1, end_line, false)
-  return sql.resolve_alias(block_lines, alias)
+  local context = require("plugins.database.context").for_buffer(bufnr, cursor[1], cursor[2])
+  for _, relation in ipairs(context.relations or {}) do
+    if relation.alias == alias then return relation.name end
+  end
+  return alias
 end
 
 -- ---------------------------------------------------------------------------

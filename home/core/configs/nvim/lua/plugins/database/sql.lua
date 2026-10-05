@@ -72,16 +72,33 @@ end
 function M.split_table_name(table_name)
   if not table_name then return nil, nil end
 
-  local function strip_quotes(str)
-    if not str then return nil end
-    return str:gsub('^"', ""):gsub('"$', "")
+  local parts, value, quote, index = {}, {}, nil, 1
+  while index <= #table_name do
+    local char = table_name:sub(index, index)
+    if quote then
+      if char == quote then
+        if table_name:sub(index + 1, index + 1) == quote then
+          value[#value + 1] = char
+          index = index + 1
+        else
+          quote = nil
+        end
+      else
+        value[#value + 1] = char
+      end
+    elseif char == '"' or char == "`" then
+      quote = char
+    elseif char == "." then
+      parts[#parts + 1] = table.concat(value)
+      value = {}
+    else
+      value[#value + 1] = char
+    end
+    index = index + 1
   end
-
-  if table_name:find(".", 1, true) then
-    local parts = vim.split(table_name, ".", { plain = true })
-    return strip_quotes(parts[1]), strip_quotes(parts[2])
-  end
-  return nil, strip_quotes(table_name)
+  parts[#parts + 1] = table.concat(value)
+  if #parts > 1 then return parts[1], parts[2] end
+  return nil, parts[1]
 end
 
 return M

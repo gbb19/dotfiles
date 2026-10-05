@@ -16,6 +16,10 @@ local sql_keywords = {
   "OFFSET",
   "INSERT INTO",
   "VALUES",
+  "RETURNING",
+  "ON CONFLICT",
+  "DO UPDATE",
+  "DO NOTHING",
   "UPDATE",
   "SET",
   "DELETE FROM",
@@ -64,10 +68,10 @@ local sql_keywords = {
 }
 
 function SqlKeywordSource:get_completions(ctx, callback)
-  -- If there is a dot in the current word prefix (e.g. table.col or schema.tbl),
-  -- do not suggest keywords.
-  local line_before = ctx.line:sub(1, ctx.cursor[2] + 1)
-  if line_before:match('[%w_"]+%.[%w_]*$') then
+  local context = require("plugins.database.context").for_buffer(
+    ctx.bufnr or vim.api.nvim_get_current_buf(), ctx.cursor[1], ctx.cursor[2], ctx.line
+  )
+  if context.kind == "none" or context.qualifier then
     callback(nil)
     return
   end

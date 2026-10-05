@@ -95,6 +95,17 @@ environment. PostgreSQL metadata discovery filters
 TimescaleDB internal schemas, inherited chunk relations, and compressed or
 columnstore backing relations before loading their columns.
 
+Completion uses the statement at the cursor, including multiline statements
+with blank lines or comments. Table names complete after `INSERT INTO`,
+`UPDATE`, and `DELETE FROM`; columns complete in an INSERT column list,
+`SET`, `WHERE`, and `RETURNING` without requiring an alias prefix. Qualified
+aliases also work in `UPDATE ... FROM`, `DELETE ... USING`, and PostgreSQL
+upserts with `excluded.`. A schema prefix such as `public.` in a table position
+suggests tables rather than columns. Unqualified columns from joined tables
+are merged; use an alias to narrow the suggestions to one table. This is a
+lightweight context parser, so it does not infer the output columns of CTEs
+or derived tables.
+
 CSV and JSON clipboard export use the same escaped tabular stream on every
 adapter. JSON cell values are therefore encoded as strings so identifiers such
 as `001` are not silently coerced to numbers.
