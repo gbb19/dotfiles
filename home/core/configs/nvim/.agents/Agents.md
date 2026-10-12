@@ -392,6 +392,9 @@ optional-feature warning
 - `<leader>ft`/`:Theme` preview แล้ว confirm จึงบันทึก global preference;
   cancel คืนค่าเดิมและ native `:colorscheme` ไม่บันทึก ใช้ isolated state path ใน tests
 - keymap ที่เป็น config ส่วนตัวใช้ `vim.keymap.set()` พร้อม `desc`
+- Overseer `<leader>ta` ต้องแสดงแต่ละ task instance รวมชื่อซ้ำพร้อม ID/status;
+  `<leader>tx` และ `X` ใน task list ล้างเฉพาะ completed history โดยคง pending/
+  running tasks; ใช้ `task_list.keymaps` ของ upstream แทน legacy `bindings`
 - ตรวจ duplicate/conflict ใน mode และ scope ที่เกี่ยวข้อง; ไม่จำเป็นต้องใช้
   `<Plug>` สำหรับทุก personal-config mapping
 - `<leader>bo` ต้องปิดเฉพาะ normal buffer อื่นที่ไม่ pin, ไม่ modified และอยู่

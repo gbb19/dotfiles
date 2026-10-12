@@ -48,9 +48,21 @@ Create `.vscode/tasks.json` in the project root:
 
 Replace `npm test` with this project's command, such as `go test ./...` or
 `cargo test`. Press `<leader>tr` to choose and run a task, and `<leader>to` to
-view running tasks. This config discovers VS Code tasks and manual shell tasks;
-it does not list package scripts automatically. Tasks run in the active
-workspace/worktree.
+view running tasks and completed history. This config discovers VS Code tasks
+and manual shell tasks; it does not list package scripts automatically. Tasks
+run in the active workspace/worktree.
+
+`<leader>ta` selects an individual run, including repeated tasks with the same
+name. Each entry shows its task ID and status before opening its action menu.
+`<leader>tx` clears all completed tasks in the list, preserving pending and
+running tasks. It also removes their output buffers, so save any needed output
+first.
+
+Inside the task list, move with `j`/`k` (or `{`/`}` to jump between tasks),
+press `<CR>` for the selected task's actions, `dd` to dispose that task, or
+`X` to clear completed history. Disposing a running task also stops it.
+Use `o` to open output, `p` for a preview, `?` for keymap help, and `q` to close
+the list. Closing the list keeps the tasks and their history.
 
 ## Languages
 

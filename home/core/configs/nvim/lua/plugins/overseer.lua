@@ -17,25 +17,12 @@ if ok then
       direction = "bottom",
       min_height = 14,
       max_height = 18,
-      bindings = {
-        ["?"] = "ShowBindings",
-        ["g?"] = "ShowBindings",
-        ["<CR>"] = "RunAction",
-        ["<C-e>"] = "EditTask",
-        ["o"] = "Open",
-        ["<C-v>"] = "OpenVsplit",
-        ["<C-s>"] = "OpenSplit",
-        ["<C-f>"] = "OpenFloat",
-        ["p"] = "TogglePreview",
-        ["<C-l>"] = "IncreaseDetail",
-        ["<C-h>"] = "DecreaseDetail",
-        ["L"] = "IncreaseAllDetail",
-        ["H"] = "DecreaseAllDetail",
-        ["["] = "DecreaseWidth",
-        ["]"] = "IncreaseWidth",
-        ["{"] = "DecreaseHeight",
-        ["}"] = "IncreaseHeight",
-        ["q"] = "Close",
+      -- Keep upstream keymaps (including dd to dispose the selected task).
+      keymaps = {
+        ["X"] = {
+          function() require("plugins.overseer.actions").clear_completed() end,
+          desc = "Clear completed tasks",
+        },
       },
     },
   })
@@ -49,5 +36,4 @@ if ok then
   if ok_vars then vscode_vars.get_selected_text = function() return vim.g.overseer_selected_text or "" end end
 end
 
--- Keymaps are registered as lazy-loaders in lua/core/keymaps.lua
--- and replaced by direct commands once this module is loaded.
+-- Global keymaps remain lazy-loaders in lua/core/keymaps/overseer.lua.
