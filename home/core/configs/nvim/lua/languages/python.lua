@@ -1,6 +1,6 @@
 -- lua/languages/python.lua
 -- Language config for Python.
--- LSP server overrides live in lua/plugins/lsp/servers/pyright.lua
+-- LSP server overrides live in lua/plugins/lsp/servers/basedpyright.lua
 
 ---@type LanguageConfig
 return {
@@ -9,7 +9,7 @@ return {
     mason = { "basedpyright", "ruff" }, -- basedpyright and ruff will be installed via Mason
   },
   formatters = {
-    -- Use ruff for formatting (black + isort behavior), falling back to black
+    -- Formatting only; organize imports explicitly through a Ruff code action.
     python = { "ruff_format", "black", stop_after_first = true },
   },
   treesitter = { "python" },

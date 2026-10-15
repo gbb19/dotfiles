@@ -50,6 +50,10 @@ these tools instead of assuming that all plugins use prebuilt binaries.
 
 - LSP servers and DAP adapters listed in `lua/languages/*.lua` are installed by
   Mason through `:PackLspInstall`.
+- Inherited tools precede Mason on PATH. Python projects can supply Python,
+  Basedpyright, Ruff, pytest, and `debugpy-adapter` via Nix/direnv; the optional
+  venv selector changes the application interpreter for LSP, DAP, and Python
+  Overseer tasks. See [python.md](python.md). Debugpy is externally provisioned.
 - `codebook-lsp` is a code-aware spelling LSP installed as a pinned portable
   release binary by `setup/setup_devcontainer.sh`; it is intentionally kept
   outside Mason and must be available on `PATH`.

@@ -30,6 +30,7 @@ if ok then
   -- Keep VS Code task discovery and task cwd inside this checkout. This is
   -- especially important for worktrees nested below the primary repository.
   require("plugins.overseer.workspace").install(overseer)
+  require("plugins.python.tasks").setup(overseer)
 
   -- Override Overseer's VS Code variable resolver for selectedText to prevent context loss
   local ok_vars, vscode_vars = pcall(require, "overseer.vscode.variables")

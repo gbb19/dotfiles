@@ -2,6 +2,7 @@
 -- Overrides for Basedpyright Python LSP server.
 
 return {
+  before_init = function(params, config) require("plugins.python.environment").before_init(params, config) end,
   settings = {
     basedpyright = {
       analysis = {

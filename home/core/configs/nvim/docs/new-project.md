@@ -71,3 +71,19 @@ Install a new language's registered servers and parsers with
 `:PackLspInstall golang`. Language names match files in `lua/languages/`.
 Formatters come from the project or system `PATH`; see `docs/dependencies.md`
 when formatting is unavailable.
+
+## Python
+
+Provision Python, Basedpyright, Ruff, pytest, and debugpy in your Nix devShell,
+then open Neovim after direnv has loaded it. Inherited tools take precedence
+over Mason. No uv is required.
+
+Use `<leader>cv` / `:PythonEnvSelect` to select an existing venv, or
+`:PythonEnvReset` to use the inherited environment. Choices are remembered per
+workspace/worktree; `:PythonEnvInfo` shows the effective interpreter.
+
+From a Python buffer, `<leader>tr` offers run-file and pytest tasks using that
+interpreter. `<leader>db` sets a breakpoint and `<leader>dc` starts Python/DAP
+or pytest debugging. Completion, linting, formatting, and navigation use the
+existing editing keymaps. See [python.md](python.md) for tools, keymaps, and
+environment behavior.

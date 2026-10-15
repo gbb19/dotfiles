@@ -15,7 +15,11 @@ end
 
 function M.with_mason_bin(current)
   local mason_bin = vim.fs.joinpath(vim.fn.stdpath("data"), "mason", "bin")
-  return M.prepend(mason_bin, current)
+  local separator = path_separator(package.config:sub(1, 1))
+  local entries = vim.split(current or "", separator, { plain = true, trimempty = true })
+  entries = vim.tbl_filter(function(entry) return entry ~= mason_bin end, entries)
+  entries[#entries + 1] = mason_bin
+  return table.concat(entries, separator)
 end
 
 return M

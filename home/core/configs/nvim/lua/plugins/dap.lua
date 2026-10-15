@@ -9,6 +9,7 @@ if not dap_ok then return end
 
 require("plugins.dap.integrations").setup()
 require("plugins.dap.node").setup(dap)
+require("plugins.dap.python").setup(dap)
 
 local dapui_ok, dapui = pcall(require, "dapui")
 if dapui_ok then require("plugins.dap.ui").setup(dap, dapui) end

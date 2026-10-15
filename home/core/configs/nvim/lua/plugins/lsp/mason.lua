@@ -3,7 +3,8 @@ local M = {}
 function M.setup(utils)
   local mason_ok, mason = pcall(require, "mason")
   if mason_ok then
-    mason.setup({ ui = { border = "rounded" } })
+    -- The entry point appends Mason once; never shadow the inherited devShell.
+    mason.setup({ PATH = "skip", ui = { border = "rounded" } })
     local registry_ok, registry = pcall(require, "mason-registry")
     if registry_ok then
       registry:on("package:install:start", function(pkg) pcall(utils.notify, "mason_installing", pkg.name) end)

@@ -117,6 +117,54 @@ sandbox may therefore need loopback-bind permission. It does not prove that a
 remote GraphQL server allows schema introspection or that its authentication is
 valid; verify those interactively with `docs/kulala.md`.
 
+## Python integration
+
+`tests/python.lua` runs in the normal suite. It creates real virtual
+environments without pip and checks selection, persistence, workspace
+isolation, native LSP settings ownership, DAP configuration, task execution,
+missing tools, and inherited-PATH precedence.
+
+The optional `tests/python_integration.lua` requires a Nix/direnv shell with
+Python (including pytest and debugpy), Basedpyright, and Ruff. Run it from the
+config directory using a disposable workspace:
+
+```sh
+python_config="$PWD"
+python_workspace=$(mktemp -d)
+(
+  cd "$python_workspace"
+  NVIM_PYTHON_INTEGRATION_ROOT="$python_workspace" \
+  NVIM_PYTHON_CONFIG="$python_config" \
+  nvim --headless -n -i NONE \
+    --cmd 'let g:workspace_security_test_trusted = v:true | let g:workspace_session_test_directory = tempname() | let g:theme_test_state_path = tempname() | let g:python_env_test_state_directory = tempname()' \
+    '+lua local ok, err = pcall(dofile, vim.env.NVIM_PYTHON_CONFIG .. "/tests/python_integration.lua"); if not ok then io.stderr:write(tostring(err) .. "\n"); vim.cmd("cquit 1") end' \
+    +qa
+)
+```
+
+This writes test files into the temporary workspace and checks real LSP
+attachment, type diagnostics, import resolution, completion, Ruff formatting,
+pytest through Overseer, environment switching with an attached LSP, a debugpy
+breakpoint using the selected venv, and pytest debugging after reset. Debugpy
+requires permission to bind a local socket.
+
+On 2026-10-15, Neovim 0.12.6 passed all normal-suite tests, the 65 Python
+workflow assertions, and all 20 real-tool assertions using Nix-provided
+Python 3.14.7, Basedpyright 1.39.8, Ruff 0.16.10, pytest 9.1.1, and debugpy
+1.8.22. A startup smoke check also verified that the environment module remains
+lazy while its commands are registered.
+
+Interactive `:checkhealth vim.lsp mason conform dap` in that Nix shell reported
+Ruff ready and both Python LSPs attached with the expected interpreter. It had
+no error entries; warnings included unavailable Black, pip, other language
+toolchains, and mixed LSP position encodings. The real debugpy smoke test
+validates the function-based adapter, which DAP's health checker cannot inspect.
+
+Three alternating startup pairs measured 40.4–42.0 ms with Python command
+registration disabled and 40.8–48.5 ms enabled. The command module itself took
+0.039 ms; variation overlapped and the slowest pair was the first. These are
+informational measurements on this machine, not a fixed performance threshold.
+
 ## Performance
 
 Use `nvim --startuptime` and compare against a recorded baseline on the same
