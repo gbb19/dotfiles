@@ -30,9 +30,10 @@ end
 ---@field source string
 
 ---@param root? string
+---@param opts? { quiet?: boolean }
 ---@return PythonEnvironment? environment
 ---@return string? error
-function M.resolve(root)
+function M.resolve(root, opts)
   root = M.canonical(root or M.root())
   if not require("core.workspace_security").is_trusted(root) then
     return nil, "Python is disabled in Workspace Safe Mode"
@@ -43,7 +44,7 @@ function M.resolve(root)
     if python then return { root = root, python = python, venv = venv, source = "Selected venv" } end
     err = "Saved environment is unavailable: " .. venv .. "\nUsing inherited environment instead."
   end
-  if err and warned[root] ~= err then
+  if err and not (opts and opts.quiet) and warned[root] ~= err then
     warned[root] = err
     notify("python_env_unavailable", err)
   end
@@ -120,6 +121,7 @@ function M.choose(root, directory)
   warned[root] = nil
   refresh(root)
   local environment, resolve_error = M.resolve(root)
+  vim.api.nvim_exec_autocmds("User", { pattern = "PythonEnvChanged", modeline = false, data = { root = root } })
   notify("python_env_selected", environment and (environment.source .. "\n" .. environment.python) or resolve_error)
   return true
 end

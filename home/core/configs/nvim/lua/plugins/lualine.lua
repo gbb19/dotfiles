@@ -4,6 +4,7 @@ require("core.packages").add("lualine")
 local hurl_statusline = require("plugins.hurl.statusline")
 local database_statusline = require("plugins.database.statusline")
 local worktree_statusline = require("plugins.lualine.worktree")
+local python_statusline = require("plugins.python.statusline")
 local workspace_security = require("core.workspace_security")
 local function lualine_theme()
   local colors = require("core.theme").palette()
@@ -107,6 +108,10 @@ lualine.setup({
         color = database_statusline.color,
       },
       {
+        python_statusline.status,
+        color = python_statusline.color,
+      },
+      {
         git_blame,
         color = "LualineGitBlame", -- Defined centrally in core/theme/highlights.lua
       },
@@ -144,6 +149,7 @@ lualine.setup({
 })
 
 if workspace_security.is_trusted() then worktree_statusline.setup() end
+python_statusline.setup()
 
 -- Force instant domain-status refresh when switching between buffers/windows.
 vim.api.nvim_create_autocmd({ "BufEnter", "WinEnter", "BufWinEnter" }, {

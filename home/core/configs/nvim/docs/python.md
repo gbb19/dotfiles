@@ -60,6 +60,12 @@ Merely having a `.venv` directory does not switch the default interpreter.
 `:PythonEnvInfo` shows the current interpreter, its source, and workspace.
 `:PythonEnvReset` returns to the inherited environment.
 
+In Python buffers, the statusbar shows `Python: .venv` (or the selected venv's
+directory name), `Python: PATH` for inherited Python, or `Python: unavailable`
+when no interpreter is available. It updates on selection/reset and when you
+switch buffers or workspaces. Full interpreter paths remain available through
+`:PythonEnvInfo`.
+
 Explicit choices are remembered in private JSON files under
 `stdpath("state")/python-envs`, keyed by canonical workspace root. Each worktree
 can select its own venv. No preference is written into your project or editor

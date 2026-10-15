@@ -397,6 +397,9 @@ optional-feature warning
   แบบ private/atomic JSON, reset กลับ inherited PATH, ห้ามเปลี่ยน global env
   หรือสร้าง/install venv; Basedpyright, Python DAP และ Python Overseer templates
   ใช้ resolver ร่วมกัน โดยงานที่สร้างแล้วคง interpreter เดิมและ Safe Mode ต้อง block
+- Python statusbar ใช้ `plugins.python.statusline` แสดง effective environment
+  เฉพาะ normal Python buffers; refresh จาก editor events / `PythonEnvChanged`
+  ห้าม resolve state, เรียก process หรือแจ้ง notification ใน redraw path
 - inherited PATH ต้องมาก่อน Mason; Mason setup ใช้ `PATH = "skip"` เพราะ LSP
   entrypoint append fallback ให้แล้ว Python debugpy เตรียมจากภายนอก ไม่ auto-install
 - Overseer `<leader>ta` ต้องแสดงแต่ละ task instance รวมชื่อซ้ำพร้อม ID/status;

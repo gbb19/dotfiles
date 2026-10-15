@@ -56,6 +56,7 @@ for script in \
   tests/overseer_workspace.lua \
   tests/overseer_actions.lua \
   tests/python.lua \
+  tests/python_statusline.lua \
   tests/dap_config.lua \
   tests/database_state.lua \
   tests/database_statusline.lua \
