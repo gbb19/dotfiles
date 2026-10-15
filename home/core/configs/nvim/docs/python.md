@@ -118,7 +118,8 @@ arguments are passed separately, so spaces in paths are supported. These
 templates capture the source workspace/file and resolve the interpreter when
 the task is created. They appear alongside existing VS Code and shell tasks.
 
-`<leader>to` opens output/history, `<leader>ta` acts on an individual run, and
+Running a task automatically shows output/history at the bottom while keeping
+editor focus. `<leader>to` toggles that dock, `<leader>ta` acts on an individual run, and
 `<leader>tx` clears completed history. Inside the list use `dd` to dispose one
 task and `X` to clear completed tasks. In terminal input mode, hold Ctrl and
 press `\`, then `n`, to return to Normal mode.

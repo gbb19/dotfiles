@@ -13,6 +13,15 @@ if ok then
     templates = { "vscode", "shell" },
     -- Explicitly disable auto-detected templates to prevent clutter
     disable_template_modules = { "overseer.template.npm", "overseer.template.deno" },
+    component_aliases = {
+      default = {
+        "on_exit_set_status",
+        "on_complete_notify",
+        { "on_complete_dispose", require_view = { "SUCCESS", "FAILURE" } },
+        -- Show the new task's output immediately, while keeping editor focus.
+        { "open_output", on_start = "always", direction = "dock", focus = false },
+      },
+    },
     task_list = {
       direction = "bottom",
       min_height = 14,

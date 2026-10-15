@@ -403,6 +403,8 @@ optional-feature warning
 - inherited PATH ต้องมาก่อน Mason; Mason setup ใช้ `PATH = "skip"` เพราะ LSP
   entrypoint append fallback ให้แล้ว Python debugpy เตรียมจากภายนอก ไม่ auto-install
 - Overseer `<leader>ta` ต้องแสดงแต่ละ task instance รวมชื่อซ้ำพร้อม ID/status;
+  default tasks ต้องเปิด list/output dock เมื่อเริ่มรันผ่าน native `open_output`
+  โดยคง editor focus และ reuse dock เดิม;
   `<leader>tx` และ `X` ใน task list ล้างเฉพาะ completed history โดยคง pending/
   running tasks; ใช้ `task_list.keymaps` ของ upstream แทน legacy `bindings`
 - ตรวจ duplicate/conflict ใน mode และ scope ที่เกี่ยวข้อง; ไม่จำเป็นต้องใช้

@@ -52,6 +52,10 @@ view running tasks and completed history. This config discovers VS Code tasks
 and manual shell tasks; it does not list package scripts automatically. Tasks
 run in the active workspace/worktree.
 
+Starting a task automatically opens the task list and its output at the bottom,
+while keeping focus in the editor. Subsequent runs reuse the dock and show the
+new task. `<leader>to` remains available to hide or reopen it.
+
 `<leader>ta` selects an individual run, including repeated tasks with the same
 name. Each entry shows its task ID and status before opening its action menu.
 `<leader>tx` clears all completed tasks in the list, preserving pending and
