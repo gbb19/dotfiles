@@ -85,6 +85,12 @@ Other terminals and arbitrary VS Code/shell tasks are unaffected.
 
 ## Editing
 
+Python's native filetype settings use four-space indentation for both typing
+and shifting lines, matching Ruff's default formatting. Other languages keep
+their own filetype defaults. The dotfiles do not install a home-level
+`.editorconfig`; a project's own `.editorconfig` can still override these
+personal defaults. Keep project EditorConfig and formatter settings consistent.
+
 - `Ctrl+Space`: request completion; `Tab`: accept the selected item.
 - `gd`, `gr`, `gy`: definition, references, and type definition.
 - `K`: hover; `<leader>ca`: code actions, including Ruff import organization.

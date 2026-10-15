@@ -69,7 +69,6 @@
   xdg.configFile."zed".source = ./configs/zed;
 
   # Symlink Home dotfiles (~/...)
-  home.file.".editorconfig".source = ./dotfiles/.editorconfig;
   home.file.".gitconfig".source = ./dotfiles/.gitconfig;
   home.file.".gitignore_global".source = ./dotfiles/.gitignore_global;
   home.file.".ideavimrc".source = ./dotfiles/.ideavimrc;
