@@ -30,7 +30,6 @@
     pandoc
     ghq
     python3
-    opencode
 
     # Git utilities
     lazygit
