@@ -609,7 +609,8 @@ restart = function(command)
     end
   end
 
-  local ex = "restart!"
+  -- Keep native :qall handling so unsaved work can be saved before retrying.
+  local ex = "restart"
   if command and command ~= "" then ex = ex .. " " .. command end
   vim.env[restart_cwd_env] = normalize(vim.fn.getcwd())
   local ok, err = pcall(vim.cmd, ex)

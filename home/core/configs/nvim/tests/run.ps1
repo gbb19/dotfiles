@@ -22,6 +22,7 @@ Push-Location $repositoryRoot
 try {
   $tests = @(
     'tests/windows.lua',
+    'tests/workspace_restart.lua',
     'tests/workspace_session.lua',
     'tests/snacks_files.lua',
     'tests/git_repo.lua',

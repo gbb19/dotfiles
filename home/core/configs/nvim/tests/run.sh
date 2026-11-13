@@ -28,6 +28,7 @@ for script in \
   tests/database_compare.lua \
   tests/backlog_regressions.lua \
   tests/workspace_security.lua \
+  tests/workspace_restart.lua \
   tests/project_config.lua \
   tests/windows.lua \
   tests/snacks_files.lua \
