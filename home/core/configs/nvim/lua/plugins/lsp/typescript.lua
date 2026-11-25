@@ -63,12 +63,12 @@ function M.setup(discover)
       if choice == "auto" then automatic_choices[root] = nil end
       local name = backend(root, bufnr)
       local config = vim.lsp.config[name]
-      local ready = false
+      local resolved_root
       local cmd = config.cmd
       if type(cmd) ~= "table" or vim.fn.executable(cmd[1]) == 1 then
-        config.root_dir(bufnr, function() ready = true end)
+        config.root_dir(bufnr, function(resolved) resolved_root = resolved end)
       end
-      if not ready then
+      if not resolved_root then
         workspace_choices[root] = previous
         automatic_choices[root] = previous_auto
         vim.notify("TypeScript LSP unavailable. Install it with :MasonInstall " .. name, vim.log.levels.WARN)
@@ -79,10 +79,24 @@ function M.setup(discover)
           for attached in pairs(client.attached_buffers) do
             vim.lsp.buf_detach_client(attached, client.id)
           end
-          client:stop()
+          client:stop(1000)
         end
       end
-      vim.lsp.enable(backends)
+      if not vim.lsp.is_enabled(name) then vim.lsp.enable(name) end
+      for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+        if
+          vim.api.nvim_buf_is_loaded(buf)
+          and vim.bo[buf].buftype == ""
+          and vim.tbl_contains(config.filetypes, vim.bo[buf].filetype)
+        then
+          discover(buf, function(buffer_root)
+            if buffer_root ~= root then return end
+            local client_config = vim.deepcopy(config)
+            client_config.root_dir = resolved_root
+            vim.lsp.start(client_config, { bufnr = buf, reuse_client = client_config.reuse_client })
+          end)
+        end
+      end
       vim.notify(("TypeScript LSP set to %s for %s"):format(name, root))
     end)
   end
