@@ -142,6 +142,7 @@ M.settings = {
       parameterNames = { enabled = "all", suppressWhenArgumentMatchesName = false },
     },
     preferences = {
+      preferTypeOnlyAutoImports = true,
       autoImportFileExcludePatterns = {
         "**/node_modules/**/dist/**",
         "**/node_modules/**/build/**",
