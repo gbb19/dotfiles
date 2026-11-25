@@ -163,6 +163,12 @@ local tsc = require("plugins.lsp.servers.tsc")
 check(vim.lsp.is_enabled("tsc"), "native TypeScript LSP should be enabled")
 local vtsls_config = vim.lsp.config.vtsls
 check(vtsls_config.settings.vtsls.autoUseWorkspaceTsdk == true, "vtsls should use the workspace TypeScript SDK")
+for _, language in ipairs({ "typescript", "javascript" }) do
+  check(
+    vtsls_config.settings[language].inlayHints.variableTypes.suppressWhenTypeMatchesName == false,
+    "vtsls should keep variable hints whose type matches the " .. language .. " variable name"
+  )
+end
 check(vim.fn.exists(":TypeScriptLspSelect") == 2, "TypeScript LSP selection should be available")
 local tsc_root = vim.fs.normalize(vim.fn.tempname())
 vim.fn.mkdir(tsc_root, "p")
@@ -229,6 +235,7 @@ local structural_label_parts = {
   { value = ": " },
   { value = "{ foo: string; bar: number }" },
 }
+local parameter_part = { value = "options", tooltip = "Parameter", location = { uri = "file:///index.ts" } }
 local inlay_hints = {
   { kind = type_hint_kind, label = ": { foo: string; bar: number }" },
   { kind = type_hint_kind, label = structural_label_parts },
@@ -238,12 +245,24 @@ local inlay_hints = {
   { kind = type_hint_kind, label = ": { left: string } | never[] | { right: number } & Tagged" },
   { kind = type_hint_kind, label = ": KitWorkOrderCommand" },
   { kind = parameter_hint_kind, label = ": { parameter: string }" },
+  { kind = type_hint_kind, label = ": () => () => { nested: { value: string } }" },
+  { kind = type_hint_kind, label = ": Promise<Result | { nested: { value: string } }[]>" },
+  { kind = type_hint_kind, label = ": ({ value }: { value: string }) => { count: number }" },
+  { kind = type_hint_kind, label = ": '{ keep literal }' | { remove: string }" },
+  {
+    kind = type_hint_kind,
+    label = { { value = ": (" }, parameter_part, { value = ": Config) => { result: string } | undefined" } },
+  },
 }
 local inlay_result = tsc.handlers[inlay_hint_method](nil, inlay_hints, {}, {})
 vim.lsp.handlers[inlay_hint_method] = original_inlay_handler
+local function hint_text(hint)
+  if type(hint.label) == "string" then return hint.label end
+  return table.concat(vim.tbl_map(function(part) return part.value end, hint.label))
+end
 check(inlay_result == "handled" and forwarded_hints == inlay_hints, "tsc should forward filtered inlay hints")
 check(inlay_hints[1].label == ": {...}", "tsc should collapse string structural type hints")
-check(inlay_hints[2].label == ": {...}", "tsc should collapse multipart structural type hints")
+check(hint_text(inlay_hints[2]) == ": {...}", "tsc should collapse multipart structural type hints")
 check(
   inlay_hints[3].label == ": {...} | undefined",
   "tsc should retain union suffixes after nested structural types"
@@ -259,6 +278,16 @@ check(
 )
 check(inlay_hints[7].label == ": KitWorkOrderCommand", "tsc should preserve named type hints")
 check(inlay_hints[8].label == ": { parameter: string }", "tsc should preserve non-type hints")
+check(hint_text(inlay_hints[9]) == ": () => () => {...}", "function return types should be shortened")
+check(hint_text(inlay_hints[10]) == ": Promise<Result | {...}[]>", "generic type arguments should be shortened")
+check(hint_text(inlay_hints[11]) == ": ({ value }: {...}) => {...}", "destructured parameter names should stay intact")
+check(hint_text(inlay_hints[12]) == ": '{ keep literal }' | {...}", "braces in string literal types should stay intact")
+check(hint_text(inlay_hints[13]) == ": (options: Config) => {...} | undefined", "multipart function hints should shorten")
+check(vim.deep_equal(inlay_hints[13].label[2], parameter_part), "visible label parts should retain hover text and links")
+check(
+  vtsls_config.handlers[inlay_hint_method] == tsc.handlers[inlay_hint_method],
+  "vtsls and tsc should share the TypeScript hint shortening"
+)
 check(
   vim.lsp.handlers[inlay_hint_method] ~= tsc.handlers[inlay_hint_method],
   "tsc inlay filtering should remain scoped to the TypeScript client"

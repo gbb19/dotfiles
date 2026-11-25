@@ -45,25 +45,31 @@ local function find_closing_brace(label, opening_brace)
   end
 end
 
+local type_prefix = {
+  [":"] = true,
+  ["("] = true,
+  ["["] = true,
+  ["<"] = true,
+  [","] = true,
+  ["|"] = true,
+  ["&"] = true,
+  ["?"] = true,
+  ["=>"] = true,
+}
+
 ---@param label string
----@return string?
-local function collapse_structural_types(label)
+---@return {first: integer, after_last: integer}[]?
+local function structural_type_ranges(label)
   if not label:match("^:") then return end
 
-  local collapsed = {}
-  local changed = false
-  local expect_member = false
+  local ranges = {}
+  local previous
   local quote
   local escaped = false
-  local parentheses = 0
-  local brackets = 0
-  local angles = 0
   local index = 1
 
   while index <= #label do
     local character = label:sub(index, index)
-    collapsed[#collapsed + 1] = character
-
     if quote then
       if escaped then
         escaped = false
@@ -74,51 +80,60 @@ local function collapse_structural_types(label)
       end
     elseif character == '"' or character == "'" or character == "`" then
       quote = character
-      expect_member = false
-    elseif index == 1 and character == ":" then
-      expect_member = true
-    elseif expect_member and character:match("%s") then
-      -- Keep waiting for the first token in this union/intersection member.
-    elseif expect_member and character == "(" then
-      parentheses = parentheses + 1
-    elseif expect_member and character == "{" then
+      previous = character
+    elseif character == "{" and type_prefix[previous] then
       local closing_brace = find_closing_brace(label, index)
       if not closing_brace then return end
-      collapsed[#collapsed + 1] = "...}"
+      local binding_pattern = (previous == "(" or previous == ",")
+        and label:find("^%s*%??%s*:", closing_brace + 1)
+      if not binding_pattern and closing_brace > index + 1 then
+        ranges[#ranges + 1] = { first = index + 1, after_last = closing_brace }
+      end
       index = closing_brace
-      changed = true
-      expect_member = false
-    else
-      if character == "(" then
-        parentheses = parentheses + 1
-      elseif character == ")" then
-        parentheses = math.max(0, parentheses - 1)
-      elseif character == "[" then
-        brackets = brackets + 1
-      elseif character == "]" then
-        brackets = math.max(0, brackets - 1)
-      elseif character == "<" then
-        angles = angles + 1
-      elseif character == ">" and angles > 0 then
-        angles = angles - 1
-      end
-
-      if
-        (character == "|" or character == "&")
-        and parentheses == 0
-        and brackets == 0
-        and angles == 0
-      then
-        expect_member = true
-      elseif not character:match("%s") then
-        expect_member = false
-      end
+      previous = "}"
+    elseif not character:match("%s") then
+      previous = character == ">" and label:sub(index - 1, index) == "=>" and "=>" or character
     end
 
     index = index + 1
   end
 
-  return changed and table.concat(collapsed) or nil
+  return #ranges > 0 and ranges or nil
+end
+
+---@param label string|lsp.InlayHintLabelPart[]
+---@return string|lsp.InlayHintLabelPart[]?
+local function collapse_structural_types(label)
+  local text = inlay_hint_label(label)
+  local ranges = structural_type_ranges(text)
+  if not ranges then return end
+
+  local parts = type(label) == "string" and { { value = label } } or label
+  local collapsed = {}
+  local index, offset, position = 1, 1, 1
+  local function advance(limit, keep)
+    while position < limit do
+      local part = parts[index]
+      local length = math.min(#part.value - offset + 1, limit - position)
+      if keep and length > 0 then
+        -- Keep links and hover text on the parts of the hint still displayed.
+        local value = part.value:sub(offset, offset + length - 1)
+        collapsed[#collapsed + 1] = vim.tbl_extend("force", part, { value = value })
+      end
+      position = position + length
+      offset = offset + length
+      if offset > #part.value then index, offset = index + 1, 1 end
+    end
+  end
+
+  for _, range in ipairs(ranges) do
+    advance(range.first, true)
+    collapsed[#collapsed + 1] = { value = "..." }
+    advance(range.after_last, false)
+  end
+  advance(#text + 1, true)
+
+  return type(label) == "string" and inlay_hint_label(collapsed) or collapsed
 end
 
 M.handlers = {
@@ -126,7 +141,7 @@ M.handlers = {
     if result then
       for _, hint in ipairs(result) do
         if hint.kind == type_hint_kind then
-          local collapsed = collapse_structural_types(inlay_hint_label(hint.label))
+          local collapsed = collapse_structural_types(hint.label)
           if collapsed then hint.label = collapsed end
         end
       end
