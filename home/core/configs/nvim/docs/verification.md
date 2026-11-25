@@ -43,8 +43,9 @@ The suite currently covers:
   escalation, and profile/disconnect guards across active and
   cancellation-draining states, endpoint identity, terminal inspection
   states, GraphQL argv parsing and cache refresh/event invalidation/TTL
-  memoization, buffer-local formatting arbitration, vtsls modified-buffer
-  rename, picker insertion/toggle behavior, and removed project helper exports.
+  memoization, buffer-local formatting arbitration, native TypeScript
+  modified-buffer rename, picker insertion/toggle behavior, and removed
+  project helper exports.
 
 - Core commands, keymaps, autocmd groups, Snacks configuration, split-local
   alternate-buffer history, fresh split seeding, and rejection of

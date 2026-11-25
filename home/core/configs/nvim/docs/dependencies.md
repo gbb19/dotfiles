@@ -50,6 +50,11 @@ these tools instead of assuming that all plugins use prebuilt binaries.
 
 - LSP servers and DAP adapters listed in `lua/languages/*.lua` are installed by
   Mason through `:PackLspInstall`.
+- JavaScript and TypeScript select `vtsls` for an installed project SDK older
+  than TypeScript 7. TypeScript 7+ uses `tsc --lsp --stdio`, checking a
+  compatible project compiler before `PATH`. Without a project SDK, `tsc`
+  can use the compiler on `PATH`. Mason offers both packages through
+  `:PackLspInstall typescript`.
 - Inherited tools precede Mason on PATH. Python projects can supply Python,
   Basedpyright, Ruff, pytest, and `debugpy-adapter` via Nix/direnv; the optional
   venv selector changes the application interpreter for LSP, DAP, and Python

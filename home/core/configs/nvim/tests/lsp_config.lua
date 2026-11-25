@@ -159,29 +159,62 @@ check(
   "LuaLS should rely on Neovim runtime types instead of a hard-coded vim diagnostic"
 )
 
-local vtsls = require("plugins.lsp.servers.vtsls")
-local vtsls_settings = vtsls.settings
-for _, language in ipairs({ "typescript", "javascript" }) do
-  local hints = vtsls_settings[language].inlayHints
-  check(hints.parameterNames.enabled == "all", language .. " should show all parameter name hints")
-  check(
-    hints.parameterNames.suppressWhenArgumentMatchesName == false,
-    language .. " should show parameter hints when argument and parameter names match"
-  )
-  check(hints.parameterTypes.enabled == true, language .. " should show parameter type hints")
-  check(hints.variableTypes.enabled == true, language .. " should show variable type hints")
-  check(
-    hints.variableTypes.suppressWhenTypeMatchesName == false,
-    language .. " should show variable hints when variable and type names match"
-  )
-  check(hints.propertyDeclarationTypes.enabled == true, language .. " should show property type hints")
-  check(hints.functionLikeReturnTypes.enabled == true, language .. " should show function return type hints")
-end
-check(vtsls_settings.typescript.inlayHints.enumMemberValues.enabled == true, "TypeScript should show enum value hints")
+local tsc = require("plugins.lsp.servers.tsc")
+check(vim.lsp.is_enabled("tsc"), "native TypeScript LSP should be enabled")
+local vtsls_config = vim.lsp.config.vtsls
+check(vtsls_config.settings.vtsls.autoUseWorkspaceTsdk == true, "vtsls should use the workspace TypeScript SDK")
+check(vim.fn.exists(":TypeScriptLspSelect") == 2, "TypeScript LSP selection should be available")
+local tsc_root = vim.fs.normalize(vim.fn.tempname())
+vim.fn.mkdir(tsc_root, "p")
+vim.fn.writefile({ "{}" }, vim.fs.joinpath(tsc_root, "package-lock.json"))
+local tsc_buf = vim.api.nvim_create_buf(false, false)
+vim.api.nvim_buf_set_name(tsc_buf, vim.fs.joinpath(tsc_root, "index.ts"))
+local tsc_config = vim.lsp.config.tsc
+local project_compiler = vim.fs.joinpath(tsc_root, "node_modules/.bin", "tsc")
+local executable, system, rpc_start = vim.fn.executable, vim.system, vim.lsp.rpc.start
+local command
+local resolved, resolve_error = pcall(function()
+  vim.fn.executable = function(binary) return binary == project_compiler and 1 or 0 end
+  vim.system = function() return { wait = function() return { code = 0, stdout = "Version 7.0.2" } end } end
+  vim.lsp.rpc.start = function(argv) command = argv end
+  tsc_config.root_dir(tsc_buf, function(root)
+    check(root == tsc_root, "tsc should resolve the package lock as its workspace root")
+    tsc_config.cmd({}, { root_dir = root })
+  end)
+  vtsls_config.root_dir(tsc_buf, function() check(false, "vtsls should skip the native TypeScript workspace") end)
+end)
+vim.fn.executable, vim.system, vim.lsp.rpc.start = executable, system, rpc_start
+vim.api.nvim_buf_delete(tsc_buf, { force = true })
+vim.fn.delete(tsc_root, "rf")
+if not resolved then error(resolve_error) end
+check(vim.deep_equal(command, { project_compiler, "--lsp", "--stdio" }), "tsc should start the project compiler")
+
+local legacy_root = vim.fs.normalize(vim.fn.tempname())
+local legacy_sdk = vim.fs.joinpath(legacy_root, "node_modules/typescript")
+vim.fn.mkdir(vim.fs.joinpath(legacy_sdk, "lib"), "p")
+vim.fn.writefile({ "{}" }, vim.fs.joinpath(legacy_root, "pnpm-lock.yaml"))
+vim.fn.writefile({ '{"version": "6.0.3"}' }, vim.fs.joinpath(legacy_sdk, "package.json"))
+vim.fn.writefile({ "" }, vim.fs.joinpath(legacy_sdk, "lib/tsserver.js"))
+local legacy_buf = vim.api.nvim_create_buf(false, false)
+vim.api.nvim_buf_set_name(legacy_buf, vim.fs.joinpath(legacy_root, "index.ts"))
+local selected_root
+vtsls_config.root_dir(legacy_buf, function(root) selected_root = root end)
+check(selected_root == legacy_root, "vtsls should select the legacy workspace SDK")
+tsc_config.root_dir(legacy_buf, function() check(false, "tsc should skip the legacy TypeScript workspace") end)
+vim.api.nvim_buf_delete(legacy_buf, { force = true })
+vim.fn.delete(legacy_root, "rf")
+
+local hints = vim.lsp.config.tsc.settings["js/ts"].inlayHints
+check(hints.parameterNames.enabled == "all", "tsc should show all parameter name hints")
 check(
-  vtsls_settings.javascript.inlayHints.enumMemberValues == nil,
-  "JavaScript should not configure unsupported enum member hints"
+  hints.parameterNames.suppressWhenArgumentMatchesName == false,
+  "tsc should show parameter hints when argument and parameter names match"
 )
+check(hints.parameterTypes.enabled == true, "tsc should show parameter type hints")
+check(hints.variableTypes.enabled == true, "tsc should show variable type hints")
+check(hints.propertyDeclarationTypes.enabled == true, "tsc should show property declaration type hints")
+check(hints.functionLikeReturnTypes.enabled == true, "tsc should show function return type hints")
+check(hints.enumMemberValues.enabled == true, "tsc should show enum value hints")
 
 local inlay_hint_method = "textDocument/inlayHint"
 local original_inlay_handler = vim.lsp.handlers[inlay_hint_method]
@@ -206,29 +239,29 @@ local inlay_hints = {
   { kind = type_hint_kind, label = ": KitWorkOrderCommand" },
   { kind = parameter_hint_kind, label = ": { parameter: string }" },
 }
-local inlay_result = vtsls.handlers[inlay_hint_method](nil, inlay_hints, {}, {})
+local inlay_result = tsc.handlers[inlay_hint_method](nil, inlay_hints, {}, {})
 vim.lsp.handlers[inlay_hint_method] = original_inlay_handler
-check(inlay_result == "handled" and forwarded_hints == inlay_hints, "vtsls should forward filtered inlay hints")
-check(inlay_hints[1].label == ": {...}", "vtsls should collapse string structural type hints")
-check(inlay_hints[2].label == ": {...}", "vtsls should collapse multipart structural type hints")
+check(inlay_result == "handled" and forwarded_hints == inlay_hints, "tsc should forward filtered inlay hints")
+check(inlay_hints[1].label == ": {...}", "tsc should collapse string structural type hints")
+check(inlay_hints[2].label == ": {...}", "tsc should collapse multipart structural type hints")
 check(
   inlay_hints[3].label == ": {...} | undefined",
-  "vtsls should retain union suffixes after nested structural types"
+  "tsc should retain union suffixes after nested structural types"
 )
-check(inlay_hints[4].label == ": {...} & Tagged", "vtsls should retain intersection suffixes")
+check(inlay_hints[4].label == ": {...} & Tagged", "tsc should retain intersection suffixes")
 check(
   inlay_hints[5].label == ": never[] | {...}",
-  "vtsls should collapse a structural type after another union member"
+  "tsc should collapse a structural type after another union member"
 )
 check(
   inlay_hints[6].label == ": {...} | never[] | {...} & Tagged",
-  "vtsls should collapse every structural union and intersection member"
+  "tsc should collapse every structural union and intersection member"
 )
-check(inlay_hints[7].label == ": KitWorkOrderCommand", "vtsls should preserve named type hints")
-check(inlay_hints[8].label == ": { parameter: string }", "vtsls should preserve non-type hints")
+check(inlay_hints[7].label == ": KitWorkOrderCommand", "tsc should preserve named type hints")
+check(inlay_hints[8].label == ": { parameter: string }", "tsc should preserve non-type hints")
 check(
-  vim.lsp.handlers[inlay_hint_method] ~= vtsls.handlers[inlay_hint_method],
-  "vtsls inlay filtering should remain scoped to the TypeScript client"
+  vim.lsp.handlers[inlay_hint_method] ~= tsc.handlers[inlay_hint_method],
+  "tsc inlay filtering should remain scoped to the TypeScript client"
 )
 
 local eslint = require("plugins.lsp.servers.eslint")

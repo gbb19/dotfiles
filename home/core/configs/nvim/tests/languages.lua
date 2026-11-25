@@ -38,6 +38,7 @@ check_set(languages.lsp_servers, {
   "oxlint",
   "ruff",
   "rust_analyzer",
+  "tsc",
   "vtsls",
 }, "enabled LSP server aggregate changed")
 check_set(languages.mason_servers, {
@@ -53,6 +54,7 @@ check_set(languages.mason_servers, {
   "ruff",
   "rust_analyzer",
   "tailwindcss",
+  "tsc",
   "vtsls",
 }, "Mason server aggregate changed")
 check_set(languages.dap_servers, { "js-debug-adapter" }, "DAP aggregate changed")
@@ -281,7 +283,7 @@ if tailwind then check_set(tailwind.parsers, {}, "Tailwind should not own the CS
 local typescript = languages.targeted({ "typescript" })
 check(typescript ~= nil, "typescript should remain a valid targeted install")
 if typescript then
-  check_set(typescript.servers, { "vtsls", "eslint", "oxlint" }, "targeted TypeScript servers changed")
+  check_set(typescript.servers, { "tsc", "vtsls", "eslint", "oxlint" }, "targeted TypeScript servers changed")
   check_set(typescript.daps, { "js-debug-adapter" }, "targeted TypeScript DAP packages changed")
   check_set(typescript.parsers, { "typescript", "tsx", "javascript" }, "targeted TypeScript parsers changed")
 end

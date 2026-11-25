@@ -8,7 +8,7 @@ vim.opt.laststatus = 3
 vim.diagnostic.config({
   virtual_text = {
     spacing = 4,
-    source = "if_many", -- Show source (e.g. eslint, vtsls) if multiple exist
+    source = "if_many", -- Show source (e.g. eslint, tsc) if multiple exist
     prefix = "", -- No icon prefix as requested (rely on line color / sign instead)
   },
   float = {

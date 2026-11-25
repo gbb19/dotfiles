@@ -87,37 +87,38 @@ check(
 )
 vim.api.nvim_buf_delete(virtual, { force = true })
 
--- CORE-001 also covers the vtsls file-rename mapping: a modified TypeScript
--- buffer must be moved without `edit!`/`bdelete!` losing its unsaved text.
-local ts_root = vim.fn.tempname()
-vim.fn.mkdir(ts_root, "p")
-local ts_old = vim.fs.joinpath(ts_root, "source.ts")
-local ts_new = vim.fs.joinpath(ts_root, "renamed.ts")
+-- Renaming a TypeScript file through the LSP must preserve unsaved text.
+local ts_old = vim.fs.joinpath(root, "source.ts")
+local ts_new = vim.fs.joinpath(root, "renamed.ts")
 vim.fn.writefile({ "written to disk" }, ts_old)
 local ts_buf = vim.fn.bufadd(ts_old)
 vim.fn.bufload(ts_buf)
 vim.api.nvim_buf_set_lines(ts_buf, 0, -1, false, { "unsaved TypeScript" })
 vim.bo[ts_buf].modified = true
-local vtsls = require("plugins.lsp.servers.vtsls")
-local vtsls_client = {
-  request = function(_, _, _, callback) callback(nil, nil) end,
+local tsc_client = {
+  request = function(_, method, params, callback)
+    check(method == "workspace/willRenameFiles", "tsc should use the standard LSP file rename request")
+    check(
+      vim.deep_equal(params.files, { { oldUri = vim.uri_from_fname(ts_old), newUri = vim.uri_from_fname(ts_new) } }),
+      "tsc should send the original and target file URIs"
+    )
+    callback(nil, nil)
+  end,
 }
-local saved_ts_input = vim.ui.input
 vim.ui.input = function(_, callback) callback(ts_new) end
-vtsls.rename_file(vtsls_client, ts_buf)
-vim.ui.input = saved_ts_input
-local ts_name = vim.api.nvim_buf_get_name(ts_buf)
-check(vim.fs.basename(ts_name) == "renamed.ts", "vtsls rename should retain the source buffer under the new name")
+require("plugins.lsp.typescript").rename_file(tsc_client, ts_buf)
+vim.ui.input = saved_input
+check(vim.fs.basename(vim.api.nvim_buf_get_name(ts_buf)) == "renamed.ts", "tsc should rename the source buffer")
 check(
   vim.api.nvim_buf_get_lines(ts_buf, 0, -1, false)[1] == "unsaved TypeScript" and vim.bo[ts_buf].modified,
-  "vtsls rename should preserve modified TypeScript text"
+  "tsc rename should preserve modified TypeScript text"
 )
 check(
   vim.uv.fs_stat(ts_new) ~= nil and vim.uv.fs_stat(ts_old) == nil,
-  "vtsls rename should move the physical TypeScript path"
+  "tsc rename should move the physical TypeScript file"
 )
 vim.api.nvim_buf_delete(ts_buf, { force = true })
-vim.fn.delete(ts_root, "rf")
+
 vim.api.nvim_buf_delete(loaded_buf, { force = true })
 vim.api.nvim_buf_delete(source, { force = true })
 vim.fn.delete(root, "rf")

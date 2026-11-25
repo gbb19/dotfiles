@@ -27,10 +27,10 @@ end
 ---@type LanguageConfig
 return {
   lsp = {
-    servers = { "vtsls", "eslint", "oxlint" },
+    servers = { "tsc", "vtsls", "eslint", "oxlint" },
     -- eslint: managed by Mason (Neovim-specific tooling)
     -- Prettier/prettierd: intentionally excluded — use project-local node_modules/.bin instead
-    mason = { "vtsls", "eslint", "oxlint" },
+    mason = { "tsc", "vtsls", "eslint", "oxlint" },
   },
   dap = {
     mason = { "js-debug-adapter" },

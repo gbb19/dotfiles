@@ -249,6 +249,10 @@ Language module contract:
   including unnamed buffers. Auto-detection selects Oxfmt only from its own
   configuration files, never from Oxlint configuration. ESLint discovery must
   include supported TypeScript flat-config filenames.
+- JavaScript and TypeScript select one LSP per workspace. Auto mode uses
+  `vtsls` with an installed legacy SDK and the native `tsc` LSP otherwise.
+  Keep nvim-lspconfig's native compiler resolver and the workspace trust guard
+  on both paths. `:TypeScriptLspSelect` overrides the choice for the session.
 - `core.autoformat` owns format-on-save state and controls: `:FormatToggle` /
   `<leader>uf` for the current buffer and `:FormatToggleGlobal` / `<leader>uF`
   for the process-wide flag. Reuse the existing disable flags, report effective

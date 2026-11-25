@@ -70,8 +70,7 @@ end
 ---Workspace-tab cleanup intentionally keeps clients that may still be shared
 ---by another tab. Process exit has no remaining workspace owner, so all
 ---clients must be asked to shut down. Give well-behaved servers a short
----grace period first, then force-stop anything that did not exit; this also
----prevents wrapper servers such as vtsls from leaving child tsserver jobs.
+---grace period first, then force-stop any remaining clients.
 ---@param opts? { clients?: vim.lsp.Client[], grace_period_ms?: integer }
 ---@return integer stopped
 function M.stop_all(opts)

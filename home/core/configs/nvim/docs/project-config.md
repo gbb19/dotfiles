@@ -68,3 +68,16 @@ files: `.oxfmtrc.json`, `.oxfmtrc.jsonc`, `oxfmt.config.ts`, or
 ESLint starts when an ESLint config is present. Flat config discovery supports
 `eslint.config.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, and `.cts`; legacy `.eslintrc`
 files, including `.eslintrc.cjs`, are also recognized.
+
+## TypeScript language server
+
+In a JavaScript or TypeScript buffer, run `:TypeScriptLspSelect` to choose
+`auto`, `tsc`, or `vtsls`. The choice applies to that workspace for the
+current Neovim session. Use `auto` after changing the installed project SDK
+to detect it again.
+
+Automatic mode uses `vtsls` with the project's SDK when it finds TypeScript
+below 7 and its `tsserver.js`. Otherwise it uses the native TypeScript 7+
+server `tsc`. To set a preference for future sessions, add
+`vim.g.project_typescript_lsp = "vtsls"` (or `"tsc"`) to the project's trusted
+`.nvim.lua`. A selection made in the current session takes precedence.

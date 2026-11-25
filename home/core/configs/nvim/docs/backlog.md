@@ -67,7 +67,7 @@ TTL refresh.
 
 ### CORE-001 — Transactional file rename
 
-Locations: `lua/core/files.lua`, `lua/plugins/lsp/servers/vtsls.lua`
+Locations are `lua/core/files.lua` and `lua/plugins/lsp/typescript.lua`.
 
 The current flow renames the disk file, clears the buffer's modified flag, and
 runs `edit!`. Unsaved buffer contents are therefore lost. If setting the new
@@ -85,16 +85,16 @@ Acceptance criteria:
 - A named buffer with no existing disk entry is renamed in memory only; callers
   must explicitly write it after the transaction if they want to create a file.
 - Add regression tests for a modified buffer, an existing target file, an
-  already-loaded target buffer, an injected post-rename failure, and the vtsls
-  modified-TypeScript file-rename path.
+  already-loaded target buffer, an injected post-rename failure, and the native
+  TypeScript file rename path.
 
 Verification:
 
 - The new path owns the unsaved text after rename and the buffer remains
   modified until explicitly written.
 - The old path and global options remain unchanged after every rejected rename.
-- vtsls uses the same transaction and never force-deletes the modified source
-  buffer.
+- The native TypeScript file rename applies the LSP import edit after the file
+  and buffer have been renamed.
 
 ### DB-001 — Connection request generations
 
