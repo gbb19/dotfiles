@@ -111,6 +111,15 @@ local untracked_buf = load(vim.fs.joinpath(repo, "untracked.txt"))
 local ignored_buf = load(vim.fs.joinpath(repo, "ignored.txt"))
 local other_buf = load(vim.fs.joinpath(other_repo, "other.txt"))
 
+local unborn_view = make_view()
+highlights.start(unborn_view, { root = other_repo, base = "HEAD", base_mode = "working-tree" })
+local unborn_session = highlights._test.session(unborn_view)
+check(
+  vim.wait(5000, function() return has_group(other_buf, unborn_session.namespace, "DiffAdd", 0) end, 10),
+  "a working-tree review before the first commit should highlight files as additions"
+)
+highlights.stop(unborn_view)
+
 local gitsigns_ok, gitsigns_config = pcall(require, "gitsigns.config")
 local original_gitsigns_base = gitsigns_ok and gitsigns_config.config.base or nil
 

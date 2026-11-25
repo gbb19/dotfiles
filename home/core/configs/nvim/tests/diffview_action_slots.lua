@@ -32,6 +32,7 @@ local temp_root = vim.fn.tempname()
 local original_cache_home = vim.env.XDG_CACHE_HOME
 vim.env.XDG_CACHE_HOME = temp_root
 local actions = require("plugins.diffview.actions")
+local highlights = require("plugins.diffview.review_highlights")
 local repo = vim.fs.joinpath(temp_root, "repo")
 local repo_b = vim.fs.joinpath(temp_root, "repo-b")
 vim.fn.mkdir(repo, "p")
@@ -117,6 +118,13 @@ local ok, err = xpcall(function()
   local workspace_a_view_tab = workspace_a_view and workspace_a_view.tabpage
   check(wait_for_view(workspace_a_view), "workspace A Diffview should finish opening")
   check(tabs.parent(workspace_a_view_tab) == source_tab, "workspace A Diffview should retain workspace A as parent")
+  local session = highlights._test.session(workspace_a_view)
+  check(session ~= nil, "the working-tree view should start a source highlight session")
+  local diff_win = workspace_a_view.cur_layout:get_main_win().id
+  check(
+    not vim.tbl_contains(vim.api.nvim__ns_get(session.namespace).wins, diff_win),
+    "inline review marks should stay out of the side-by-side working-tree pane"
+  )
 
   vim.api.nvim_set_current_tabpage(source_tab)
   vim.cmd("tabnew")
@@ -142,6 +150,20 @@ local ok, err = xpcall(function()
     vim.api.nvim_buf_get_name(0) == (vim.uv.fs_realpath(vim.fs.joinpath(repo, "tracked.txt")) or ""),
     "Diffview file navigation should keep workspace A's path in workspace A"
   )
+  local source_buf = vim.api.nvim_get_current_buf()
+  check(
+    vim.tbl_contains(vim.api.nvim__ns_get(session.namespace).wins, vim.api.nvim_get_current_win()),
+    "inline review marks should be visible in the source window"
+  )
+  check(
+    vim.wait(3000, function()
+      for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(source_buf, session.namespace, 0, -1, { details = true })) do
+        if mark[4].hl_group == "DiffText" then return true end
+      end
+      return false
+    end, 10),
+    "editing the selected Diffview file should show inline changes"
+  )
   check(vim.api.nvim_tabpage_is_valid(workspace_b_view_tab), "workspace A navigation must preserve workspace B's view")
 
   vim.api.nvim_set_current_tabpage(workspace_b_tab)
@@ -159,6 +181,10 @@ local ok, err = xpcall(function()
   vim.api.nvim_set_current_tabpage(source_tab)
   check(actions.close(), "workspace A should still be able to close its child")
   check(not vim.api.nvim_tabpage_is_valid(workspace_a_view_tab), "workspace A close should remove workspace A's child")
+  check(
+    #vim.api.nvim_buf_get_extmarks(source_buf, session.namespace, 0, -1, {}) == 0,
+    "closing the working-tree view should clear inline changes from its source buffer"
+  )
 
   vim.api.nvim_set_current_tabpage(source_tab)
   vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(repo, "tracked.txt")))

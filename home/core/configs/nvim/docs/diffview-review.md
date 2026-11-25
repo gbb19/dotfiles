@@ -23,12 +23,14 @@ cycling through files that are already complete.
 Diff windows always open with folding disabled, so branch diffs, working-tree
 diffs, and file or line history show the full file without requiring `zR`.
 
-Opening a branch review with `<leader>gov` or a current-line feature/merge
-review with `<leader>gm` also starts a temporary highlight session in the
-source workspace. Files opened with `gf`, a picker, or normal buffer navigation
-are compared from the same left endpoint as Diffview: the selected branch's
-merge base for `<leader>gov`, or the selected commit's first parent for
-`<leader>gm`. Added and appended lines use `DiffAdd`, changed lines use
+`<leader>gD`, `<leader>gov`, and `<leader>gm` start a temporary highlight session
+in the source workspace. Inline diffs appear when you open a file with `gf` or
+normal buffer navigation, and in the `<leader>ff` and `<leader>fg` previews.
+`<leader>gD` compares the current file contents against `HEAD` to show the
+combined staged and unstaged changes. Before the first commit it compares
+against an empty tree. `<leader>gov` uses the selected branch's merge base,
+and `<leader>gm` uses the selected commit's first parent.
+Added and appended lines use `DiffAdd`, changed lines use
 `DiffChange`/`DiffText`, and removed source lines appear as read-only
 `DiffDelete` virtual lines above the corresponding location.
 
@@ -37,8 +39,7 @@ reports updated files. Closing the view with `<leader>gx`, `:DiffviewClose`, or
 its normal tab lifecycle removes every highlight and virtual line belonging to
 that review. While the view remains open, `<leader>gV` hides or restores the
 highlight and virtual lines for every loaded file in that review. The toggle
-works from either the source workspace or its Diffview tab, for both
-`<leader>gov` branch reviews and `<leader>gm` feature/merge reviews.
+works from either the source workspace or its Diffview tab.
 Sessions are scoped by canonical worktree root, so reviews in other workspace
 tabs remain independent.
 

@@ -21,18 +21,70 @@ git({ "config", "user.name", "Preview Test" })
 git({ "config", "user.email", "preview@example.invalid" })
 git({ "config", "commit.gpgsign", "false" })
 write("changed.txt", { "same", "old value", "removed", "tail" })
+write("staged.txt", { "before staging" })
 write("unchanged.txt", { "unchanged" })
 write("old.txt", { "one", "two", "old", "three", "four" })
 git({ "add", "." })
 git({ "commit", "-qm", "base" })
 write("changed.txt", { "same", "new value", "tail", "added" })
+write("staged.txt", { "after staging" })
+git({ "add", "staged.txt" })
 git({ "mv", "old.txt", "renamed.txt" })
 write("renamed.txt", { "one", "two", "new", "three", "four" })
 write("new.txt", { "new file" })
 
-local view = {}
+local source_tab = vim.api.nvim_get_current_tabpage()
+local original_cwd = vim.fn.getcwd()
+local function press(keys) vim.fn.maparg(vim.g.mapleader .. keys, "n", false, true).callback() end
+
+vim.cmd.lcd(root)
+press("gD")
+local view = require("diffview.lib").get_current_view()
+local session = view and highlights._test.session(view)
+check(session ~= nil, "<leader>gD should start inline review highlights")
+vim.api.nvim_set_current_tabpage(source_tab)
+
+local function marks(buf) return vim.api.nvim_buf_get_extmarks(buf, session.namespace, 0, -1, { details = true }) end
+local function has(buf, group)
+  for _, mark in ipairs(marks(buf)) do
+    if mark[4].hl_group == group then return true end
+    for _, line in ipairs(mark[4].virt_lines or {}) do
+      for _, chunk in ipairs(line) do
+        if chunk[2] == group then return true end
+      end
+    end
+  end
+  return false
+end
+
+local function check_picker(source, file, mapping, set_query)
+  local active = Snacks.picker.get({ source = source, tab = false })[1]
+  check(active ~= nil, mapping .. " should open its picker")
+  wait(function() return active.input.win:valid() end, mapping .. " should show its search input")
+  set_query(active.input)
+  active:find()
+  wait(function()
+    local item = active.preview.item
+    return item and vim.fs.basename(item.file or "") == file and has(active.preview.win.buf, "DiffText")
+      and vim.tbl_contains(vim.api.nvim__ns_get(session.namespace).wins, active.preview.win.win)
+  end, mapping .. " should show inline diff in its preview")
+  active:close()
+end
+
+press("ff")
+check_picker("files", "staged.txt", "<leader>ff", function(input) input:set("staged.txt") end)
+local original_input = vim.ui.input
+vim.ui.input = function(_, callback) callback(nil) end
+press("fg")
+vim.ui.input = original_input
+check_picker("grep", "changed.txt", "<leader>fg", function(input) input:set(nil, "new value") end)
+press("gx")
+check(highlights._test.session(view) == nil, "closing <leader>gD should stop its highlights")
+vim.cmd.lcd(original_cwd)
+
+view = {}
 highlights.start(view, { root = root, base = "main" })
-local session = highlights._test.session(view)
+session = highlights._test.session(view)
 wait(function() return session.base ~= nil end, "review base should resolve")
 
 local picker = Snacks.picker({
@@ -59,19 +111,6 @@ local function show(name, extra)
   integration.file(ctx)
   return ctx.buf
 end
-local function marks(buf) return vim.api.nvim_buf_get_extmarks(buf, session.namespace, 0, -1, { details = true }) end
-local function has(buf, group)
-  for _, mark in ipairs(marks(buf)) do
-    if mark[4].hl_group == group then return true end
-    for _, line in ipairs(mark[4].virt_lines or {}) do
-      for _, chunk in ipairs(line) do
-        if chunk[2] == group then return true end
-      end
-    end
-  end
-  return false
-end
-
 local buf = show("changed.txt")
 wait(function() return has(buf, "DiffChange") end, "unopened file preview should show modified lines")
 check(has(buf, "DiffText"), "preview should show inline changes")

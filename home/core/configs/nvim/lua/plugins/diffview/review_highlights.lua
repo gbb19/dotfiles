@@ -46,10 +46,11 @@ local function split_lines(text)
   return vim.split(text, "\n", { plain = true })
 end
 
-local function run_git(session, args, callback)
+local function run_git(session, args, callback, stdin)
   local command = { "git", "-c", "core.quotepath=false", "--no-pager" }
   vim.list_extend(command, args)
-  local ok, process = pcall(vim.system, command, { cwd = session.root, text = true }, vim.schedule_wrap(callback))
+  local ok, process =
+    pcall(vim.system, command, { cwd = session.root, text = true, stdin = stdin }, vim.schedule_wrap(callback))
   if ok then return process end
   vim.schedule(function() callback({ code = -1, stdout = "", stderr = tostring(process) }) end)
 end
@@ -82,6 +83,21 @@ end
 
 local function clear_buffer(session, bufnr)
   if vim.api.nvim_buf_is_valid(bufnr) then pcall(vim.api.nvim_buf_clear_namespace, bufnr, session.namespace, 0, -1) end
+end
+
+local function scope_working_tree_windows(session)
+  if session.base_mode ~= "working-tree" then return end
+  local tabs = require("core.workspace_tabs")
+  local wins = {}
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    local in_diffview = tabs.kind(vim.api.nvim_win_get_tabpage(win)) == "diffview"
+    if not in_diffview or vim.api.nvim_win_get_config(win).relative ~= "" then
+      wins[#wins + 1] = win
+    end
+  end
+  -- Diffview can show the actual editor buffer in its right-hand pane.
+  -- Keep inline deletions out of that pane so its side-by-side alignment stays intact.
+  vim.api.nvim__ns_set(session.namespace, { wins = wins })
 end
 
 local function common_changed_span(old_line, new_line)
@@ -286,6 +302,24 @@ local function notify_failure(detail)
   require("core.notify").notify("diffview_review_highlight_failed", vim.trim(detail or ""))
 end
 
+local function resolve_base(session, generation, callback)
+  if session.base_mode == "merge-base" then
+    run_git(session, { "merge-base", session.base_ref, "HEAD" }, callback)
+  elseif session.base_mode == "working-tree" then
+    run_git(session, { "rev-parse", "--verify", "--quiet", session.base_ref .. "^{commit}" }, function(result)
+      if not session_active(session, generation) then return end
+      if result.code == 1 and (result.stderr or "") == "" then
+        -- Git's empty tree is the baseline before the first commit.
+        run_git(session, { "hash-object", "-t", "tree", "--stdin" }, callback, "")
+      else
+        callback(result)
+      end
+    end)
+  else
+    run_git(session, { "rev-parse", "--verify", session.base_ref .. "^{commit}" }, callback)
+  end
+end
+
 function M.refresh(view)
   local session = sessions[view]
   if not session then return false end
@@ -300,13 +334,12 @@ function M.refresh(view)
     clear_buffer(session, bufnr)
   end
 
-  local resolve_args = session.base_mode == "revision" and { "rev-parse", "--verify", session.base_ref .. "^{commit}" }
-    or { "merge-base", session.base_ref, "HEAD" }
-  run_git(session, resolve_args, function(result)
+  resolve_base(session, generation, function(result)
     if not session_active(session, generation) then return end
     local base = result.code == 0 and vim.trim(result.stdout or "") or ""
     if base == "" then
-      notify_failure(result.stderr ~= "" and result.stderr or "Could not resolve merge base")
+      local detail = vim.trim(result.stderr or "")
+      notify_failure(detail ~= "" and detail or ("Could not resolve review base " .. session.base_ref))
       return
     end
     run_git(session, { "diff", "--name-status", "-z", "--find-renames", base, "--" }, function(diff_result)
@@ -348,6 +381,7 @@ function M.start(view, opts)
     update_tokens = {},
   }
   sessions[view] = session
+  scope_working_tree_windows(session)
 
   if view.emitter and type(view.emitter.on) == "function" then
     view.emitter:on("files_updated", function()
@@ -368,6 +402,7 @@ function M.stop(view)
   for bufnr in pairs(session.buffers) do
     clear_buffer(session, bufnr)
   end
+  if session.base_mode == "working-tree" then vim.api.nvim__ns_set(session.namespace, { wins = {} }) end
   return true
 end
 
@@ -427,6 +462,15 @@ function M.preview(bufnr, path, valid)
 end
 
 local group = vim.api.nvim_create_augroup("DiffviewBranchReviewHighlights", { clear = true })
+vim.api.nvim_create_autocmd({ "WinNew", "TabNewEntered" }, {
+  group = group,
+  desc = "Limit inline working-tree highlights to editor and picker windows",
+  callback = function()
+    for _, session in pairs(sessions) do
+      scope_working_tree_windows(session)
+    end
+  end,
+})
 vim.api.nvim_create_autocmd(
   { "BufReadPost", "BufEnter", "BufWritePost", "TextChanged", "TextChangedI", "BufFilePost" },
   {

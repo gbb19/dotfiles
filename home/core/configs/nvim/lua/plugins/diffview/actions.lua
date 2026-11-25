@@ -137,6 +137,7 @@ function M.open_command(command, opts)
   local previous = slot and parent and find_tab(root, slot, parent) or nil
   local progress_record = command:match("^DiffviewOpen") and progress.start() or nil
   require("plugins.diffview")
+  local source_tab = vim.api.nvim_get_current_tabpage()
   local ok, err = pcall(function()
     tabs.with_transient("diffview", function() vim.cmd(command) end)
   end)
@@ -145,7 +146,7 @@ function M.open_command(command, opts)
     error(err, 0)
   end
   local view = current_view()
-  if not view then
+  if not view or view.tabpage == source_tab then
     progress.finish(progress_record, "Failed to open")
     return nil
   end
@@ -162,7 +163,17 @@ function M.open_command(command, opts)
   return view
 end
 
-function M.open_working_diff() return M.open_command("DiffviewOpen", { slot = slots.working_tree }) end
+function M.open_working_diff()
+  local view = M.open_command("DiffviewOpen", { slot = slots.working_tree })
+  if view and view.adapter.config_key == "git" then
+    require("plugins.diffview.review_highlights").start(view, {
+      root = view.adapter.ctx.toplevel,
+      base = "HEAD",
+      base_mode = "working-tree",
+    })
+  end
+  return view
+end
 
 local function changed_row(hunk, side)
   local row = hunk[side .. "_row"]
