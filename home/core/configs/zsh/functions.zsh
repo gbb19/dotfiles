@@ -99,7 +99,7 @@ git-gc() {
   tmp=$(mktemp) || return 1
 
   agy \
-    --model 'Gemini 3.8 Flash (Low)' \
+    --model 'Gemini 4 Hydrogen (Low)' \
     --print \
     "$(
       cat ~/.config/zsh/git.md
