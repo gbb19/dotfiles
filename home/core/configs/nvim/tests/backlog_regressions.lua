@@ -288,12 +288,15 @@ runner.run = original_runner_run
 local jobs = require("plugins.database.jobs")
 local switch_root = vim.fn.tempname()
 vim.fn.mkdir(switch_root, "p")
+switch_root = vim.uv.fs_realpath(switch_root)
+assert(require("core.workspace_security").admit_root(switch_root, { once = true }))
 local switch_db_file = vim.fs.joinpath(switch_root, ".db")
 vim.fn.writefile({
   "dev=sqlite:///tmp/switch-dev.db",
   "prod=sqlite:///tmp/switch-prod.db",
 }, switch_db_file)
 local switch_buf = vim.api.nvim_create_buf(false, true)
+vim.b[switch_buf].workspace_security_root = switch_root
 vim.api.nvim_buf_set_name(switch_buf, vim.fs.joinpath(switch_root, "query.sql"))
 vim.bo[switch_buf].filetype = "sql"
 vim.api.nvim_buf_set_lines(switch_buf, 0, -1, false, { "SELECT 1;" })

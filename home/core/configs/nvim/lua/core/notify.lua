@@ -50,7 +50,6 @@ M.messages = {
   workspace_trust_removed = { "Removed workspace trust", levels.INFO },
   workspace_restart_failed = { "Could not restart Neovim; save changes and run :restart", levels.ERROR },
   workspace_change_blocked = { "Could not change workspace safely", levels.WARN },
-  workspace_change_pending = { "Workspace changed in Safe Mode", levels.WARN },
   workspace_nested_nvim_failed = { "Could not open isolated Neovim", levels.ERROR },
   workspace_buffers_kept = { "Kept modified workspace buffers", levels.WARN },
   worktree_tab_close_blocked = { "Could not close worktree tab safely", levels.WARN },

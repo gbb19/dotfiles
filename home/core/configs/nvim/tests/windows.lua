@@ -59,6 +59,28 @@ local selected = require("core.git.feature")._test.last_common_ancestry_commit(
 )
 check(selected == "merge-old", "merge-base selection should not depend on POSIX text tools")
 
+local paths = require("core.workspace_path")
+check(paths.join("//server/share/repo", ".git") == "//server/share/repo/.git", "preserve the UNC prefix")
+check(paths.parent("//server/share") == nil, "Git discovery must stop at the UNC share")
+check(paths.parent([[\\server\share]]) == nil, "native UNC separators should delimit the same share")
+check(paths.parent("//server/share/repo") == "//server/share", "inspect the root of the share")
+
+local fixture = vim.fn.tempname()
+local primary = paths.join(fixture, "primary")
+local linked = paths.join(fixture, "linked")
+local metadata = paths.join(primary, ".git", "worktrees", "linked")
+vim.fn.mkdir(metadata, "p")
+vim.fn.mkdir(linked, "p")
+vim.fn.writefile({ "gitdir: " .. metadata .. "\r" }, paths.join(linked, ".git"))
+vim.fn.writefile({ paths.join(linked, ".git") .. "\r" }, paths.join(metadata, "gitdir"))
+local resolved, err = require("core.git.worktrees").safe_primary(linked)
+check(resolved == vim.uv.fs_realpath(primary), "linked checkout should resolve the native primary: " .. tostring(err))
+check(
+  require("core.workspace_security").is_git_editor_artifact(paths.join(metadata, "COMMIT_EDITMSG"), linked),
+  "CRLF worktree metadata should identify the linked commit message"
+)
+vim.fn.delete(fixture, "rf")
+
 local session_test = require("core.workspace_session")._test
 check(
   session_test.normalized_path_within("C:/Work/Repo/src/app.lua", "c:/work/repo", true),

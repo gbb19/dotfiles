@@ -362,6 +362,10 @@ nvim-treesitter main ต้องใช้:
 - การเปลี่ยน cwd ไป workspace อื่นต้องผ่าน restart boundary เพื่อไม่ให้
   tooling ของ workspace เดิม attach กับ workspace ใหม่ ส่วน file search/grep
   และการแก้ไขไฟล์พื้นฐานต้องยังใช้ได้ใน Safe Mode
+- ใช้ `core.workspace_path` สำหรับ canonical path และ UNC share ของ workspace
+  คำสั่ง trust ต้องใช้ root ของแท็บปัจจุบัน เมื่อปฏิเสธการเปลี่ยน cwd ให้คืน
+  global, tab และ window cwd ใน `DirChanged` ก่อนปลั๊กอินอ่านค่า การค้นหา
+  `.db` ต้องรวม root ของ SQL buffer และตรวจว่าไฟล์จริงอยู่ใน workspace เดียวกัน
 - การเปิด file ที่ resolve ไปคนละ workspace ต้อง quarantine ตั้งแต่
   `BufReadPre` ก่อน tooling autocmd, ทำเป็น unlisted `nofile`, ลบจาก outer
   Neovim แล้วเปิด nested Neovim process ใน floating terminal ที่ cwd ของ
@@ -473,6 +477,8 @@ Dashboard/empty tab ต้องรักษา snapshot ที่มีปร�
 อ่าน layout-only session version 1 กับ buffer-list session version 2 ได้ โดย
 legacy restore ต้องไม่เขียนทับ process-local pin state
 
+Restore ต้องข้ามไฟล์ที่กลายเป็นส่วนของ Git checkout ย่อยก่อนเรียก `bufload`
+และใช้ workspace root แทน cwd ที่อยู่ใน checkout นั้น
 Restore ต้อง preflight state ทั้งก้อนก่อนเปลี่ยน UI, refuse modified buffers,
 running terminals และ active Overseer tasks, restore nested splits/cursor/view/cwd
 ลง current tab เท่านั้น และห้ามแตะ tab อื่น; relative file ที่หายหลังสลับ branch

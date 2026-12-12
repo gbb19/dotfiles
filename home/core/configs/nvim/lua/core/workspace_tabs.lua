@@ -35,10 +35,7 @@ local function claim_blank_buffer(bufnr, root)
   if type(assigned) ~= "string" or assigned == "" then vim.b[bufnr].workspace_security_root = root end
 end
 
-local function normalize(path)
-  local absolute = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
-  return vim.uv.fs_realpath(absolute) or absolute
-end
+local normalize = require("core.workspace_path").canonical
 
 local function get_value_var(tabpage, name)
   local ok, value = pcall(vim.api.nvim_tabpage_get_var, tabpage, name)

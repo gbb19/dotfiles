@@ -15,7 +15,9 @@ local_mysql=mysql://app@localhost:3306/app_development
 local_sqlite=sqlite:///absolute/path/to/app.db
 ```
 
-The search stops at the current workspace root. PostgreSQL service URIs and
+Automatic binding and profile selection search from the SQL file's directory
+up to and including its workspace root. The nearest `.db` wins. Its resolved
+path must belong to that workspace. PostgreSQL service URIs and
 credentials supplied through the clients' standard configuration remain
 supported.
 

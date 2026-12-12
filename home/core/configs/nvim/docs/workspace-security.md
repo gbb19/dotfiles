@@ -36,7 +36,13 @@ ready:
 
 Explicitly changing to a different workspace still restarts Neovim so tooling
 from the old workspace is torn down before the new path is classified.
-`DirChangedPre` preserves the source session before cwd changes.
+`DirChangedPre` preserves the source session before cwd changes. Modified
+buffers, mixed workspaces, or a failed session save block the transition.
+`DirChanged` then restores the global, tab and window directories. Within a
+non-Git workspace, ordinary subdirectories share the launch root. A nested
+checkout has its own trust decision. Session restore skips saved files that
+now belong to a nested checkout and falls back to the workspace root if the
+saved directory belongs to that checkout.
 
 The worktree manager has one narrower trusted exception: `<leader>gw` then
 `<C-t>` may register an exact Git worktree root to a native tab and apply
@@ -114,9 +120,9 @@ repositories in a container or VM when an OS-level boundary is required.
 :WorkspaceTrustList
 ```
 
-`WorkspaceSafe` forces Safe Mode only for the current Neovim process and does
-not erase persistent trust. `WorkspaceForget` removes persistent trust for the
-current exact path.
+Trust commands target the active tab's canonical workspace root.
+`WorkspaceSafe` forces Safe Mode for the restart and keeps persistent trust.
+`WorkspaceForget` removes persistent trust for that exact root.
 
 `WorkspaceTrustList` shows every persistently trusted canonical path and asks
 for confirmation before removing the selected entry. Removing the current

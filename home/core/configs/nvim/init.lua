@@ -19,9 +19,9 @@ require("core.layout").setup()
 
 -- Load plugins
 require("plugins.theme")
+workspace_security.setup()
 require("plugins.snacks")
 require("plugins.lualine")
-workspace_security.setup()
 project_config.setup()
 local restore_workspace_session = worktrees.take_session_restore_request()
 if restore_workspace_session and workspace_security.is_trusted() then

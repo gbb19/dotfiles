@@ -106,14 +106,31 @@ function M.execution_is_current(context)
   return true
 end
 
-local function find_db_file(filepath)
+local function find_db_file(bufnr)
   local workspace = require("core.workspace_security")
-  local root = workspace.root or workspace.resolve_root(filepath)
-  return vim.fs.find(".db", {
-    upward = true,
-    path = vim.fs.dirname(filepath),
-    stop = root,
-  })[1]
+  if not workspace.is_buffer_allowed(bufnr) then return nil end
+  local paths = require("core.workspace_path")
+  local root = vim.b[bufnr].workspace_security_root or workspace.current_root()
+  local filename = vim.api.nvim_buf_get_name(bufnr)
+  local directory = filename == "" and vim.fn.getcwd() or vim.fs.dirname(paths.canonical(filename))
+  directory = vim.uv.fs_realpath(directory)
+  if not directory or workspace.workspace_for_path(directory, root) ~= root then return nil end
+
+  -- vim.fs.find's upward stop excludes the parent itself and is never
+  -- checked for the starting directory. Inspect the owning root exactly once.
+  while directory do
+    local candidate = paths.join(directory, ".db")
+    local resolved = vim.uv.fs_realpath(candidate)
+    if resolved then
+      if vim.fn.filereadable(resolved) == 1 and workspace.workspace_for_path(resolved, root) == root then
+        return resolved
+      end
+      return nil
+    end
+    if directory == root then break end
+    local parent = paths.parent(directory)
+    directory = parent and vim.uv.fs_realpath(parent)
+  end
 end
 
 local function profile_file_is_secure(path, db_url)
@@ -146,7 +163,7 @@ function M.auto_bind(bufnr)
   local filepath = vim.api.nvim_buf_get_name(bufnr)
   if filepath == "" then return end
 
-  local db_file = find_db_file(filepath)
+  local db_file = find_db_file(bufnr)
   if not db_file then return end
 
   local profiles, ordered_keys = M.parse_db_file(db_file)
@@ -208,13 +225,11 @@ function M.switch_connection()
     db_file = vim.b[bufnr].db_file_path,
   }
   if not can_change_connection(bufnr) then return end
-  local db_file_path = vim.b[bufnr].db_file_path
-  if not db_file_path or vim.fn.filereadable(db_file_path) ~= 1 then
-    local filepath = vim.api.nvim_buf_get_name(bufnr)
-    if filepath ~= "" then db_file_path = find_db_file(filepath) end
+  local db_file_path = find_db_file(bufnr)
+  if not db_file_path then
+    require("core.notify").notify("db_no_configs")
+    return
   end
-
-  if not db_file_path or vim.fn.filereadable(db_file_path) ~= 1 then db_file_path = vim.fn.getcwd() .. "/.db" end
 
   local profiles, ordered_keys = M.parse_db_file(db_file_path)
 
@@ -244,6 +259,7 @@ function M.switch_connection()
       or vim.b[bufnr].db_profile ~= source_identity.profile
       or vim.b[bufnr].db_file_path ~= source_identity.db_file
       or connection_url(bufnr) ~= source_identity.db
+      or find_db_file(bufnr) ~= db_file_path
     then
       require("core.notify").notify("db_connection_switch_stale")
       return

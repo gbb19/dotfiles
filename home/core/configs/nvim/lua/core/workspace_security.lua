@@ -16,12 +16,10 @@ local session_trust = require("core.workspace_security.session")
 local restart
 local trusted_roots = {}
 
-local function normalize(path)
-  local absolute = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
-  return vim.uv.fs_realpath(absolute) or absolute
-end
+local paths = require("core.workspace_path")
+local normalize = paths.canonical
 
-local function database_path() return vim.fs.joinpath(vim.fn.stdpath("state"), "workspace-trust.json") end
+local function database_path() return paths.join(vim.fn.stdpath("state"), "workspace-trust.json") end
 
 local function read_database(path)
   local file = io.open(path, "rb")
@@ -134,10 +132,8 @@ function M.resolve_root(start)
   while path and path ~= "" do
     -- dirname uses forward slashes on Windows. Return the same native
     -- realpath used by workspace tabs, trust records and restart grants.
-    if is_git_marker(vim.fs.joinpath(path, ".git")) then return normalize(path) end
-    local parent = vim.fs.dirname(path)
-    if parent == path then break end
-    path = parent
+    if is_git_marker(paths.join(path, ".git")) then return normalize(path) end
+    path = paths.parent(path)
   end
   return fallback
 end
@@ -189,7 +185,7 @@ end
 local function normalize_metadata_path(value, relative_to)
   if type(value) ~= "string" or value == "" then return nil end
   local absolute = value:sub(1, 1) == "/" or value:match("^%a:[/\\]") ~= nil or value:sub(1, 2) == "\\\\"
-  if not absolute then value = vim.fs.joinpath(relative_to, value) end
+  if not absolute then value = paths.join(relative_to, value) end
   return normalize(value)
 end
 
@@ -198,13 +194,13 @@ local function read_metadata_path(path, relative_to)
   if not file then return nil end
   local value = file:read("*l")
   file:close()
-  return normalize_metadata_path(value, relative_to)
+  return normalize_metadata_path(value and value:gsub("\r$", ""), relative_to)
 end
 
 local function normalize_file_path(path)
   local normalized = normalize(path)
   if vim.uv.fs_stat(normalized) then return normalized end
-  return vim.fs.joinpath(normalize(vim.fs.dirname(normalized)), vim.fs.basename(normalized))
+  return paths.join(normalize(vim.fs.dirname(normalized)), vim.fs.basename(normalized))
 end
 
 ---Return whether a path is Git's commit-message file for the exact linked
@@ -215,7 +211,7 @@ end
 ---@return boolean
 function M.is_git_editor_artifact(path, root)
   root = normalize(root or M.root or M.current_root() or vim.fn.getcwd())
-  local dotgit = vim.fs.joinpath(root, ".git")
+  local dotgit = paths.join(root, ".git")
   local dotgit_stat = vim.uv.fs_stat(dotgit)
   if not dotgit_stat or dotgit_stat.type ~= "file" then return false end
 
@@ -235,9 +231,9 @@ function M.is_git_editor_artifact(path, root)
   local common_stat = vim.uv.fs_stat(common_dir)
   if not common_stat or common_stat.type ~= "directory" then return false end
 
-  local back_pointer = read_metadata_path(vim.fs.joinpath(gitdir, "gitdir"), gitdir)
+  local back_pointer = read_metadata_path(paths.join(gitdir, "gitdir"), gitdir)
   if back_pointer ~= normalize(dotgit) then return false end
-  return normalize_file_path(path) == normalize_file_path(vim.fs.joinpath(gitdir, "COMMIT_EDITMSG"))
+  return normalize_file_path(path) == normalize_file_path(paths.join(gitdir, "COMMIT_EDITMSG"))
 end
 
 ---Resolve the workspace identity for a file while keeping ordinary nested
@@ -253,7 +249,7 @@ function M.workspace_for_path(path, current_root)
   local root = M.resolve_root(directory)
   current_root = normalize(current_root or M.current_root() or M.root or vim.fn.getcwd())
 
-  if not is_git_marker(vim.fs.joinpath(root, ".git")) and is_within(root, current_root) then return current_root end
+  if not is_git_marker(paths.join(root, ".git")) and is_within(root, current_root) then return current_root end
   return root
 end
 
@@ -361,29 +357,77 @@ local function enter_global_quarantine()
   if package.loaded["treesitter-context"] then pcall(function() require("treesitter-context").disable() end) end
 end
 
-local function transition_workspace(target_cwd, command)
+local function directory_snapshot()
+  return {
+    global = vim.fn.getcwd(-1, -1),
+    tab = vim.fn.haslocaldir(-1, 0) == 1 and vim.fn.getcwd(-1, 0) or nil,
+    window = vim.fn.haslocaldir() == 1 and vim.fn.getcwd() or nil,
+  }
+end
+
+local function restore_directories(previous)
+  local ok, err = pcall(function()
+    vim.cmd("noautocmd cd " .. vim.fn.fnameescape(previous.global))
+    if previous.tab then vim.cmd("noautocmd tcd " .. vim.fn.fnameescape(previous.tab)) end
+    if previous.window then vim.cmd("noautocmd lcd " .. vim.fn.fnameescape(previous.window)) end
+  end)
+  if not ok then
+    enter_global_quarantine()
+    notify("workspace_restart_failed", tostring(err))
+  end
+end
+
+local function transition_workspace(target_cwd, previous)
+  if has_modified_buffers() then return false, "Save your modified buffers before changing workspaces" end
   if require("core.workspace_tabs").session_is_mixed() then
-    notify("workspace_restart_failed", "close worktree tabs and their buffers before changing the process workspace")
-    return false
+    return false, "Close worktree tabs and their buffers before changing workspaces"
   end
   local session_saved, session_error = save_workspace_session()
-  if not session_saved then
-    notify("workspace_restart_failed", session_error)
-    return false
-  end
+  if not session_saved then return false, session_error end
 
   enter_global_quarantine()
-  local previous_cwd = vim.fn.getcwd()
   vim.schedule(function()
     local changed, change_error = M.set_current_dir_for_restart(target_cwd)
     if not changed then
+      restore_directories(previous)
       notify("workspace_restart_failed", change_error)
       return
     end
-    if restart(command) then return end
-    M.set_current_dir_for_restart(previous_cwd)
+    if not restart() then restore_directories(previous) end
   end)
   return true
+end
+
+-- DirChangedPre cannot cancel :cd, :tcd or :lcd. Undo a refused change
+-- synchronously before consumers of DirChanged can run in the wrong directory.
+local function register_directory_boundary()
+  local group = vim.api.nvim_create_augroup("WorkspaceSecurityDirectory", { clear = true })
+  local rollback
+  vim.api.nvim_create_autocmd("DirChangedPre", {
+    group = group,
+    callback = function(args)
+      rollback = nil
+      if testing or managed_directory_change or vim.v.event.changed_window then return end
+      local requested = normalize(args.file)
+      local current = M.current_root()
+      if M.workspace_for_path(requested, current) == current then return end
+      local previous = directory_snapshot()
+      local allowed, reason = transition_workspace(requested, previous)
+      if not allowed then
+        rollback = previous
+        notify("workspace_change_blocked", reason)
+      end
+    end,
+  })
+  vim.api.nvim_create_autocmd("DirChanged", {
+    group = group,
+    callback = function()
+      if not rollback then return end
+      local previous = rollback
+      rollback = nil
+      restore_directories(previous)
+    end,
+  })
 end
 
 local function register_buffer_boundary()
@@ -612,10 +656,12 @@ function M.require_trusted(feature)
   return false
 end
 
-restart = function(command)
+restart = function(command, renew_session)
   local continuity_token
-  if M.reason == "session" and M.is_trusted() then
-    continuity_token = session_trust.issue(M.root)
+  local root = M.current_root()
+  local reason = trusted_roots[root]
+  if renew_session and (reason == "session" or reason == "tab-session") and M.is_trusted(root) then
+    continuity_token = session_trust.issue(root)
     if not continuity_token then
       notify("workspace_trust_failed", "could not continue session trust across restart")
       return false
@@ -640,13 +686,14 @@ end
 ---through this module renew the single-use handoff without exporting path trust.
 ---@return boolean
 function M.trust_once()
+  local root = M.current_root()
   vim.env[safe_env] = nil
-  local token, grant_error = session_trust.issue(M.root)
+  local token, grant_error = session_trust.issue(root)
   if not token then
     notify("workspace_trust_failed", grant_error)
     return false
   end
-  notify("workspace_trusted_once", vim.fn.fnamemodify(M.root, ":~"))
+  notify("workspace_trusted_once", vim.fn.fnamemodify(root, ":~"))
   local restarted = restart()
   if not restarted then session_trust.revoke(token) end
   return restarted
@@ -655,38 +702,40 @@ end
 ---Restart while preserving session-only trust through a fresh single-use grant.
 ---@param command? string
 ---@return boolean
-function M.restart(command) return restart(command) end
+function M.restart(command) return restart(command, true) end
 
 ---Persist trust for the current canonical workspace and restart.
 ---@return boolean
 function M.trust_always()
-  local ok, err = M.set_persistent_trust(M.root, true)
+  local root = M.current_root()
+  local ok, err = M.set_persistent_trust(root, true)
   if not ok then
     notify("workspace_trust_failed", err)
     return false
   end
   vim.env[safe_env] = nil
-  notify("workspace_trusted", vim.fn.fnamemodify(M.root, ":~"))
+  notify("workspace_trusted", vim.fn.fnamemodify(root, ":~"))
   return restart()
 end
 
 ---Force safe mode for the current workspace without deleting persistent trust.
 ---@return boolean
 function M.enter_safe_mode()
-  vim.env[safe_env] = M.root
+  vim.env[safe_env] = M.current_root()
   return restart()
 end
 
 ---Forget persistent trust, force safe mode, and restart.
 ---@return boolean
 function M.forget()
-  local ok, err = M.set_persistent_trust(M.root, false)
+  local root = M.current_root()
+  local ok, err = M.set_persistent_trust(root, false)
   if not ok then
     notify("workspace_trust_failed", err)
     return false
   end
-  vim.env[safe_env] = M.root
-  notify("workspace_forgotten", vim.fn.fnamemodify(M.root, ":~"))
+  vim.env[safe_env] = root
+  notify("workspace_forgotten", vim.fn.fnamemodify(root, ":~"))
   return restart()
 end
 
@@ -702,7 +751,7 @@ local choices = {
 
 function M.prompt()
   if M.is_trusted() or #vim.api.nvim_list_uis() == 0 then return end
-  local display = vim.fn.fnamemodify(M.root, ":~")
+  local display = vim.fn.fnamemodify(M.current_root(), ":~")
   vim.ui.select(choices, {
     prompt = "Unknown workspace · " .. display,
     format_item = function(item) return item.label end,
@@ -737,7 +786,7 @@ function M.open_trust_list(opts)
     prompt = "Trusted workspaces · select one to forget",
     format_item = function(path)
       local label = vim.fn.fnamemodify(path, ":~")
-      return path == M.root and (label .. "  [current]") or label
+      return path == M.current_root() and (label .. "  [current]") or label
     end,
   }, function(path)
     if not path then return end
@@ -752,8 +801,8 @@ function M.open_trust_list(opts)
       end
 
       notify_user("workspace_trust_removed", vim.fn.fnamemodify(path, ":~"))
-      if path ~= M.root then return end
-      vim.env[safe_env] = M.root
+      if path ~= M.current_root() then return end
+      vim.env[safe_env] = path
       local restart_current = opts.restart or restart
       restart_current()
     end)
@@ -782,7 +831,7 @@ function M.set_tab_dir(path, root)
   path = normalize(path)
   root = normalize(root or M.resolve_root(path))
   if not M.is_trusted(root) then return false, "target workspace is not trusted" end
-  if M.resolve_root(path) ~= root then return false, "target directory escaped its worktree" end
+  if M.workspace_for_path(path, root) ~= root then return false, "target directory escaped its worktree" end
   managed_directory_change = true
   local ok, err = pcall(vim.cmd, "tcd " .. vim.fn.fnameescape(path))
   managed_directory_change = false
@@ -819,21 +868,7 @@ function M.setup()
     once = true,
   })
 
-  vim.api.nvim_create_autocmd("DirChangedPre", {
-    group = vim.api.nvim_create_augroup("WorkspaceSecurityDirectory", { clear = true }),
-    callback = function(args)
-      if testing or managed_directory_change then return end
-      local requested = normalize(args.file)
-      local next_root = M.resolve_root(requested)
-      if next_root == M.current_root() then return end
-      if has_modified_buffers() then
-        enter_global_quarantine()
-        notify("workspace_change_pending", "save your buffers, then run :restart")
-        return
-      end
-      transition_workspace(requested)
-    end,
-  })
+  register_directory_boundary()
   require("core.workspace_tabs").setup({ security = M })
 end
 

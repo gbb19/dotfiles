@@ -12,10 +12,8 @@ local workspace_tabs
 local workspace_security
 local workspace_close
 
-local function normalize(path)
-  local absolute = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
-  return vim.uv.fs_realpath(absolute) or absolute
-end
+local paths = require("core.workspace_path")
+local normalize = paths.canonical
 
 local function path_key(path, is_windows)
   if is_windows then return path:gsub("\\", "/"):lower() end
@@ -44,11 +42,11 @@ local function notify(key, detail) require("core.notify").notify(key, detail, { 
 local function state_directory(opts)
   return opts and opts.directory
     or configured_directory
-    or vim.fs.joinpath(vim.fn.stdpath("state"), "workspace-sessions")
+    or paths.join(vim.fn.stdpath("state"), "workspace-sessions")
 end
 
 local function state_path(root, opts)
-  return vim.fs.joinpath(state_directory(opts), vim.fn.sha256(normalize(root)) .. ".json")
+  return paths.join(state_directory(opts), vim.fn.sha256(normalize(root)) .. ".json")
 end
 
 local function relative_path(root, path)
@@ -277,11 +275,14 @@ end
 ---@return "missing"|"unsafe"|nil status
 local function resolve_file(root, relative)
   if not safe_relative(relative) then return nil, "unsafe" end
-  local candidate = vim.fs.joinpath(root, relative)
+  local candidate = paths.join(root, relative)
   local stat = vim.uv.fs_stat(candidate)
   if not stat or stat.type ~= "file" then return nil, "missing" end
   local path = vim.uv.fs_realpath(candidate)
   if not path or not path_within(path, root) then return nil, "unsafe" end
+  -- A directory may have become a separate checkout since the snapshot.
+  -- Skip those files before bufload can launch an isolated editor.
+  if workspace_security.workspace_for_path(path, root) ~= root then return nil, "missing" end
   return path, nil
 end
 
@@ -363,12 +364,15 @@ local function validate_state(state, root)
   end
   local cwd_relative = state.cwd == "." and "." or state.cwd
   if not safe_relative(cwd_relative) and cwd_relative ~= "." then return nil, "workspace session has an unsafe cwd" end
-  local cwd_candidate = vim.fs.joinpath(root, cwd_relative)
+  local cwd_candidate = paths.join(root, cwd_relative)
   local cwd_stat = vim.uv.fs_stat(cwd_candidate)
   local cwd_fallback = not cwd_stat or cwd_stat.type ~= "directory"
   local cwd = cwd_fallback and root or vim.uv.fs_realpath(cwd_candidate)
   if not cwd_fallback and (not cwd or not path_within(cwd, root)) then
     return nil, "workspace session contains an unsafe cwd"
+  end
+  if not cwd_fallback and workspace_security.workspace_for_path(cwd, root) ~= root then
+    cwd, cwd_fallback = root, true
   end
   local layout, layout_error = validate_layout(state.layout, root, 1, { count = 0 }, missing)
   if layout_error then return nil, layout_error end
@@ -504,9 +508,9 @@ end
 local function partial_restore_detail(validated, stale)
   local lines = {}
   if stale then
-    lines[#lines + 1] = "No saved files still exist; kept the current layout"
+    lines[#lines + 1] = "No saved files available in this workspace. Kept the current layout"
   elseif #validated.missing > 0 then
-    lines[#lines + 1] = ("Skipped %d saved file%s no longer present:"):format(
+    lines[#lines + 1] = ("Skipped %d saved file%s no longer in this workspace"):format(
       #validated.missing,
       #validated.missing == 1 and "" or "s"
     )
@@ -517,7 +521,7 @@ local function partial_restore_detail(validated, stale)
     if #validated.missing > shown then lines[#lines + 1] = ("- and %d more"):format(#validated.missing - shown) end
   end
   if validated.cwd_fallback and not stale then
-    lines[#lines + 1] = "Saved working directory no longer exists; used the workspace root"
+    lines[#lines + 1] = "Saved working directory unavailable in this workspace. Used the workspace root"
   end
   return table.concat(lines, "\n")
 end

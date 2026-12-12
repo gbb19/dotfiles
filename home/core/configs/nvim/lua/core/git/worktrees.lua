@@ -70,10 +70,8 @@ local function result_error(result)
   return detail ~= "" and detail or ("git exited with status %d"):format(result.code)
 end
 
-local function normalize(path)
-  local absolute = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
-  return vim.uv.fs_realpath(absolute) or absolute
-end
+local paths = require("core.workspace_path")
+local normalize = paths.canonical
 
 ---Resolve the primary checkout of a linked worktree without invoking Git.
 ---Only the standard `<common>/.git/worktrees/<name>` layout is accepted.
@@ -82,7 +80,7 @@ end
 ---@return string|nil
 function M.safe_primary(cwd)
   local root = require("core.workspace_security").resolve_root(cwd or vim.fn.getcwd())
-  local dotgit = vim.fs.joinpath(root, ".git")
+  local dotgit = paths.join(root, ".git")
   local stat = vim.uv.fs_stat(dotgit)
   if not stat then return nil, "workspace has no .git metadata" end
   if stat.type == "directory" then return root, nil end
@@ -92,10 +90,10 @@ function M.safe_primary(cwd)
   if not file then return nil, "could not read .git metadata" end
   local line = file:read("*l")
   file:close()
-  local gitdir = line and line:match("^gitdir:%s*(.+)%s*$")
-  if not gitdir then return nil, "invalid linked-worktree metadata" end
+  local gitdir = line and line:match("^gitdir:%s*(.-)%s*$")
+  if not gitdir or gitdir == "" then return nil, "invalid linked-worktree metadata" end
   local absolute = gitdir:sub(1, 1) == "/" or gitdir:match("^%a:[/\\]") ~= nil or gitdir:sub(1, 2) == "\\\\"
-  if not absolute then gitdir = vim.fs.joinpath(root, gitdir) end
+  if not absolute then gitdir = paths.join(root, gitdir) end
   gitdir = normalize(gitdir)
 
   local worktrees_dir = vim.fs.dirname(gitdir)
@@ -105,8 +103,8 @@ function M.safe_primary(cwd)
   end
 
   local primary = normalize(vim.fs.dirname(common_dir))
-  local primary_git = normalize(vim.fs.joinpath(primary, ".git"))
-  if primary_git ~= common_dir or not vim.uv.fs_stat(primary_git) then
+  local primary_git = normalize(paths.join(primary, ".git"))
+  if primary_git ~= normalize(common_dir) or not vim.uv.fs_stat(primary_git) then
     return nil, "could not validate the primary checkout"
   end
   return primary, nil
@@ -261,7 +259,7 @@ end
 ---@return string
 function M.workspace_path(worktree, context)
   if context.relative_cwd == "." then return worktree.path end
-  local candidate = vim.fs.joinpath(worktree.path, context.relative_cwd)
+  local candidate = paths.join(worktree.path, context.relative_cwd)
   return vim.fn.isdirectory(candidate) == 1 and candidate or worktree.path
 end
 
@@ -312,7 +310,7 @@ local function get_worktree_base_dir(context)
   local parent_writable = true
   if vim.uv.fs_access then parent_writable = vim.uv.fs_access(parent, "w") end
 
-  if is_container() or not parent_writable then return vim.fs.joinpath(home, "worktree") end
+  if is_container() or not parent_writable then return paths.join(home, "worktree") end
   return parent
 end
 
@@ -320,8 +318,8 @@ local function name_path(context, name)
   local base_dir = get_worktree_base_dir(context)
   local repo_name = vim.fs.basename(context.primary)
   local prefix = repo_name .. "-"
-  if name:sub(1, #prefix) == prefix then return vim.fs.joinpath(base_dir, name) end
-  return vim.fs.joinpath(base_dir, prefix .. name)
+  if name:sub(1, #prefix) == prefix then return paths.join(base_dir, name) end
+  return paths.join(base_dir, prefix .. name)
 end
 
 local function path_is_taken(context, path)
@@ -907,7 +905,7 @@ function M.jump(target, opts)
 
   local restart_ok, restart_error = pcall(vim.cmd, "restart")
   if not restart_ok then
-    pcall(vim.api.nvim_set_current_dir, previous_cwd)
+    require("core.workspace_security").set_current_dir_for_restart(previous_cwd)
     vim.env[session_restore_env] = previous_restore_request
     return false, tostring(restart_error)
   end

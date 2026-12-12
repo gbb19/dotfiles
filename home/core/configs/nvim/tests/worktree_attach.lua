@@ -57,7 +57,9 @@ local ok, err = xpcall(function()
   local modified_file = vim.fs.joinpath(first_root, "modified.lua")
   vim.fn.writefile({ "return true" }, modified_file)
   local modified_buf = vim.fn.bufadd(modified_file)
-  vim.fn.bufload(modified_buf)
+  -- This fixture only needs a modified buffer. Avoid starting an async
+  -- Gitsigns attach against a repository removed immediately after the test.
+  vim.cmd("noautocmd call bufload(" .. modified_buf .. ")")
   vim.bo[modified_buf].buflisted = true
   vim.b[modified_buf].workspace_security_root = first_root
   vim.bo[modified_buf].modified = true

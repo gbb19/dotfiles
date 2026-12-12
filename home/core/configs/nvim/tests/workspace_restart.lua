@@ -21,6 +21,7 @@ if not vim.env.NVIM_RESTART_TEST_ROOT then
     env = {
       NVIM_RESTART_TEST_ROOT = temporary,
       NVIM_RESTART_TEST_CONFIG = config,
+      XDG_CONFIG_HOME = temporary .. "/config",
       XDG_STATE_HOME = temporary .. "/state",
       XDG_DATA_HOME = temporary .. "/data",
       NVIM_LOG_FILE = temporary .. "/nvim.log",
@@ -56,7 +57,7 @@ local root = security.root
 check(not security.is_trusted(), "temporary workspace must start untrusted")
 local original_cmd = vim.cmd
 local captured, fail_restart
-vim.cmd = function(command)
+local function capture_restart(command)
   if type(command) ~= "string" or not command:match("^restart") then return original_cmd(command) end
   local parsed = vim.api.nvim_parse_cmd(command, {})
   check(parsed.cmd == "restart" and not parsed.bang, "restart must parse without bang")
@@ -77,6 +78,7 @@ vim.cmd = function(command)
     error("simulated restart failure")
   end
 end
+vim.cmd = capture_restart
 
 local function probe(extra_env)
   local result = vim.system({
@@ -215,7 +217,55 @@ local function check_local_file(path)
 end
 
 security.initialize()
+security.setup()
+-- Bufferline pin restoration is covered in workspace_session.lua with plugins.
+require("plugins.bufferline.pins").apply = function() return true end
 check_local_file(child_file)
+local child_root = vim.uv.fs_realpath(child_dir)
+vim.cmd.cd(vim.fn.fnameescape(child_dir))
+check(security.is_trusted() and security.current_root() == root, "a plain subdirectory must keep launch trust")
+vim.cmd.cd(vim.fn.fnameescape(root))
+check(security.set_tab_dir(child_dir, root), "a plain workspace should accept its own subdirectory")
+vim.cmd.edit(vim.fn.fnameescape(child_file))
+check(workspace_session.save({ quiet = true }), "save a plain workspace with a nested cwd")
+check(security.set_tab_dir(root, root), "return to the launch directory")
+check(workspace_session.restore({ quiet = true }), "restore should accept a nested non-Git cwd")
+check(vim.fn.getcwd() == child_root, "restore should recover the nested cwd")
+
+-- Rejected :cd must recover all three scopes, including local overrides
+-- cleared by the native command before DirChanged runs.
+vim.cmd.lcd(vim.fn.fnameescape(root))
+vim.api.nvim_buf_set_lines(0, 0, -1, false, { "unsaved" })
+vim.cmd.cd(vim.fn.fnameescape(target))
+check(vim.fn.getcwd(-1, -1) == root, "a modified buffer should block the global directory change")
+check(vim.fn.getcwd(-1, 0) == child_root and vim.fn.haslocaldir(-1, 0) == 1, "restore the tab directory")
+check(vim.fn.getcwd() == root and vim.fn.haslocaldir() == 1, "restore the window directory")
+check(vim.bo.modified and security.is_trusted(), "a blocked change should preserve edits and source trust")
+vim.cmd("bwipeout!")
+vim.cmd.cd(vim.fn.fnameescape(root))
+
+local db = require("plugins.database.db")
+local original_probe = db.test_connection_async
+local profile
+db.test_connection_async = function(_, _, key) profile = key end
+local parent_db = vim.fs.joinpath(vim.env.NVIM_RESTART_TEST_ROOT, ".db")
+local root_db = vim.fs.joinpath(root, ".db")
+local child_db = vim.fs.joinpath(child_dir, ".db")
+vim.fn.writefile({ "outside=sqlite:///outside" }, parent_db)
+vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(root, "query.sql")))
+db.auto_bind()
+check(not profile, "a root-level SQL file must never inherit the parent directory's profile")
+vim.cmd.bwipeout()
+vim.fn.writefile({ "project=sqlite:///project" }, root_db)
+vim.cmd.edit(vim.fn.fnameescape(vim.fs.joinpath(child_dir, "query.sql")))
+db.auto_bind()
+check(profile == "project", "nested SQL should find the workspace root profile")
+vim.fn.writefile({ "nearest=sqlite:///nearest" }, child_db)
+db.auto_bind()
+check(profile == "nearest", "the nearest profile inside the workspace should win")
+vim.cmd.bwipeout()
+db.test_connection_async = original_probe
+
 vim.fn.mkdir(vim.fs.joinpath(root, ".git"), "p")
 vim.fn.writefile({ "ref: refs/heads/main" }, vim.fs.joinpath(root, ".git", "HEAD"))
 security.initialize()
@@ -237,6 +287,10 @@ check(redirects == 0, "files in a trusted subdirectory should never open an isol
 -- A mismatched launch in an isolated editor must not start another copy.
 vim.fn.mkdir(vim.fs.joinpath(child_dir, ".git"), "p")
 vim.fn.writefile({ "ref: refs/heads/main" }, vim.fs.joinpath(child_dir, ".git", "HEAD"))
+local restored, detail = workspace_session.restore({ quiet = true })
+check(restored and detail == "partial", "restore the remaining file but skip the new checkout: " .. tostring(detail))
+check(vim.fn.getcwd() == root, "a saved cwd in a new checkout should fall back to the original root")
+check(vim.fn.bufnr(child_file) < 0 and redirects == 0, "preflight must skip the foreign file before bufload")
 vim.env.NVIM_WORKSPACE_ISOLATED_FILE = child_file
 security.initialize()
 check(vim.env.NVIM_WORKSPACE_ISOLATED_FILE == nil, "the isolated launch marker should be consumed")
@@ -247,5 +301,28 @@ check(vim.wait(1000, function() return not vim.api.nvim_buf_is_valid(blocked) en
 check(redirects == 0, "an isolated editor must not redirect its launch file recursively")
 vim.cmd.edit(vim.fn.fnameescape(child_file))
 check(vim.wait(1000, function() return redirects == 1 end), "later cross-workspace edits should still isolate")
+
+local tabs = require("core.workspace_tabs")
+local owner = vim.api.nvim_get_current_tabpage()
+check(security.admit_root(child_root, { persist = true }), "trust the test's secondary checkout")
+local opened, open_error, secondary = tabs.open(child_root, child_root, { dashboard = false })
+check(opened, "open the secondary checkout: " .. tostring(open_error))
+vim.cmd.tcd(vim.fn.fnameescape(target))
+check(vim.fn.getcwd() == child_root and security.current_root() == child_root, "refuse a mixed-workspace :tcd")
+vim.cmd.lcd(vim.fn.fnameescape(target))
+check(vim.fn.getcwd() == child_root and vim.fn.haslocaldir() == 0, "refuse a mixed-workspace :lcd")
+vim.api.nvim_set_current_tabpage(owner)
+check(vim.fn.getcwd() == root, "tab navigation should restore the primary cwd")
+vim.api.nvim_set_current_tabpage(secondary)
+check(vim.fn.getcwd() == child_root, "tab navigation should restore the secondary cwd")
+vim.cmd = capture_restart
+check(security.forget(), "forget the active checkout")
+check(security.is_persistently_trusted(root), "forgetting another tab must preserve the launch workspace")
+check(not security.is_persistently_trusted(child_root), "forget should remove only the active checkout")
+check(vim.env.NVIM_WORKSPACE_FORCE_SAFE == child_root, "force Safe Mode for the selected checkout")
+check(security.trust_always() and security.is_persistently_trusted(child_root), "trust the active checkout")
+check(security.trust_once() and session.consume(child_root), "issue a single-use grant for the active checkout")
+check(security.enter_safe_mode() and vim.env.NVIM_WORKSPACE_FORCE_SAFE == child_root, "target the active checkout")
+vim.cmd = original_cmd
 
 print(("Workspace restart tests passed: %d assertions"):format(assertions))
