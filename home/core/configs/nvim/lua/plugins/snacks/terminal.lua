@@ -50,6 +50,7 @@ function M.open_nvim(path, root)
 
   return Snacks.terminal.focus({ executable, path }, {
     cwd = root,
+    env = { NVIM_WORKSPACE_ISOLATED_FILE = path },
     interactive = true,
     auto_close = true,
     win = {

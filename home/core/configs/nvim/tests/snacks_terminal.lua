@@ -82,6 +82,7 @@ ok, err = xpcall(function()
     "nested Neovim should pass the exact path without shell interpolation"
   )
   check(nested_call.opts.cwd == "/tmp/another project", "nested Neovim should start in the target workspace")
+  check(nested_call.opts.env.NVIM_WORKSPACE_ISOLATED_FILE == nested_call.command[2], "mark the isolated launch file")
   check(nested_call.opts.interactive == true, "nested Neovim should remain interactive")
   check(nested_call.opts.auto_close == true, "the terminal should close after nested Neovim exits")
   check(nested_call.opts.win.position == "float", "nested Neovim should open in a float")

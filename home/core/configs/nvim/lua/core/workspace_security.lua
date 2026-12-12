@@ -128,11 +128,13 @@ end
 function M.resolve_root(start)
   local path = normalize(start or vim.fn.getcwd())
   local stat = vim.uv.fs_stat(path)
-  if stat and stat.type ~= "directory" then path = vim.fs.dirname(path) end
+  if stat and stat.type ~= "directory" then path = normalize(vim.fs.dirname(path)) end
   local fallback = path
 
   while path and path ~= "" do
-    if is_git_marker(vim.fs.joinpath(path, ".git")) then return path end
+    -- dirname uses forward slashes on Windows. Return the same native
+    -- realpath used by workspace tabs, trust records and restart grants.
+    if is_git_marker(vim.fs.joinpath(path, ".git")) then return normalize(path) end
     local parent = vim.fs.dirname(path)
     if parent == path then break end
     path = parent
@@ -251,7 +253,7 @@ function M.workspace_for_path(path, current_root)
   local root = M.resolve_root(directory)
   current_root = normalize(current_root or M.current_root() or M.root or vim.fn.getcwd())
 
-  if not is_git_marker(vim.fs.joinpath(root, ".git")) and is_within(path, current_root) then return current_root end
+  if not is_git_marker(vim.fs.joinpath(root, ".git")) and is_within(root, current_root) then return current_root end
   return root
 end
 
@@ -312,7 +314,7 @@ local function fallback_buffer(target, preferred)
   return vim.api.nvim_create_buf(true, false)
 end
 
-local function open_nested_nvim(target, source, path, root)
+local function redirect_buffer(target, source, path, root, repeated_launch)
   vim.schedule(function()
     local replacement = fallback_buffer(target, source)
     for _, win in ipairs(vim.api.nvim_list_wins()) do
@@ -322,6 +324,11 @@ local function open_nested_nvim(target, source, path, root)
       end
     end
     if vim.api.nvim_buf_is_valid(target) then pcall(vim.api.nvim_buf_delete, target, { force = true }) end
+
+    if repeated_launch then
+      notify("workspace_nested_nvim_failed", "Workspace mismatch while opening " .. path)
+      return
+    end
 
     local ok, terminal = pcall(require, "plugins.snacks.terminal")
     if not ok then
@@ -380,6 +387,10 @@ local function transition_workspace(target_cwd, command)
 end
 
 local function register_buffer_boundary()
+  -- An isolated child checks its own trust boundary. If that check still
+  -- rejects the launch file, stop after quarantine instead of spawning again.
+  local isolated_file = vim.env.NVIM_WORKSPACE_ISOLATED_FILE
+  vim.env.NVIM_WORKSPACE_ISOLATED_FILE = nil
   vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile" }, {
     group = vim.api.nvim_create_augroup("WorkspaceSecurityBuffer", { clear = true }),
     callback = function(args)
@@ -394,6 +405,8 @@ local function register_buffer_boundary()
       end
 
       local fullpath = normalize(path)
+      local repeated_launch = isolated_file and normalize_file_path(fullpath) == normalize_file_path(isolated_file)
+      if repeated_launch then isolated_file = nil end
       if pending_launch_path and normalize_file_path(fullpath) == normalize_file_path(pending_launch_path) then
         local target_cwd = pending_launch_cwd
         pending_launch_path, pending_launch_cwd = nil, nil
@@ -436,12 +449,12 @@ local function register_buffer_boundary()
       local source = vim.fn.bufnr("#")
       quarantine_buffer(args.buf)
       if args.event == "BufNewFile" then
-        open_nested_nvim(args.buf, source, fullpath, target_root)
+        redirect_buffer(args.buf, source, fullpath, target_root, repeated_launch)
       else
         vim.api.nvim_create_autocmd("BufReadPost", {
           buf = args.buf,
           once = true,
-          callback = function() open_nested_nvim(args.buf, source, fullpath, target_root) end,
+          callback = function() redirect_buffer(args.buf, source, fullpath, target_root, repeated_launch) end,
         })
       end
     end,

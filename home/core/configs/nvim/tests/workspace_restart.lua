@@ -194,4 +194,58 @@ check(vim.env.NVIM_WORKTREE_SESSION_RESTORE == target, "jump must forward target
 
 workspace_session.save = original_save
 vim.cmd = original_cmd
+
+-- Exercise the real buffer boundary in the trusted child process. The main
+-- test runner bypasses that boundary and treats its own temp files as internal.
+vim.env.NVIM_WORKSPACE_RESTART_CWD = nil
+vim.env.NVIM_WORKTREE_SESSION_RESTORE = nil
+vim.cmd.cd(vim.fn.fnameescape(root))
+local child_dir = vim.fs.joinpath(root, "adc")
+vim.fn.mkdir(child_dir, "p")
+local child_file = vim.fs.joinpath(child_dir, "text.txt")
+vim.fn.writefile({ "nested" }, child_file)
+local redirects = 0
+require("plugins.snacks.terminal").open_nvim = function() redirects = redirects + 1 end
+local function check_local_file(path)
+  vim.cmd.edit(vim.fn.fnameescape(path))
+  check(vim.bo.buftype == "" and not vim.b.workspace_security_quarantined, "local file should stay editable")
+  check(vim.b.workspace_security_root == root, "local file should use the exact trusted tab root")
+  check(security.is_buffer_allowed(), "local file should retain workspace trust")
+  vim.cmd.bwipeout()
+end
+
+security.initialize()
+check_local_file(child_file)
+vim.fn.mkdir(vim.fs.joinpath(root, ".git"), "p")
+vim.fn.writefile({ "ref: refs/heads/main" }, vim.fs.joinpath(root, ".git", "HEAD"))
+security.initialize()
+-- On Windows dirname returns forward slashes and realpath returns backslashes.
+-- Give the same parent two equivalent spellings on POSIX as well.
+local dirname = vim.fs.dirname
+if vim.fn.has("win32") == 0 then
+  vim.fs.dirname = function(path)
+    if path == child_dir then return root .. "/" end
+    return dirname(path)
+  end
+end
+check(security.resolve_root(child_file) == root, "Git parent discovery should return the canonical root")
+check_local_file(child_file)
+check_local_file(vim.fs.joinpath(child_dir, "new.txt"))
+vim.fs.dirname = dirname
+check(redirects == 0, "files in a trusted subdirectory should never open an isolated editor")
+
+-- A mismatched launch in an isolated editor must not start another copy.
+vim.fn.mkdir(vim.fs.joinpath(child_dir, ".git"), "p")
+vim.fn.writefile({ "ref: refs/heads/main" }, vim.fs.joinpath(child_dir, ".git", "HEAD"))
+vim.env.NVIM_WORKSPACE_ISOLATED_FILE = child_file
+security.initialize()
+check(vim.env.NVIM_WORKSPACE_ISOLATED_FILE == nil, "the isolated launch marker should be consumed")
+vim.cmd.edit(vim.fn.fnameescape(child_file))
+local blocked = vim.api.nvim_get_current_buf()
+check(vim.b.workspace_security_quarantined, "a nested repository must retain its own trust boundary")
+check(vim.wait(1000, function() return not vim.api.nvim_buf_is_valid(blocked) end), "discard the blocked buffer")
+check(redirects == 0, "an isolated editor must not redirect its launch file recursively")
+vim.cmd.edit(vim.fn.fnameescape(child_file))
+check(vim.wait(1000, function() return redirects == 1 end), "later cross-workspace edits should still isolate")
+
 print(("Workspace restart tests passed: %d assertions"):format(assertions))
