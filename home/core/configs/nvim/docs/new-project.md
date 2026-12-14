@@ -2,7 +2,7 @@
 
 Open `:ProjectSetup` from any buffer, or choose **Project Setup** on the
 dashboard. Jump directly with `:ProjectSetup db`, `:ProjectSetup task`,
-or `:ProjectSetup languages`. Press `q` or `Esc` to close.
+`:ProjectSetup languages`, or `:ProjectSetup hurl`. Press `q` or `Esc` to close.
 
 Trust a new workspace when prompted before using project tools. Check its
 current state with `:WorkspaceStatus`. Project tools are disabled in Safe Mode.
@@ -91,3 +91,32 @@ interpreter. `<leader>db` sets a breakpoint and `<leader>dc` starts Python/DAP
 or pytest debugging. Completion, linting, formatting, and navigation use the
 existing editing keymaps. See [python.md](python.md) for tools, keymaps, and
 environment behavior.
+
+## Hurl
+
+Install the Hurl CLI (`hurl`) and make sure it is available on `PATH`. Create
+`.hurl` request files in your project. For example, `requests/users.hurl`:
+
+```hurl
+GET {{base_url}}/users
+Authorization: Bearer {{token}}
+```
+
+Put shared values in `.env` and environment-specific overrides in files such as
+`.env.local` and `.env.staging`:
+
+```dotenv
+base_url = http://localhost:3000
+token = dev-token
+```
+
+Open a `.hurl` file and press `<leader>he` to choose an environment,
+`<leader>hr` to run the request under the cursor, or `<leader>ha` to run all
+requests in the file. `<leader>ht` runs in test mode and `<leader>ho` opens the
+latest result. The active environment is shown in the statusline and remembered
+per project folder. Environment files inherit `.env` values, with the selected
+file taking precedence. Add files containing real credentials to `.gitignore`.
+
+If workspace Safe Mode is enabled, trust the workspace before running requests.
+See `:HurlEnv`, `:HurlRun`, `:HurlRunAll`, and `:HurlTest` for equivalent
+commands.

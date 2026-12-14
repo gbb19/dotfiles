@@ -6,8 +6,9 @@ local topics = {
   task = "## Tasks",
   languages = "## Languages",
   python = "## Python",
+  hurl = "## Hurl",
 }
-local topic_names = { "db", "task", "languages", "python" }
+local topic_names = { "db", "task", "languages", "python", "hurl" }
 
 local windows = setmetatable({}, { __mode = "k" })
 
@@ -50,7 +51,7 @@ function M.open(topic)
     border = "rounded",
     title = " Project Setup ",
     title_pos = "center",
-    footer = " q / Esc: close · :ProjectSetup db|task|languages|python ",
+    footer = " q / Esc: close · :ProjectSetup db|task|languages|python|hurl ",
 
     footer_pos = "center",
   })
