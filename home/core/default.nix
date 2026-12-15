@@ -48,6 +48,8 @@
 
     postgresql
 
+    nodejs
+
 
     # Zsh Theme, Plugins & Fonts
     oh-my-zsh
