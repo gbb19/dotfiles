@@ -3,6 +3,7 @@
 {
   imports = [
     ../containers/podman.nix
+    ../development/aws.nix
     ../services/tailscale.nix
   ];
 

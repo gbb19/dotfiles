@@ -16,7 +16,8 @@ A unified, modular dotfiles repository supporting:
 ├── hosts/
 │   └── hyperv/                # Host-specific settings (Hyper-V VM)
 ├── modules/
-│   └── core/                  # System-level modules (Locale, Boot, Zsh, Network)
+│   ├── core/                  # System-level modules (Locale, Boot, Zsh, Network)
+│   └── development/aws.nix    # Optional AWS CLI & SAM CLI tools
 ├── home/
 │   ├── core/                  # Core user environment (Shared across all systems)
 │   │   ├── default.nix        # Home Manager core configuration
@@ -46,6 +47,11 @@ Rebuild and switch using Flakes:
 # For Hyper-V VM
 sudo nixos-rebuild switch --flake .#hyperv
 ```
+
+The Hyper-V configuration enables the reusable AWS tooling module. To enable
+it on another NixOS host, import `modules/core/default.nix` (which exposes the
+option) and set `modules.development.aws.enable = true;` in that host's
+configuration.
 
 ### 2. On Other Systems (macOS, Ubuntu, Debian, Arch, etc.)
 Run the automated setup script:

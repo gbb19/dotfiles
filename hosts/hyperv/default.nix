@@ -3,6 +3,8 @@
 {
   networking.hostName = "nixos";
 
+  modules.development.aws.enable = true;
+
   # Nix Settings & Storage Optimization
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
   nix.optimise.automatic = true;
