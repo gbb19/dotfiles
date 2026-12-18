@@ -2,6 +2,7 @@
 _G.startup_start_time = vim.uv.hrtime()
 
 -- Load core configurations
+require("core.filetypes")
 require("core.options")
 local workspace_security = require("core.workspace_security")
 workspace_security.initialize({
