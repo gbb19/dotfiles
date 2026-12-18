@@ -4,6 +4,7 @@
   imports = [
     ../containers/podman.nix
     ../development/aws.nix
+    ../development/terraform.nix
     ../services/tailscale.nix
   ];
 
