@@ -778,11 +778,14 @@ function M.setup(opts)
       changed()
     end,
   })
-  vim.api.nvim_create_autocmd({ "BufModifiedSet", "BufAdd", "BufDelete", "BufWipeout" }, {
-    group = group,
-    callback = refresh_labels,
-    desc = "Refresh worktree tab labels and modified markers",
-  })
+  vim.api.nvim_create_autocmd(
+    { "TextChanged", "TextChangedI", "BufWritePost", "BufAdd", "BufDelete", "BufWipeout" },
+    {
+      group = group,
+      callback = refresh_labels,
+      desc = "Refresh worktree tab labels and modified markers",
+    }
+  )
   vim.api.nvim_create_autocmd("TabClosed", {
     group = group,
     callback = function()
