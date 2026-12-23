@@ -53,6 +53,10 @@ fi
 autoload -Uz compinit
 compinit
 
+if [[ -r "/etc/zsh/terraform-completion.zsh" ]]; then
+  source "/etc/zsh/terraform-completion.zsh"
+fi
+
 ZSH_AUTOSUGGEST_STRATEGY=(completion)
 
 ZSH_AUTOSUGGEST_IGNORE_COMMANDS=(
